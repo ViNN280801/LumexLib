@@ -4,10 +4,12 @@
 // same table; the program never sees the simulator on the wire, only bytes.
 // The table has two layers, one wire form with hexadecimal digits in a line
 // and one with bytes behind a length byte, and one function template runs the
-// same calls on both clients. Shown here: identify (), a method per row in the
+// same calls on both clients. Shown here: connect (), a method per row in the
 // synchronous form, with a callback and as a std::future, a reply the device
 // refuses, a lost reply that the client asks for again (retries counted), a
-// dangerous row that needs confirm, and the counters of both ends.
+// dangerous row that needs confirm, and the counters of both ends. One call,
+// connect<P>, opens the connection, frames it with the wire the table names
+// and identifies the device.
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -113,36 +115,33 @@ talk (char const *title, loopback::device_t<P> &device,
   std::cout << "=== " << title << " ===\n";
   lamp_model_t<P>::install (device);
 
-  // The stream and the framing are the only places that know the wire.
-  tr::net::tcp_options_t tcp_options;
-  tcp_options.host = "127.0.0.1";
-  tcp_options.port = device.port ();
-  tr::stream::byte_stream stream
-      = tr::net::make_tcp_stream (runner.get_executor (), tcp_options);
-  if (!stream.open (tr::deadline_t (3000)).has_value ())
+  // One call: the TCP stream, the wire of the table and the identification
+  // (the reader of the table reads WHO as an identity).
+  pr::connect_options_t options = pr::connect_options_for<P> ();
+  options.client.dialogue.name = title;
+  ::lumex::core::expected::result::expected<pr::client<P>, std::error_code>
+      connected = pr::connect<P> (
+          runner, pr::tcp ("127.0.0.1", device.port ()), options);
+  if (!connected.has_value ())
     {
-      std::cout << "cannot connect\n";
+      std::cout << "cannot connect: " << connected.error ().message () << '\n';
       return false;
     }
-  using codec_type = typename lamp::wire_t<P>::codec_type;
-  pr::client_options_t options = pr::client_options_for<P> ();
-  options.dialogue.name = title;
-  pr::client<P> client (
-      pr::frame_link (tr::framed::framed_stream<codec_type> (
-          std::move (stream), lamp::wire_t<P>::make_codec ())),
-      options);
+  pr::client<P> &client = connected.value ();
+  check::expect (client.engine ().name () == title,
+                 "connect () gives options.client to the dialogue");
 
-  std::cout << "--- identify (): WHO, read as an identity\n";
-  pr::identity_result_t const who = client.identify ();
+  std::cout << "--- connect (): WHO, read as an identity\n";
+  pr::identity_result_t const who = client.identity ();
   if (!who.has_value ())
     {
-      std::cout << "identify failed: " << who.error ().message () << '\n';
+      std::cout << "no identity: " << who.error ().message () << '\n';
       return false;
     }
   check::expect (
       who.value ().model == "StageLamp-3" && who.value ().firmware == 12
           && who.value ().serial_number == "4711",
-      "identify () reads the model, the firmware and the serial number");
+      "connect () reads the model, the firmware and the serial number");
   std::cout << "  model " << who.value ().model << ", firmware "
             << who.value ().firmware << ", serial "
             << who.value ().serial_number << ", layer " << who.value ().layer
@@ -289,16 +288,14 @@ main ()
   tr::stream::io_runner runner (1);
   bool ok = true;
   {
-    loopback::device_t<lamp::lamp_text> device (
-        lamp::wire_t<lamp::lamp_text>::make_codec ());
+    loopback::device_t<lamp::lamp_text> device;
     ok = talk<lamp::lamp_text> ("text form: hex digits in a line", device,
                                 runner)
          && ok;
   }
   std::cout << '\n';
   {
-    loopback::device_t<lamp::lamp_binary> device (
-        lamp::wire_t<lamp::lamp_binary>::make_codec ());
+    loopback::device_t<lamp::lamp_binary> device;
     ok = talk<lamp::lamp_binary> ("binary form: bytes behind a length", device,
                                   runner)
          && ok;

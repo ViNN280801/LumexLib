@@ -82,6 +82,33 @@ empty_link_name () LUMEX_NOEXCEPT
 
 frame_link_impl::~frame_link_impl () {}
 
+namespace detail
+{
+link_owner::~link_owner () {}
+
+void
+keep_link_alive (frame_link &link,
+                 std::shared_ptr<link_owner> owner) LUMEX_NOEXCEPT
+{
+  if (link.impl ())
+    link.impl ()->adopt (std::move (owner));
+}
+} // namespace detail
+
+void
+frame_link_impl::adopt (std::shared_ptr<detail::link_owner> owner)
+    LUMEX_NOEXCEPT
+{
+  owner_ = std::move (owner);
+}
+
+session::session_statistics_t
+frame_link_impl::session_statistics () const
+{
+  return owner_ ? owner_->session_statistics ()
+                : session::session_statistics_t ();
+}
+
 frame_link::frame_link () LUMEX_NOEXCEPT {}
 
 frame_link::frame_link (std::shared_ptr<frame_link_impl> impl) LUMEX_NOEXCEPT

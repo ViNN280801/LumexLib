@@ -424,8 +424,19 @@ public:
   /// @brief Makes a closed transport on the executor it is given.
   using factory_t = std::function<Transport (executor_type const &)>;
 
+  /// @brief The completion of an after-open hook (any thread).
+  using after_open_done_t = std::function<void (std::error_code const &)>;
+
+  /// @brief A step that every successful open of a transport goes through
+  /// before the session counts as open (see `basic_session`).
+  using after_open_t = std::function<void (Transport &, after_open_done_t)>;
+
   session_impl (executor_type const &executor, factory_t factory,
-                session_options_t options);
+                session_options_t options, after_open_t after_open);
+
+  /// @brief On the strand: the transport `generation` opened (or failed to);
+  /// runs the hook, if there is one, before the session hears of the open.
+  void opened_then_hook (unsigned generation, std::error_code const &error);
   ~session_impl () override;
 
   /// @brief The counters of the transport of the last attempt (any thread).
@@ -493,6 +504,7 @@ protected:
 
 private:
   factory_t factory_;
+  after_open_t after_open_;
   std::unique_ptr<Transport> current_;
   mutable std::mutex statistics_mutex_;
   std::shared_ptr<statistics::statistics_counters> statistics_;

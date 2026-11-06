@@ -91,6 +91,13 @@
 #  81 a row named like identity
 #  82 the view of a temporary stream_session
 #  83 the view of a temporary message_session
+# The wire and the identity in the table:
+#  84 connect over a table that names no wire (a tag)
+#  85 the default discovery over a table that names no wire
+#  86 identify with a reader whose read does not take the reply
+#  87 identify_with a reader that is no class
+#  88 a client made over a table whose reader does not fit (no identify ())
+#  89 an explicit Wire that has no link and is no wire struct or codec
 # The good case also holds a row with reply_row naming a row with stream and a
 # two_phase naming a row without it.
 # The compiler's messages are matched in English. The headers are compiled
@@ -224,6 +231,15 @@ _lumex_case(80 "${_hidden_regex} client<P>")
 _lumex_case(81 "${_hidden_regex} client<P>")
 _lumex_case(82 "deleted (member )?function")
 _lumex_case(83 "deleted (member )?function")
+set(_no_wire_regex "a codec that needs option values: name a wire struct")
+_lumex_case(84 "${_no_wire_regex}")
+_lumex_case(85 "${_no_wire_regex}")
+_lumex_case(86 "identify_with<Row, Reader>: Reader::read")
+_lumex_case(87 "identify_with<Row, Reader>: Reader is a class")
+_lumex_case(88 "identify_with<Row, Reader>: Reader::read")
+_lumex_case(89 "Wire has no link for a stream or messages")
+# The cases whose message must be the first error, not a line among a cascade.
+set(_first_error_cases 84 85 86 88 89)
 
 function(_lumex_dialogue_try result_var tag standard)
     try_compile(_ok "${CMAKE_BINARY_DIR}/try_${tag}"
@@ -261,6 +277,15 @@ foreach(_std IN LISTS _all_standards)
             message(FATAL_ERROR
                 "LUMEX_DIALOGUE_BAD_CASE=${_case} (${_tag}) failed, but "
                 "not with /${_case_regex_${_case}}/\n${_bad_OUTPUT}")
+        endif()
+        if(_case IN_LIST _first_error_cases)
+            string(REGEX MATCH "[^\n]*(error:|error C[0-9]+:)[^\n]*" _first
+                "${_bad_OUTPUT}")
+            if(NOT _first MATCHES "${_case_regex_${_case}}")
+                message(FATAL_ERROR
+                    "LUMEX_DIALOGUE_BAD_CASE=${_case} (${_tag}): the first "
+                    "error is not /${_case_regex_${_case}}/: ${_first}")
+            endif()
         endif()
         math(EXPR _checked "${_checked} + 1")
     endforeach()

@@ -44,9 +44,10 @@
  * @details The simulator sits on the mock of the code under test the way the
  * device sits on the wire. It watches the bytes the code writes (the write or
  * send observer of the mock), takes the frames out of them with the codec of
- * `core/framing` it was given, finds the row each frame names in the run-time
- * index of `P`, decodes the request and answers with a message made of the
- * row:
+ * `core/framing` it was given (or the wire of the table, when it was given
+ * none: `protocol::wire_of_t<P>`, with the report ID of a datagram), finds the
+ * row each frame names in the run-time index of `P`, decodes the request and
+ * answers with a message made of the row:
  *  - by default the sample reply of the row (`field::sample_value` of its
  *    reply, the first valid value of every field), so every row of every
  *    table has an answer without a line of code;
@@ -238,6 +239,7 @@
 #include <vector>
 
 #include "lumex/applied/transport/protocol/dsl/LumexDialogueVocabulary.hpp"
+#include "lumex/applied/transport/protocol/link/LumexWire.hpp"
 #include "lumex/applied/transport/testing/LumexBehaviors.hpp"
 #include "lumex/applied/transport/testing/LumexMockDatagram.hpp"
 #include "lumex/applied/transport/testing/LumexMockStream.hpp"
@@ -1979,6 +1981,34 @@ public:
                     simulator_options_t options = simulator_options_t ())
       : api_ (make_datagram (control, std::move (codec), report_id, clock,
                              options))
+  {
+  }
+
+  /**
+   * @brief A device on the mock stream behind `control` that frames with the
+   * wire of the table (`protocol::wire_of_t<P>`, from the `framing_` argument
+   * of the table); it does not compile for a table that names no wire.
+   */
+  device_simulator (mock_stream_control control, virtual_clock &clock,
+                    simulator_options_t options = simulator_options_t ())
+      : api_ (make_stream (
+            control,
+            ::lumex::applied::transport::protocol::wire_of_t<P>::make_codec (),
+            clock, options))
+  {
+  }
+
+  /**
+   * @brief A device on the mock datagram transport behind `control` with the
+   * codec and the report ID of the wire of the table.
+   */
+  device_simulator (mock_datagram_control control, virtual_clock &clock,
+                    simulator_options_t options = simulator_options_t ())
+      : api_ (make_datagram (
+            control,
+            ::lumex::applied::transport::protocol::wire_of_t<P>::make_codec (),
+            ::lumex::applied::transport::protocol::wire_of_t<P>::report_id (),
+            clock, options))
   {
   }
 

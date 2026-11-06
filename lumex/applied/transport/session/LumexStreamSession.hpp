@@ -121,6 +121,16 @@ public:
   {
   }
 
+  /// @brief A closed session whose every open goes through `after_open` (see
+  /// `basic_session`).
+  stream_session (executor_type const &executor, factory_t factory,
+                  session_options_t options, after_open_t after_open)
+      : basic_session<stream::byte_stream> (executor, std::move (factory),
+                                            std::move (options),
+                                            std::move (after_open))
+  {
+  }
+
   /**
    * @brief This session as a `byte_stream`, for what takes one (a
    * `framed_stream`, and through it a client). It is the same session: the

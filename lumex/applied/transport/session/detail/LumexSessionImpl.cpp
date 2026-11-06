@@ -109,9 +109,10 @@ struct open_done
 template <typename Transport>
 session_impl<Transport>::session_impl (executor_type const &executor,
                                        factory_t factory,
-                                       session_options_t options)
+                                       session_options_t options,
+                                       after_open_t after_open)
     : session_core (executor, std::move (options)),
-      factory_ (std::move (factory))
+      factory_ (std::move (factory)), after_open_ (std::move (after_open))
 {
 }
 
@@ -156,12 +157,110 @@ session_impl<Transport>::make_transport ()
   current_ = std::move (made);
 }
 
+namespace
+{
+// The end of the hook after an open, on any thread: the session hears of the
+// open on its strand.
+struct hook_end
+{
+  std::weak_ptr<session_core> core;
+  session_core::strand_type strand;
+  unsigned generation;
+
+  void
+  operator() (std::error_code const &error) const
+  {
+    struct step
+    {
+      std::weak_ptr<session_core> core;
+      unsigned generation;
+      std::error_code error;
+
+      void
+      operator() ()
+      {
+        std::shared_ptr<session_core> const alive = core.lock ();
+        if (alive)
+          alive->on_opened (generation, error);
+      }
+    };
+    step made = { core, generation, error };
+    asio::post (strand, std::move (made));
+  }
+};
+
+// The completion of the open of a transport that has a hook: on the session
+// strand it runs the hook.
+template <typename Transport> struct open_then_hook
+{
+  std::weak_ptr<session_impl<Transport>> impl;
+  session_core::strand_type strand;
+  unsigned generation;
+
+  void
+  operator() (std::error_code error)
+  {
+    std::shared_ptr<session_impl<Transport>> const alive = impl.lock ();
+    if (alive)
+      alive->opened_then_hook (generation, error);
+  }
+
+  using executor_type = session_core::strand_type;
+  executor_type
+  get_executor () const LUMEX_NOEXCEPT
+  {
+    return strand;
+  }
+};
+} // namespace
+
 template <typename Transport>
 void
 session_impl<Transport>::open_transport (unsigned generation)
 {
+  if (after_open_)
+    {
+      open_then_hook<Transport> hooked
+          = { std::static_pointer_cast<session_impl> (shared_from_this ()),
+              strand (), generation };
+      current_->async_open (std::move (hooked));
+      return;
+    }
   open_done done = { shared_from_this (), strand (), generation };
   current_->async_open (std::move (done));
+}
+
+template <typename Transport>
+void
+session_impl<Transport>::opened_then_hook (unsigned generation,
+                                           std::error_code const &error)
+{
+  // Anything but a good open of the transport still under way goes to the
+  // core as it is (it ignores an old generation).
+  if (error || !current_ || !is_opening (generation))
+    {
+      on_opened (generation, error);
+      return;
+    }
+  hook_end done = { std::weak_ptr<session_core> (shared_from_this ()),
+                    strand (), generation };
+  try
+    {
+      after_open_ (*current_, after_open_done_t (std::move (done)));
+    }
+  catch (std::system_error const &failure)
+    {
+      on_opened (
+          generation,
+          failure.code ()
+              ? failure.code ()
+              : make_error_code (error::transport_errc::invalid_endpoint));
+    }
+  catch (...)
+    {
+      on_opened (generation,
+                 make_error_code (error::transport_errc::invalid_endpoint));
+    }
 }
 
 template <typename Transport>

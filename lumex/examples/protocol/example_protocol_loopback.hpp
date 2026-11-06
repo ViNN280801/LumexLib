@@ -134,9 +134,8 @@ private:
 template <typename P> class device_t
 {
 public:
-  /// A device that frames with `codec` (a codec of lumex::framing).
-  template <typename Codec>
-  explicit device_t (Codec codec)
+  /// A device that frames with the wire of the table.
+  device_t ()
       : work_ (context_.get_executor ()),
         acceptor_ (context_, asio::ip::tcp::endpoint (
                                  asio::ip::address_v4::loopback (), 0)),
@@ -147,8 +146,8 @@ public:
     options.timers = clock_.source ();
     mock_.reset (new tr::testing::mock_stream (
         tr::testing::make_mock_stream (context_.get_executor (), options)));
-    simulator_.reset (new tr::testing::device_simulator<P> (
-        mock_->control, std::move (codec), clock_));
+    simulator_.reset (
+        new tr::testing::device_simulator<P> (mock_->control, clock_));
     accept ();
     thread_ = std::thread ([this] { run (); });
   }

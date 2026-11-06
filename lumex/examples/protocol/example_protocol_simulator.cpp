@@ -43,7 +43,7 @@ public:
   {
     tt::mock_options_t mock_options;
     mock_options.timers = clock.source ();
-    using codec_type = typename lamp::wire_t<P>::codec_type;
+    // The device and the client both frame with the wire of the table.
     if (datagram)
       {
         tt::mock_datagram mock
@@ -51,14 +51,11 @@ public:
         mock.transport.async_open ([] (std::error_code) {});
         context.poll ();
         context.restart ();
-        device.reset (new tt::device_simulator<P> (
-            mock.control, lamp::wire_t<P>::make_codec (), 1, clock));
+        device.reset (new tt::device_simulator<P> (mock.control, clock));
         keep.reset (new tt::mock_datagram_control (mock.control));
         client.reset (new pr::client<P> (
-            pr::frame_link (tr::framed::framed_datagram<codec_type> (
-                                std::move (mock.transport),
-                                lamp::wire_t<P>::make_codec ()),
-                            1),
+            pr::wire_of_t<P>::link (pr::endpoint_t (),
+                                    std::move (mock.transport)),
             options ()));
       }
     else
@@ -68,12 +65,11 @@ public:
         mock.stream.async_open ([] (std::error_code) {});
         context.poll ();
         context.restart ();
-        device.reset (new tt::device_simulator<P> (
-            mock.control, lamp::wire_t<P>::make_codec (), clock));
-        client.reset (new pr::client<P> (
-            pr::frame_link (tr::framed::framed_stream<codec_type> (
-                std::move (mock.stream), lamp::wire_t<P>::make_codec ())),
-            options ()));
+        device.reset (new tt::device_simulator<P> (mock.control, clock));
+        client.reset (
+            new pr::client<P> (pr::wire_of_t<P>::link (
+                                   pr::endpoint_t (), std::move (mock.stream)),
+                               options ()));
       }
     settle ();
   }

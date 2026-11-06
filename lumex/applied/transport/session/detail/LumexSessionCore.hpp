@@ -277,6 +277,14 @@ public:
   /// the current transport.
   bool usable (unsigned &generation) const LUMEX_NOEXCEPT;
 
+  /// @brief True while the open of the transport `generation` is under way
+  /// (the opening of an attempt, a hook after the open included).
+  bool
+  is_opening (unsigned generation) const LUMEX_NOEXCEPT
+  {
+    return opening_ && generation == generation_;
+  }
+
   /// @brief The result of an I/O operation on the transport `generation`:
   /// `carried` when it moved data (see `reconnect_policy_t`), `received` when
   /// that was a read or a receive; an error that `is_link_lost` accepts

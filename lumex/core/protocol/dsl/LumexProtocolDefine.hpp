@@ -294,7 +294,12 @@
  * @brief Defines protocol `name_`: a struct with the command type of every
  * row of `LIST_`, the codec and header types, and the client mixin.
  * @param name_ The protocol type (`protocol_name ()` is its spelling).
- * @param framing_ The frame codec type (stored as `framing_type`).
+ * @param framing_ The wire of the layer, stored as `framing_type`: a codec of
+ * `core/framing` that its default options construct, or a wire struct
+ * (`using codec_type`, `static make_codec ()`, optionally `report_id ()` and
+ * `out_of_band (endpoint)`), which `connect<P>`, `async_discover<P>` and the
+ * device simulator of the transport read; any other type (a tag) names no
+ * wire. This module does not read it.
  * @param header_ The message header type (stored as `header_type`).
  * @param LIST_ The row list macro `LIST_ (X, X_AS)`.
  */
@@ -338,8 +343,9 @@
   LUMEX_PROTOCOL_DETAIL_LAYER (#name_, name_, base_, base_::framing_type,     \
                                base_::header_type, LIST_)
 
-/// @brief `LUMEX_PROTOCOL_EXTEND` with another codec and header type (the
-/// same commands over another encoding).
+/// @brief `LUMEX_PROTOCOL_EXTEND` with another wire (see
+/// `LUMEX_PROTOCOL_DEFINE`) and header type (the same commands over another
+/// encoding).
 #define LUMEX_PROTOCOL_EXTEND_FRAMED(name_, base_, framing_, header_, LIST_)  \
   LUMEX_PROTOCOL_DETAIL_LAYER (#name_, name_, base_, framing_, header_, LIST_)
 

@@ -182,6 +182,7 @@ if(LUMEX_INSTALL)
             PATTERN "client" EXCLUDE
             PATTERN "discovery" EXCLUDE
             PATTERN "LumexDialogueTypes.hpp" EXCLUDE
+            PATTERN "LumexEndpoint.hpp" EXCLUDE
             PATTERN "LumexTransportProtocol.hpp" EXCLUDE
             PATTERN "LumexProtocolScenario.hpp" EXCLUDE)
     endif()

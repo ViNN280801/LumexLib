@@ -173,6 +173,49 @@ dialogue_round ()
   dialogue::reply_value_of_t<fixture_t::PRIME_t>::type const completion = 1;
   return completion == 1 && fine;
 }
+
+// A table that names its wire (a wire struct) and how WHO reads: what
+// connect<P>, async_connect<P> and the simulator without a codec take.
+struct wired_wire_t
+{
+  using codec_type = lumex::core::framing::slip::slip_codec;
+
+  static codec_type
+  make_codec ()
+  {
+    return codec_type ();
+  }
+
+  static std::uint8_t
+  report_id ()
+  {
+    return 2;
+  }
+};
+
+struct wired_reader_t
+{
+  template <typename Reply>
+  static std::error_code
+  read (Reply const &,
+        lumex::applied::transport::protocol::identity_t &identity)
+  {
+    identity.model = "wired";
+    return std::error_code ();
+  }
+};
+
+struct wired_header_t
+{
+  using lumex_vocabulary = dialogue::vocabulary_t;
+  static constexpr std::size_t key_width = 1;
+  template <typename P>
+  using dialogue_options = dialogue::options<
+      dialogue::identify_with<typename P::STATE_t, wired_reader_t>,
+      dialogue::default_timeout_ms<400>>;
+};
+
+LUMEX_PROTOCOL_DEFINE (wired_t, wired_wire_t, wired_header_t, FIXTURE_ROWS);
 } // namespace dialogue_fixture
 #endif
 
@@ -798,6 +841,152 @@ client_round ()
   }
   return fine;
 }
+
+#if defined(LUMEX_TRANSPORT_WITH_TESTING)
+// A device of the wired table behind a mock of its own (a connect closes the
+// transport it opened, so each connect gets a new one), framed with the wire
+// of the table: no codec is given to the simulator.
+struct stream_rig_t
+{
+  using wired = dialogue_fixture::wired_t;
+
+  explicit stream_rig_t (tr::executor_type const &executor,
+                         tr::testing::virtual_clock &clock)
+      : mock (tr::testing::make_mock_stream (executor)),
+        impl (mock.stream.impl ()), device (mock.control, clock)
+  {
+  }
+
+  pr::endpoint_t
+  endpoint ()
+  {
+    std::shared_ptr<tr::stream::stream_impl> const held = impl;
+    return pr::stream_factory ([held] (tr::executor_type const &)
+                                 { return tr::stream::byte_stream (held); });
+  }
+
+  tr::testing::mock_stream mock;
+  std::shared_ptr<tr::stream::stream_impl> impl;
+  tr::testing::device_simulator<wired> device;
+};
+
+// connect<P> and async_connect<P> over the mocks, with every token style, a
+// message transport, the moved client and the wire of the table in the
+// simulator.
+bool
+connect_round ()
+{
+  namespace fx = dialogue_fixture;
+  using wired = fx::wired_t;
+  tr::stream::io_runner runner;
+  tr::testing::virtual_clock clock;
+  bool fine = true;
+  pr::connect_options_t options = pr::connect_options_for<wired> ();
+  options.open_deadline = tr::deadline_t (5000);
+  {
+    // Synchronous, then moved on; the client of an expected is a value.
+    stream_rig_t rig (runner.get_executor (), clock);
+    fine = rig.device.valid () && fine;
+    auto made = pr::connect<wired> (runner, rig.endpoint (), options);
+    fine = made.has_value () && made->identity ()->model == "wired" && fine;
+    if (made.has_value ())
+      {
+        pr::client<wired> moved (std::move (*made));
+        fine = moved.READ (std::uint8_t (1)).has_value () && fine;
+        fine = !made->READ (std::uint8_t (1)).has_value () && fine;
+        moved.close ();
+      }
+  }
+  {
+    stream_rig_t rig (runner.get_executor (), clock);
+    std::promise<std::error_code> called;
+    pr::async_connect<wired> (
+        runner.get_executor (), rig.endpoint (), options,
+        [&called] (std::error_code error, pr::client<wired>)
+          { called.set_value (error); });
+    fine = !called.get_future ().get () && fine;
+  }
+  {
+    stream_rig_t rig (runner.get_executor (), clock);
+    std::future<pr::client<wired>> later = pr::async_connect<wired> (
+        runner.get_executor (), rig.endpoint (), options, asio::use_future);
+    pr::client<wired> client = later.get ();
+    fine = client.identity ().has_value () && fine;
+  }
+  {
+    stream_rig_t rig (runner.get_executor (), clock);
+    auto deferred = pr::async_connect<wired> (
+        runner.get_executor (), rig.endpoint (), options, asio::deferred);
+    pr::client<wired> client = std::move (deferred) (asio::use_future).get ();
+    fine = client.identity ().has_value () && fine;
+  }
+  {
+    // The options the table says.
+    stream_rig_t rig (runner.get_executor (), clock);
+    pr::client<wired> client
+        = pr::async_connect<wired> (runner.get_executor (), rig.endpoint (),
+                                    asio::use_future)
+              .get ();
+    fine = client.identity ().has_value () && fine;
+  }
+#if defined(LUMEX_TRANSPORT_WITH_SPAWN)
+  {
+    stream_rig_t rig (runner.get_executor (), clock);
+    std::promise<std::error_code> yielded;
+    pr::endpoint_t const where = rig.endpoint ();
+    asio::spawn (
+        runner.get_executor (),
+        [&] (asio::yield_context yield)
+          {
+            std::error_code error;
+            pr::client<wired> client = pr::async_connect<wired> (
+                runner.get_executor (), where, options, yield[error]);
+            yielded.set_value (error);
+          },
+        asio::detached);
+    fine = !yielded.get_future ().get () && fine;
+  }
+#endif
+  {
+    // A message transport: the report ID of the wire.
+    tr::testing::mock_datagram datagrams
+        = tr::testing::make_mock_datagram (runner.get_executor ());
+    std::shared_ptr<tr::datagram::message_impl> const message_impl
+        = datagrams.transport.impl ();
+    tr::testing::device_simulator<wired> second (datagrams.control, clock);
+    fine = second.valid () && fine;
+    pr::endpoint_t const messages = pr::message_factory (
+        [message_impl] (tr::executor_type const &)
+          { return tr::datagram::message_transport (message_impl); });
+    auto over_messages = pr::connect<wired> (runner, messages, options);
+    fine = over_messages.has_value () && fine;
+  }
+  {
+    // A cancellation on the slot of the handler.
+    asio::cancellation_signal signal;
+    std::promise<std::error_code> cancelled;
+    pr::async_connect<wired> (
+        runner.get_executor (),
+        pr::stream_factory (
+            [] (tr::executor_type const &executor)
+              {
+                tr::testing::mock_stream held
+                    = tr::testing::make_mock_stream (executor);
+                held.control.hold_next_open ();
+                return std::move (held.stream);
+              }),
+        options,
+        asio::bind_cancellation_slot (
+            signal.slot (),
+            [&cancelled] (std::error_code error, pr::client<wired>)
+              { cancelled.set_value (error); }));
+    signal.emit (asio::cancellation_type::terminal);
+    fine = cancelled.get_future ().get () == std::errc::operation_canceled
+           && fine;
+  }
+  return fine;
+}
+#endif
 
 bool
 simulator_round ()
@@ -1558,6 +1747,7 @@ main ()
 #if defined(LUMEX_TRANSPORT_WITH_TESTING)
   fine = simulator_round () && fine;
   fine = client_round () && fine;
+  fine = connect_round () && fine;
 #endif
 #endif
 #if defined(LUMEX_TRANSPORT_WITH_LOGGER)

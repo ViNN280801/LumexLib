@@ -2,9 +2,9 @@
 // simulated lamps (example_protocol_lamp.hpp) behind TCP ports of the loopback
 // interface, so the program runs anywhere without hardware.
 //
-// Part 1: the client is built over a stream_session (as_byte_stream () makes
-// the session a byte stream that a framed adapter and a frame_link can use).
-// The device drops the connection while a request is in flight (a handler of
+// Part 1: connect<P> with options.reconnect = true stands the client on a
+// session that the client keeps (nothing is declared before it). The device
+// drops the connection while a request is in flight (a handler of
 // the row does it); the session opens a new one, the client identifies the
 // device again before anything else, and on_reconnect says how that went. A
 // request that may be sent twice (STATUS, idempotent) goes out again on the
@@ -13,11 +13,11 @@
 // claims and exits with 1 when one fails.
 //
 // Part 2: async_discover tries candidates one by one (here five addresses of
-// the loopback interface), asks each for its identity with the table's
-// identification row and tells for each why it is, or is not, a device of the
-// table: found, a device that answered but is no lamp of ours (wrong_device),
-// one that never answered (no_response), a closed port (the system's own
-// error).
+// the loopback interface), frames each with the wire of the table, asks it for
+// its identity with the table's identification row and tells for each why it
+// is, or is not, a device of the table: found, a device that answered but is
+// no lamp of ours (wrong_device), one that never answered (no_response), a
+// closed port (the system's own error).
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -38,7 +38,6 @@
     && defined(LUMEX_TRANSPORT_WITH_TESTING)
 namespace pr = lumex::applied::transport::protocol;
 namespace tr = lumex::applied::transport;
-namespace ss = lumex::applied::transport::session;
 
 namespace
 {
@@ -101,13 +100,12 @@ bool
 reconnecting_client ()
 {
   say ("--- 1. A client over a session that reconnects");
-  loopback::device_t<lamp::lamp_text> device (
-      lamp::wire_t<lamp::lamp_text>::make_codec ());
+  loopback::device_t<lamp::lamp_text> device;
   device.simulator ().set_reply<lamp::lamp_text::WHO_t> (
       lamp::who_reply<lamp::lamp_text> (3, 12, 4711));
 
   // What the callbacks write and the main thread reads. They are declared
-  // before the session and the client, so they outlive every callback.
+  // before the client, so they outlive every callback.
   events_t reconnected;
   events_t ended;
   std::error_code start_error;
@@ -137,31 +135,30 @@ reconnecting_client ()
         });
 
   tr::stream::io_runner runner (1);
-  ss::session_options_t session_options;
-  session_options.name = "lamp";
-  session_options.policy.initial_delay = ms (50);
-  session_options.policy.jitter = 0.0;
-  ss::net_selector_t where;
-  where.host = "127.0.0.1";
-  where.port = device.port ();
-  // The session is declared before the client, so it outlives it.
-  ss::stream_session session (runner.get_executor (),
-                              ss::make_tcp_factory (where), session_options);
-  if (!session.open (tr::deadline_t (3000)).has_value ())
+  pr::connect_options_t options = pr::connect_options_for<lamp::lamp_text> ();
+  options.reconnect = true;
+  options.session.name = "lamp";
+  options.session.policy.initial_delay = ms (50);
+  options.session.policy.jitter = 0.0;
+  options.client.dialogue.name = "lamp";
+  // How long a call that survived the loss of the link waits for the device.
+  options.client.dialogue.reconnect_wait_ms = 5000;
+  // Opens the session, frames it with the wire of the table, identifies.
+  ::lumex::core::expected::result::expected<pr::client<lamp::lamp_text>,
+                                            std::error_code>
+      connected = pr::connect<lamp::lamp_text> (
+          runner, pr::tcp ("127.0.0.1", device.port ()), options);
+  if (!connected.has_value ())
     {
-      say ("  the session did not open");
+      say ("  cannot connect: " + connected.error ().message ());
       return false;
     }
-
-  pr::client_options_t options = pr::client_options_for<lamp::lamp_text> ();
-  options.dialogue.name = "lamp";
-  // How long a call that survived the loss of the link waits for the device.
-  options.dialogue.reconnect_wait_ms = 5000;
-  pr::client<lamp::lamp_text> client (
-      pr::frame_link (tr::framed::framed_stream<lamp::text_codec_t> (
-          session.as_byte_stream (),
-          lamp::wire_t<lamp::lamp_text>::make_codec ())),
-      options);
+  pr::client<lamp::lamp_text> &client = connected.value ();
+  if (client.engine ().name () != "lamp")
+    {
+      say ("  connect () did not give options.client to the dialogue");
+      return false;
+    }
 
   client.on_reconnect (
       [&] (std::error_code const &error, pr::identity_t const &who)
@@ -178,10 +175,10 @@ reconnecting_client ()
           reconnected.note ();
         });
 
-  pr::identity_result_t const first = client.identify ();
+  pr::identity_result_t const first = client.identity ();
   if (!first.has_value ())
     {
-      say ("  identify failed: " + first.error ().message ());
+      say ("  no identity: " + first.error ().message ());
       client.close ();
       return false;
     }
@@ -227,8 +224,7 @@ reconnecting_client ()
        + " time(s), WHO " + std::to_string (seen.requests_of ("WHO"))
        + " time(s)");
   client.close ();
-  session.close ();
-  // Three WHO: the first identify () and one check per new connection.
+  // Three WHO: the one of connect () and one check per new connection.
   return start_ended && status_ended && start_error == protocol_errc::link_lost
          && !status_error && !status_text.empty () && starts_seen.load () == 1
          && statuses_seen.load () == 2 && stats.reconnects == 2
@@ -237,18 +233,6 @@ reconnecting_client ()
          && reconnect_models[1] == "StageLamp-3"
          && seen.requests_of ("WHO") == 3;
 }
-
-// How a candidate speaks: the text form over a stream. The wire of a candidate
-// of another kind would be another function of the same name.
-struct lamp_wire_t
-{
-  static pr::frame_link
-  link (pr::discovery_candidate_t const &, tr::stream::byte_stream opened)
-  {
-    return pr::frame_link (tr::framed::framed_stream<lamp::text_codec_t> (
-        std::move (opened), lamp::wire_t<lamp::lamp_text>::make_codec ()));
-  }
-};
 
 std::string
 why (pr::discovery_result_t const &result)
@@ -271,8 +255,7 @@ searching ()
   // who it is: model 0), a device that never answers, and a closed port.
   std::vector<std::unique_ptr<device_type>> devices;
   for (int i = 0; i < 4; ++i)
-    devices.push_back (std::unique_ptr<device_type> (
-        new device_type (lamp::wire_t<lamp::lamp_text>::make_codec ())));
+    devices.push_back (std::unique_ptr<device_type> (new device_type ()));
   devices[0]->simulator ().set_reply<lamp::lamp_text::WHO_t> (
       lamp::who_reply<lamp::lamp_text> (3, 12, 4711));
   devices[1]->simulator ().set_reply<lamp::lamp_text::WHO_t> (
@@ -287,21 +270,17 @@ searching ()
     closed_port = acceptor.local_endpoint ().port ();
   }
 
-  std::vector<pr::discovery_candidate_t> candidates (5);
-  for (std::size_t i = 0; i < candidates.size (); ++i)
-    {
-      candidates[i].kind = pr::discovery_candidate_t::candidate_kind::network;
-      candidates[i].network.host = "127.0.0.1";
-      candidates[i].network.port
-          = i < devices.size () ? devices[i]->port () : closed_port;
-    }
+  std::vector<pr::endpoint_t> candidates;
+  for (std::size_t i = 0; i < 5; ++i)
+    candidates.push_back (pr::tcp (
+        "127.0.0.1", i < devices.size () ? devices[i]->port () : closed_port));
 
   tr::stream::io_runner runner (1);
   pr::discovery_options_t discovery;
   discovery.per_candidate = ms (600);
   discovery.parallel = 5;
   std::future<std::vector<pr::discovery_result_t>> done
-      = pr::async_discover<lamp::lamp_text, lamp_wire_t> (
+      = pr::async_discover<lamp::lamp_text> (
           runner.get_executor (), candidates, discovery, asio::use_future);
   std::vector<pr::discovery_result_t> const results = done.get ();
 

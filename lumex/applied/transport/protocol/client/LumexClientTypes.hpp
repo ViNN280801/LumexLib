@@ -92,7 +92,8 @@ using call_result_t
 
 /**
  * @brief What a device says of itself in the reply of `identify_with<Row>`.
- * @details `identity_of_t<P>::read` fills it. `model`, `firmware` and `values`
+ * @details The reader of the table (`identify_with<Row, Reader>`, else
+ * `identity_of_t<P>`) fills it. `model`, `firmware` and `values`
  * go into the session of the client (`session_context_t`), which the decoders
  * and the availability of the rows read; `layer` names the layer of
  * `layer_set<...>` the device speaks.
@@ -119,8 +120,10 @@ using identity_result_t
 
 /**
  * @brief How the reply of `identify_with<Row>` of layer `P` reads as an
- * identity; the author of the table specializes it, for the layer that names
- * the row or a base of it (a layer takes what its base says).
+ * identity, when the table names no reader (`identify_with<Row, Reader>`
+ * does, next to the row: prefer it); the author of the table specializes it,
+ * for the layer that names the row or a base of it (a layer takes what its
+ * base says). It stays the hook for a table one cannot edit.
  * @code
  * template <> struct identity_of_t<my_base>
  * {

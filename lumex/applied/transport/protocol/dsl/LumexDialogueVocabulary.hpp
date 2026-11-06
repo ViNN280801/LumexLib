@@ -1646,19 +1646,44 @@ template <typename Row, std::size_t Field> struct state_from_t
   }
 };
 
-/// @brief Protocol option `identify_with<Row>`: `identify ()` sends row
-/// `Row` and reads the identity from its reply.
-template <typename Row> struct identify_with_t
+/**
+ * @brief Protocol option `identify_with<Row, Reader>`: `identify ()` sends row
+ * `Row` and reads the identity from its reply.
+ * @details `Reader` says how the reply reads as an `identity_t`, next to the
+ * row it reads: a class with `static std::error_code read (Reply const &,
+ * identity_t &)` (a template over `Reply`, so it can be written before the
+ * rows and read the reply by the names of its fields). Without a `Reader`
+ * (`void`) the client reads `identity_of_t<P>`, the hook for a table one
+ * cannot edit. A layer whose header names its own options names its own
+ * reader; one that inherits the options inherits the reader.
+ * @code
+ * struct lamp_identity_t
+ * {
+ *   template <typename Reply>
+ *   static std::error_code
+ *   read (Reply const &who, identity_t &identity);
+ * };
+ * // in the header:
+ * dialogue::options<dialogue::identify_with<typename P::WHO_t,
+ *                                           lamp_identity_t>>
+ * @endcode
+ */
+template <typename Row, typename Reader = void> struct identify_with_t
 {
   static_assert (::lumex::core::protocol::dsl::is_command<Row>::value,
                  "LUMEX_PROTOCOL: identify_with<Row>: Row is a row of the "
                  "protocol");
+  static_assert (std::is_void<Reader>::value || std::is_class<Reader>::value,
+                 "LUMEX_PROTOCOL: identify_with<Row, Reader>: Reader is a "
+                 "class with a static read (reply, identity_t &)");
   /// A protocol option of the dialogue.
   using lumex_dialogue_option = protocol_option_tag_t;
   /// Its kind.
   using dialogue_option_kind = detail::identify_with_kind_t;
   /// The row of the identity.
   using row_type = Row;
+  /// The reader of the identity, `void` for the hook `identity_of_t<P>`.
+  using reader_type = Reader;
 
   /// @brief No number: 0.
   static LUMEX_CONSTEXPR std::uint64_t
@@ -1869,8 +1894,9 @@ template <std::uint32_t Ms> using min_interval_ms = min_interval_ms_t<Ms>;
 /// @brief `state_from<Row, Field>`.
 template <typename Row, std::size_t Field>
 using state_from = state_from_t<Row, Field>;
-/// @brief `identify_with<Row>`.
-template <typename Row> using identify_with = identify_with_t<Row>;
+/// @brief `identify_with<Row>` and `identify_with<Row, Reader>`.
+template <typename Row, typename Reader = void>
+using identify_with = identify_with_t<Row, Reader>;
 /// @brief `layer_set<Layers...>`.
 template <typename... Layers> using layer_set = layer_set_t<Layers...>;
 /// @brief `max_in_flight<N>`.
@@ -2017,6 +2043,18 @@ template <typename O> struct option_row_t
 };
 
 template <> struct option_row_t<void>
+{
+  using type = void;
+};
+
+// The reader of identify_with<Row, Reader>, void without the option or
+// without a reader.
+template <typename O> struct option_reader_t
+{
+  using type = typename O::reader_type;
+};
+
+template <> struct option_reader_t<void>
 {
   using type = void;
 };
@@ -2611,8 +2649,8 @@ struct option_check_t<P, keepalive_t<Row, Ms>> : std::true_type
       "the dialogue sends it without a confirmation");
 };
 
-template <typename P, typename Row>
-struct option_check_t<P, identify_with_t<Row>> : std::true_type
+template <typename P, typename Row, typename Reader>
+struct option_check_t<P, identify_with_t<Row, Reader>> : std::true_type
 {
   static_assert (row_state_t<P, Row>::value != 2,
                  "LUMEX_PROTOCOL: identify_with<Row> names a row of another "
@@ -2887,6 +2925,11 @@ template <typename P> struct protocol_traits_t
   /// The row of `identify_with`, `void` without it.
   using identify_row =
       typename detail::option_row_t<typename detail::protocol_option_t<
+          P, detail::identify_with_kind_t>::type>::type;
+  /// The reader of `identify_with<Row, Reader>`, `void` without one (the
+  /// client then reads `identity_of_t<P>`).
+  using identity_reader =
+      typename detail::option_reader_t<typename detail::protocol_option_t<
           P, detail::identify_with_kind_t>::type>::type;
   /// The layers `identify ()` selects among (`layer_set<...>`), `P` alone
   /// without the option.

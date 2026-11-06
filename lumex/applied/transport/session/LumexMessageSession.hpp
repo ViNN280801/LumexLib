@@ -109,6 +109,16 @@ public:
   {
   }
 
+  /// @brief A closed session whose every open goes through `after_open` (see
+  /// `basic_session`).
+  message_session (executor_type const &executor, factory_t factory,
+                   session_options_t options, after_open_t after_open)
+      : basic_session<datagram::message_transport> (
+            executor, std::move (factory), std::move (options),
+            std::move (after_open))
+  {
+  }
+
   /**
    * @brief This session as a `message_transport`, for what takes one (a
    * `framed_datagram`, and through it a client). The rules of

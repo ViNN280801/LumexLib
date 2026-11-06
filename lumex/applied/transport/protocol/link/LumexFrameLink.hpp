@@ -79,6 +79,7 @@
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
 #include "lumex/applied/transport/framed/LumexFramedDatagram.hpp"
 #include "lumex/applied/transport/framed/LumexFramedStream.hpp"
+#include "lumex/applied/transport/session/LumexSessionTypes.hpp"
 #include "lumex/applied/transport/stream/LumexStreamTypes.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
@@ -108,6 +109,34 @@ using link_frame_t = std::vector<std::uint8_t>;
 /// receives it (erased once).
 using link_read_handler_t
     = asio::any_completion_handler<void (std::error_code, link_frame_t)>;
+
+class frame_link;
+
+namespace detail
+{
+/**
+ * @brief What a link keeps alive besides its adapter: the session a
+ * reconnecting `connect<P>` stands the client on. It is released after the
+ * adapter that views it.
+ */
+class link_owner
+{
+public:
+  link_owner () = default;
+  virtual ~link_owner ();
+  link_owner (link_owner const &) = delete;
+  link_owner &operator= (link_owner const &) = delete;
+
+  /// @brief The counters of the session.
+  virtual session::session_statistics_t session_statistics () const = 0;
+};
+
+/// @brief Makes `link` keep `owner` alive for as long as it lives (nothing
+/// for an empty link); the way `connect<P>` hands a session to its client.
+/// Call it before the link is used.
+void keep_link_alive (frame_link &link,
+                      std::shared_ptr<link_owner> owner) LUMEX_NOEXCEPT;
+} // namespace detail
 
 /**
  * @brief The implementation behind a `frame_link` (see the file
@@ -176,6 +205,22 @@ public:
   watch_connection (connection_handler_t)
   {
   }
+
+  /// @brief The counters of the session the link stands on; zeros without
+  /// one.
+  session::session_statistics_t session_statistics () const;
+
+private:
+  friend void
+  detail::keep_link_alive (frame_link &,
+                           std::shared_ptr<detail::link_owner>) LUMEX_NOEXCEPT;
+
+  // Keeps `owner` alive until the link is destroyed (after everything the
+  // implementation holds).
+  void adopt (std::shared_ptr<detail::link_owner> owner) LUMEX_NOEXCEPT;
+
+  // Declared in the base: released after the members of the derived class.
+  std::shared_ptr<detail::link_owner> owner_;
 };
 
 namespace detail

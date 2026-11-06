@@ -15,6 +15,7 @@
 #include "lumex/applied/transport/protocol/dialogue/LumexDialogueFeatures.hpp"
 #include "lumex/applied/transport/protocol/dialogue/LumexReplyReader.hpp"
 #include "lumex/applied/transport/protocol/dsl/LumexDialogueVocabulary.hpp"
+#include "lumex/core/framing/slip/LumexSlipCodec.hpp"
 #include "lumex/core/protocol/LumexProtocol"
 
 #if defined(LUMEX_DIALOGUE_GOOD_CASE)
@@ -25,14 +26,17 @@
 
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
-    || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 83)
+    || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 89)
 #include <future>
 #include <system_error>
 #include <utility>
 #include <vector>
 
+#include "lumex/applied/transport/protocol/client/LumexConnect.hpp"
 #include "lumex/applied/transport/protocol/client/LumexProtocolClient.hpp"
 #include "lumex/applied/transport/protocol/discovery/LumexDiscover.hpp"
+#include "lumex/applied/transport/protocol/link/LumexWire.hpp"
 #include "lumex/applied/transport/session/LumexMessageSession.hpp"
 #include "lumex/applied/transport/session/LumexStreamSession.hpp"
 #endif
@@ -91,6 +95,9 @@ LUMEX_PROTOCOL_DEFINE (other_t, codec_t, other_header_t, OTHER_ROWS);
 #elif LUMEX_DIALOGUE_CASE == 28
 // 28: identify_with a row of another protocol.
 #define CHECK_IDENTIFY dialogue::identify_with<other_t::FOREIGN_t>
+#elif LUMEX_DIALOGUE_CASE == 87
+// 87: identify_with a reader that is no class.
+#define CHECK_IDENTIFY dialogue::identify_with<typename P::INFO_t, int>
 #else
 #define CHECK_IDENTIFY dialogue::identify_with<typename P::INFO_t>
 #endif
@@ -419,7 +426,8 @@ static_assert (dialogue::row_traits_t<check_t, check_t::BOTH_t>::how ()
 
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
-    || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 83)
+    || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 89)
 // The generated client: what a call cannot be.
 namespace check_client
 {
@@ -458,6 +466,61 @@ struct plain_header_t
 LUMEX_PROTOCOL_LAYOUT (who_t, (u16_le_), ("firmware"));
 LUMEX_PROTOCOL_LAYOUT (bad_t, (u8_, u8_), ("a", "b"));
 
+// A reader the way the table names it, and one with a wrong signature.
+struct good_reader_t
+{
+  template <typename Reply>
+  static std::error_code
+  read (Reply const &, pr::identity_t &)
+  {
+    return std::error_code ();
+  }
+};
+
+struct wrong_reader_t
+{
+  static std::error_code
+  read (int, pr::identity_t &)
+  {
+    return std::error_code ();
+  }
+};
+
+struct reader_header_t
+{
+  using lumex_vocabulary = dialogue::vocabulary_t;
+  static constexpr std::size_t key_width = 1;
+  template <typename P>
+  using dialogue_options = dialogue::options<
+      dialogue::identify_with<typename P::INFO_t, good_reader_t>>;
+};
+
+struct wrong_reader_header_t
+{
+  using lumex_vocabulary = dialogue::vocabulary_t;
+  static constexpr std::size_t key_width = 1;
+  template <typename P>
+  using dialogue_options = dialogue::options<
+      dialogue::identify_with<typename P::INFO_t, wrong_reader_t>>;
+};
+
+// A class that is neither a wire nor a codec: it has no link.
+struct no_link_wire_t
+{
+};
+
+// A wire struct, a codec as it is, and a tag.
+struct wire_struct_t
+{
+  using codec_type = ::lumex::core::framing::slip::slip_codec;
+
+  static codec_type
+  make_codec ()
+  {
+    return codec_type ();
+  }
+};
+
 // clang-format off
 #define CLIENT_ROWS(X, X_AS) \
   X (INFO, 0x01, "Info", (), (), (who_t), ()) \
@@ -472,6 +535,12 @@ LUMEX_PROTOCOL_DEFINE (no_reader_t, client_codec_t, named_header_t,
                        CLIENT_ROWS);
 LUMEX_PROTOCOL_DEFINE (with_fields_t, client_codec_t, fields_header_t,
                        CLIENT_ROWS);
+LUMEX_PROTOCOL_DEFINE (wrong_reader_table_t, wire_struct_t,
+                       wrong_reader_header_t, CLIENT_ROWS);
+LUMEX_PROTOCOL_DEFINE (wire_struct_table_t, wire_struct_t, reader_header_t,
+                       CLIENT_ROWS);
+LUMEX_PROTOCOL_DEFINE (codec_table_t, ::lumex::core::framing::slip::slip_codec,
+                       reader_header_t, CLIENT_ROWS);
 
 // Rows named like a member of the client: a plain function, an overloaded one,
 // a template, a row of the base layer, the class name, a member type; and a
@@ -625,6 +694,33 @@ use_client (pr::client<client_t> &client, value_handler_t handler)
   client.on_reconnect (
       [] (std::error_code const &, pr::identity_t const &) {});
   client.on_reconnect (nullptr);
+  // The wire in the table (a wire struct, a codec as it is) and the reader
+  // named by identify_with: connect, async_connect and the default discovery.
+  static_assert (pr::has_wire_t<wire_struct_table_t>::value, "a wire struct");
+  static_assert (pr::has_wire_t<codec_table_t>::value, "a codec");
+  static_assert (!pr::has_wire_t<client_t>::value, "a tag is no wire");
+  (void)pr::connect<wire_struct_table_t> (client.get_executor (),
+                                          pr::endpoint_t ());
+  (void)pr::connect<codec_table_t> (client.get_executor (), pr::endpoint_t ());
+  pr::async_connect<wire_struct_table_t> (
+      client.get_executor (), pr::endpoint_t (),
+      pr::connect_options_for<wire_struct_table_t> (),
+      [] (std::error_code, pr::client<wire_struct_table_t>) {});
+  pr::async_discover<codec_table_t> (
+      client.get_executor (), std::vector<pr::endpoint_t> (),
+      pr::discovery_options_t (),
+      [] (std::error_code, std::vector<pr::discovery_result_t>) {});
+  (void)pr::client<wire_struct_table_t> (pr::frame_link ()).identify ();
+  // A wire struct or a codec given as the Wire has no link of its own: the
+  // connect and the discovery make one from it.
+  (void)pr::connect<wire_struct_table_t, wire_struct_t> (
+      client.get_executor (), pr::endpoint_t ());
+  (void)pr::connect<codec_table_t, ::lumex::core::framing::slip::slip_codec> (
+      client.get_executor (), pr::endpoint_t ());
+  pr::async_discover<codec_table_t, wire_struct_t> (
+      client.get_executor (), std::vector<pr::endpoint_t> (),
+      pr::discovery_options_t (),
+      [] (std::error_code, std::vector<pr::discovery_result_t>) {});
   (void)client.as<client_t> ();
   (void)client.on<client_t::INFO_t> (
       [] (pr::reply_of<client_t::INFO_t> const &) {});
@@ -699,6 +795,27 @@ use_client (pr::client<client_t> &client, value_handler_t handler)
 #elif LUMEX_DIALOGUE_CASE == 79
   // 79: a discovery over a table that names no identify_with.
   discover_with<no_identify_t> (client.get_executor ());
+#elif LUMEX_DIALOGUE_CASE == 84
+  // 84: connect over a table that names no wire (a tag).
+  (void)pr::connect<client_t> (client.get_executor (), pr::endpoint_t ());
+#elif LUMEX_DIALOGUE_CASE == 85
+  // 85: the default discovery over a table that names no wire.
+  pr::async_discover<client_t> (
+      client.get_executor (), std::vector<pr::endpoint_t> (),
+      pr::discovery_options_t (),
+      [] (std::error_code, std::vector<pr::discovery_result_t>) {});
+#elif LUMEX_DIALOGUE_CASE == 86
+  // 86: identify with a reader whose read does not take the reply.
+  pr::client<wrong_reader_table_t> *const other = nullptr;
+  (void)other->identify ();
+#elif LUMEX_DIALOGUE_CASE == 88
+  // 88: a client made over a table whose reader does not fit, without any
+  // identify () call: the reconnect steps name the reader.
+  pr::client<wrong_reader_table_t> built ((pr::frame_link ()));
+#elif LUMEX_DIALOGUE_CASE == 89
+  // 89: an explicit Wire that is no wire: no link, no codec.
+  (void)pr::connect<codec_table_t, no_link_wire_t> (client.get_executor (),
+                                                    pr::endpoint_t ());
 #elif LUMEX_DIALOGUE_CASE == 80
   // 80: a row named like on_reconnect.
   (void)sizeof (pr::client<hides_on_reconnect_t>);

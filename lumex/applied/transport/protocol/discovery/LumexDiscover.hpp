@@ -40,16 +40,16 @@
 /**
  * @file LumexDiscover.hpp
  * @brief `async_discover<P, Wire>`: finds the devices of protocol `P` among
- * candidates: serial ports, HID devices, network peers, factories of one's
+ * endpoints: serial ports, HID devices, network peers, factories of one's
  * own.
  * @details Each candidate is probed on its own: its transport is made and
  * opened, the out-of-band sequence of the wire (if it has one) is written, the
  * link of the wire goes over the transport and the identification of the table
- * runs (`identify_with<Row>`, `identity_of_t<P>`, `layer_set<...>`, as for
- * `client<P>::identify ()`). At most `discovery_options_t::parallel` probes
- * run at once; each has `per_candidate` for all of it. A probe ends with
- * `discovery_result_t`: found, with the identity and the layer in it, or the
- * reason:
+ * runs (`identify_with<Row, Reader>`, `identity_of_t<P>`, `layer_set<...>`, as
+ * for `client<P>::identify ()`). At most `discovery_options_t::parallel`
+ * probes run at once; each has `per_candidate` for all of it. A probe ends
+ * with `discovery_result_t`: found, with the identity and the layer in it, or
+ * the reason:
  * - `discovery_errc::open_timeout`: the transport did not open in time;
  * - `discovery_errc::busy`: something else holds it (`EBUSY`; on Windows also
  *   the access denied of a COM port);
@@ -62,13 +62,15 @@
  *   does not exist, `permission_denied`, ...); `not_supported` for a candidate
  *   of a kind the wire has no link for.
  *
- * The wire says how a candidate speaks, since a device may use another framing
- * on another transport:
+ * The wire says how a candidate speaks. By default it is the wire of the table
+ * (`wire_of_t<P>`, from the `framing_` argument of the table, see
+ * `LumexWire.hpp`); a device that uses another framing on another transport
+ * passes a wire of its own:
  * @code
  * struct my_wire_t
  * {
  *   static protocol::frame_link
- *   link (discovery_candidate_t const &, stream::byte_stream opened)
+ *   link (endpoint_t const &, stream::byte_stream opened)
  *   {
  *     return protocol::frame_link (framed::framed_stream<slip_codec> (
  *         std::move (opened), slip_codec ()));
@@ -78,9 +80,12 @@
  *   // Optional: written as they are after the open, before the framing (a
  *   // device that has to be switched to the protocol first). Empty: nothing.
  *   static std::vector<std::uint8_t>
- *   out_of_band (discovery_candidate_t const &);
+ *   out_of_band (endpoint_t const &);
  * };
  * async_discover<my_table_t, my_wire_t> (
+ *     runner.get_executor (), candidates, discovery_options_t (),
+ *     [] (std::error_code error, std::vector<discovery_result_t> results) {});
+ * async_discover<my_table_t> (   // the wire of the table
  *     runner.get_executor (), candidates, discovery_options_t (),
  *     [] (std::error_code error, std::vector<discovery_result_t> results) {});
  * @endcode
@@ -115,17 +120,15 @@
 #include "lumex/applied/transport/detail/LumexAsio.hpp"
 #include "lumex/applied/transport/detail/LumexCountingHandler.hpp"
 #include "lumex/applied/transport/detail/LumexErasedHandlers.hpp"
+#include "lumex/applied/transport/protocol/LumexEndpoint.hpp"
 #include "lumex/applied/transport/protocol/client/LumexClientTypes.hpp"
 #include "lumex/applied/transport/protocol/client/LumexProtocolClient.hpp"
 #include "lumex/applied/transport/protocol/link/LumexFrameLink.hpp"
+#include "lumex/applied/transport/protocol/link/LumexWire.hpp"
 #include "lumex/applied/transport/session/LumexSessionSelectors.hpp"
 #include "lumex/applied/transport/stream/LumexByteStream.hpp"
 #include "lumex/applied/transport/timing/LumexTimerSource.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
-
-#if defined(LUMEX_TRANSPORT_WITH_HID)
-#include "lumex/applied/transport/hid/LumexHidSelectors.hpp"
-#endif
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -160,37 +163,6 @@ std::error_category const &discovery_category () LUMEX_NOEXCEPT;
 
 /// @brief The error code of `value`.
 std::error_code make_error_code (discovery_errc value) LUMEX_NOEXCEPT;
-
-/// @brief One place a device may be.
-struct discovery_candidate_t
-{
-  /// Which of the members below says where.
-  enum class candidate_kind : std::uint8_t
-  {
-    /// `serial`: a stream.
-    serial,
-    /// `hid`: messages (only with `LUMEX_TRANSPORT_WITH_HID`).
-    hid,
-    /// `network`: a TCP stream.
-    network,
-    /// `network`: UDP messages.
-    network_datagram,
-    /// `stream_factory`: a stream of one's own.
-    stream,
-    /// `message_factory`: messages of one's own.
-    message
-  };
-
-  /// Which one it is.
-  candidate_kind kind = candidate_kind::serial;
-  session::serial_selector_t serial;
-#if defined(LUMEX_TRANSPORT_WITH_HID)
-  hid::hid_selector_t hid;
-#endif
-  session::net_selector_t network;
-  session::stream_session::factory_t stream_factory;
-  session::message_session::factory_t message_factory;
-};
 
 /// @brief What a probe found.
 struct discovery_result_t
@@ -263,68 +235,6 @@ void start_discovery (
     discovery_options_t const &options, discovery_ops_t const &ops,
     discovery_handler_t handler,
     ::lumex::applied::transport::detail::operation_mark_ptr const &mark);
-
-template <typename Wire, typename = void> struct wire_stream_link_t
-{
-  static LUMEX_CONSTEXPR
-  frame_link (*const value) (discovery_candidate_t const &,
-                             stream::byte_stream)
-      = nullptr;
-};
-
-template <typename Wire>
-struct wire_stream_link_t<
-    Wire, typename dialogue::detail::voider_t<decltype (Wire::link (
-              std::declval<discovery_candidate_t const &> (),
-              std::declval<stream::byte_stream> ()))>::type>
-{
-  static frame_link
-  value (discovery_candidate_t const &candidate, stream::byte_stream opened)
-  {
-    return Wire::link (candidate, std::move (opened));
-  }
-};
-
-template <typename Wire, typename = void> struct wire_message_link_t
-{
-  static LUMEX_CONSTEXPR
-  frame_link (*const value) (discovery_candidate_t const &,
-                             datagram::message_transport)
-      = nullptr;
-};
-
-template <typename Wire>
-struct wire_message_link_t<
-    Wire, typename dialogue::detail::voider_t<decltype (Wire::link (
-              std::declval<discovery_candidate_t const &> (),
-              std::declval<datagram::message_transport> ()))>::type>
-{
-  static frame_link
-  value (discovery_candidate_t const &candidate,
-         datagram::message_transport opened)
-  {
-    return Wire::link (candidate, std::move (opened));
-  }
-};
-
-template <typename Wire, typename = void> struct wire_out_of_band_t
-{
-  static LUMEX_CONSTEXPR
-  std::vector<std::uint8_t> (*const value) (discovery_candidate_t const &)
-      = nullptr;
-};
-
-template <typename Wire>
-struct wire_out_of_band_t<
-    Wire, typename dialogue::detail::voider_t<decltype (Wire::out_of_band (
-              std::declval<discovery_candidate_t const &> ()))>::type>
-{
-  static std::vector<std::uint8_t>
-  value (discovery_candidate_t const &candidate)
-  {
-    return Wire::out_of_band (candidate);
-  }
-};
 
 /// @brief The end of the identification of a probe.
 struct discovery_identify_end_t
@@ -423,7 +333,7 @@ private:
 
 /// @brief Finds the devices of `P` among `candidates` (see the file
 /// description).
-template <typename P, typename Wire, typename Token>
+template <typename P, typename Wire = wire_of_t<P>, typename Token>
 auto
 async_discover (executor_type const &executor,
                 std::vector<discovery_candidate_t> candidates,
@@ -437,7 +347,7 @@ async_discover (executor_type const &executor,
   return asio::async_initiate<Token, discovery_signature_t> (
       detail::initiate_discover_t (asio::make_strand (executor)), token,
       std::move (candidates), std::move (options),
-      detail::discovery_ops_of<P, Wire> ());
+      detail::discovery_ops_of<P, detail::wire_for_t<Wire>> ());
 }
 } // namespace protocol
 } // namespace transport

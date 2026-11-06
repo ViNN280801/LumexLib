@@ -84,8 +84,9 @@
  *
  * Layers. The client is typed by one layer `P`. A protocol option
  * `layer_set<L...>` names the layers a device may speak and
- * `identify_with<Row>` the row that tells; `identity_of_t<P>` says how its
- * reply reads. `identify ()` then fills the session (model, firmware, layer,
+ * `identify_with<Row, Reader>` the row that tells and, in `Reader`, how its
+ * reply reads as an identity (without a `Reader`, `identity_of_t<P>` says).
+ * `identify ()` then fills the session (model, firmware, layer,
  * named values) and selects the layer the identity names: frames, logs,
  * events, the features of the table and the decoders from then on follow it.
  * Of the options, `max_in_flight`, the default timeout, the default retries
@@ -128,11 +129,11 @@
  *   the link open and the client unchecked: `identity ()`, `as<L> ()` and the
  *   methods of `P` answer `not_supported`, until a new connection or an
  *   `identify ()` of the application that finds the device.
- * A table without `identify_with` (or without `identity_of_t`, or whose row
- * has request fields) cannot tell: its session stays, the new connection
- * counts as the same device, `identity ()` answers `not_supported` and
- * `on_reconnect` gets an empty identity. The first open of the link is no
- * reconnect.
+ * A table without `identify_with` (or without a `Reader` and an
+ * `identity_of_t`, or whose row has request fields) cannot tell: its session
+ * stays, the new connection counts as the same device, `identity ()` answers
+ * `not_supported` and `on_reconnect` gets an empty identity. The first open of
+ * the link is no reconnect.
  *
  * Threads and lifetime. Every member may be called from any thread. The
  * session is a value the client replaces as a whole, so `session ()` gives a
@@ -143,8 +144,18 @@
  * dialogue asynchronously and returns: the calls in flight end with
  * `cancelled`. A handler that owns the client is a cycle until `close ()` or
  * the end of the `io_context`, which break it as they do for
- * `dialogue_engine`. The client is neither copied nor moved. Like every object
- * on a strand, it goes before the `io_context` when nothing else owns it.
+ * `dialogue_engine`. The client is not copied but moved (it holds the shared
+ * state of its dialogue): `connect<P>` hands one out. A client that was moved
+ * from, and a default constructed one, is empty: its rows end with
+ * `transport_errc::cancelled` (never inside the call), `identify ()` and
+ * `async_identify` with `not_supported`, `identity ()` says `not_supported`,
+ * `session ()`, `statistics ()` and `session_statistics ()` are empty,
+ * `cancel ()`, `close ()`, `set_session`, `on_reconnect`, `on_unknown` and
+ * `unsubscribe` do nothing, `on<Row>` gives a subscription of 0 and
+ * `async_enable_streams` ends with `cancelled`; only `engine ()` and
+ * `get_strand ()` need a client that has a dialogue. Assigning a client to
+ * another closes the dialogue the other had. Like every object on a strand,
+ * it goes before the `io_context` when nothing else owns it.
  */
 #ifndef LUMEX_APPLIED_TRANSPORT_PROTOCOL_CLIENT_PROTOCOL_CLIENT_HPP
 #define LUMEX_APPLIED_TRANSPORT_PROTOCOL_CLIENT_PROTOCOL_CLIENT_HPP
@@ -175,6 +186,7 @@
 #include "lumex/applied/transport/protocol/dialogue/LumexReplyReader.hpp"
 #include "lumex/applied/transport/protocol/dsl/LumexDialogueVocabulary.hpp"
 #include "lumex/applied/transport/protocol/link/LumexFrameLink.hpp"
+#include "lumex/core/contracts/LumexContracts"
 #include "lumex/core/expected/Expected"
 #include "lumex/core/protocol/dsl/LumexProtocolRow.hpp"
 #include "lumex/core/protocol/dsl/LumexProtocolTypeList.hpp"
@@ -746,9 +758,12 @@ struct initiate_call_t
     std::shared_ptr<dialogue_engine> const live = engine.lock ();
     if (!live)
       {
+        // No state either: the client was moved from.
         client_tdetail::complete_detached (
             std::forward<Handler> (handler),
-            make_error_code (error::transport_errc::closed), value_type ());
+            make_error_code (state ? error::transport_errc::closed
+                                   : error::transport_errc::cancelled),
+            value_type ());
         return;
       }
     std::shared_ptr<client_snapshot_t const> const snapshot
@@ -921,7 +936,9 @@ struct client_call_t
   {
     std::shared_ptr<dialogue_engine> const live = core.engine.lock ();
     if (!live)
-      return failed (make_error_code (error::transport_errc::closed));
+      return failed (make_error_code (core.state
+                                          ? error::transport_errc::closed
+                                          : error::transport_errc::cancelled));
     if (would_deadlock (*live))
       return failed (make_error_code (error::transport_errc::would_deadlock));
     std::shared_ptr<call_wait_t<value_type>> const wait
@@ -1110,6 +1127,58 @@ subscribe_row (client_core_t const &core, Handler &&handler)
                           frame_handler_t (std::move (made)));
 }
 
+// How the reply of the row of identify_with reads: its Reader, else the hook
+// identity_of_t<Owner>.
+template <typename Owner,
+          typename Reader =
+              typename dialogue::protocol_traits_t<Owner>::identity_reader>
+struct identity_reader_of_t
+{
+  using type = Reader;
+};
+
+template <typename Owner> struct identity_reader_of_t<Owner, void>
+{
+  using type = identity_of_t<Owner>;
+};
+
+/// @brief Whether `Reader::read (reply, identity_t &)` can be called with the
+/// reply of the row and gives something an `std::error_code` is made from.
+template <typename Reader, typename Reply, typename = void>
+struct reader_callable_t : std::false_type
+{
+};
+
+template <typename Reader, typename Reply>
+struct reader_callable_t<
+    Reader, Reply,
+    typename dialogue::detail::voider_t<decltype (Reader::read (
+        std::declval<Reply const &> (), std::declval<identity_t &> ()))>::type>
+    : std::is_convertible<decltype (Reader::read (
+                              std::declval<Reply const &> (),
+                              std::declval<identity_t &> ())),
+                          std::error_code>
+{
+};
+
+// Calls the reader (a static_assert of identify_check_t says so when it
+// cannot be called, and the call is left out so that nothing else is
+// reported), or says "not supported" for one that cannot be called.
+template <typename Owner, typename Reply>
+std::error_code
+read_identity (Reply const &reply, identity_t &identity, std::true_type)
+{
+  return identity_reader_of_t<Owner>::type::read (reply, identity);
+}
+
+template <typename Owner, typename Reply>
+std::error_code
+read_identity (Reply const &, identity_t &, std::false_type)
+{
+  return client_error::make_error_code (
+      client_error::protocol_errc::not_supported);
+}
+
 // What the reply of the row of `identify_with` teaches, on the strand of the
 // dialogue: the session and the layer; nothing changes on an error.
 template <typename Owner>
@@ -1133,7 +1202,11 @@ apply_identity (std::weak_ptr<dialogue_engine> const &engine,
           &context);
   if (!decoded)
     return decoded.error ();
-  std::error_code const read = identity_of_t<Owner>::read (*decoded, identity);
+  std::error_code const read = read_identity<Owner> (
+      *decoded, identity,
+      std::integral_constant<
+          bool, reader_callable_t<typename identity_reader_of_t<Owner>::type,
+                                  reply_of<row_type>>::value> ());
   if (read)
     return std::error_code (read);
   int at = -1;
@@ -1245,9 +1318,13 @@ template <typename Owner> struct initiate_identify_t
     std::shared_ptr<dialogue_engine> const live = engine.lock ();
     if (!live)
       {
+        // No state either: the client was moved from.
         client_tdetail::complete_detached (
             std::forward<Handler> (handler),
-            make_error_code (error::transport_errc::closed), identity_t ());
+            state ? make_error_code (error::transport_errc::closed)
+                  : client_error::make_error_code (
+                        client_error::protocol_errc::not_supported),
+            identity_t ());
         return;
       }
     exchange_t request;
@@ -1291,15 +1368,48 @@ struct set_session_step_t
   }
 };
 
-/// @brief Whether nobody said how the identity of a table reads.
-template <typename T, typename = void> struct no_reader_t : std::false_type
+/// @brief The initiating function of a call of a client that was moved from:
+/// it completes on the system executor with `cancelled`.
+struct initiate_moved_from_t
+{
+  using executor_type = transport::executor_type;
+
+  executor_type
+  get_executor () const
+  {
+    return executor_type (asio::system_executor ());
+  }
+
+  template <typename Handler>
+  void
+  operator() (Handler &&handler) const
+  {
+    client_tdetail::complete_detached (
+        std::forward<Handler> (handler),
+        make_error_code (error::transport_errc::cancelled), std::size_t (0));
+  }
+};
+
+/// @brief Whether nobody said how the identity of a table reads: no reader
+/// in `identify_with<Row, Reader>` and no `identity_of_t<T>` of the layer or a
+/// base of it.
+template <typename T, typename = void> struct no_hook_t : std::false_type
 {
 };
 
 template <typename T>
-struct no_reader_t<T, typename dialogue::detail::voider_t<
-                          typename identity_of_t<T>::lumex_no_identity>::type>
+struct no_hook_t<T, typename dialogue::detail::voider_t<
+                        typename identity_of_t<T>::lumex_no_identity>::type>
     : std::true_type
+{
+};
+
+template <typename T>
+struct no_reader_t
+    : std::integral_constant<bool,
+                             std::is_void<typename dialogue::protocol_traits_t<
+                                 T>::identity_reader>::value
+                                 && no_hook_t<T>::value>
 {
 };
 
@@ -1312,9 +1422,27 @@ template <typename Owner> struct identify_check_t
                  "LUMEX_PROTOCOL: client: identify (): the protocol names no "
                  "identify_with<Row>");
   static_assert (!no_reader_t<Owner>::value,
-                 "LUMEX_PROTOCOL: client: identify (): specialize "
-                 "identity_of_t<P> for the layer or a base of it: it says how "
-                 "the reply of identify_with<Row> reads as an identity_t");
+                 "LUMEX_PROTOCOL: client: identify (): name a Reader in "
+                 "identify_with<Row, Reader> or specialize identity_of_t<P> "
+                 "for the layer or a base of it: it says how the reply of "
+                 "identify_with<Row> reads as an identity_t");
+
+  template <typename Row, bool Fields> struct reader_ok_t : std::true_type
+  {
+    static_assert (
+        no_reader_t<Owner>::value
+            || reader_callable_t<typename identity_reader_of_t<Owner>::type,
+                                 reply_of<Row>>::value,
+        "LUMEX_PROTOCOL: client: identify (): the reader of the identity "
+        "(identify_with<Row, Reader>: Reader::read, or "
+        "identity_of_t<P>::read) "
+        "takes the reply of the row and an identity_t & and returns an "
+        "std::error_code");
+  };
+
+  template <typename Row> struct reader_ok_t<Row, false> : std::true_type
+  {
+  };
 
   template <typename Row, bool Fields> struct no_fields_t : std::true_type
   {
@@ -1329,7 +1457,8 @@ template <typename Owner> struct identify_check_t
   };
 
   static LUMEX_CONSTEXPR bool const value
-      = no_fields_t<row_type, !std::is_void<row_type>::value>::value;
+      = no_fields_t<row_type, !std::is_void<row_type>::value>::value
+        && reader_ok_t<row_type, !std::is_void<row_type>::value>::value;
 };
 /// @brief Whether a client of `Owner` can identify its device by itself: the
 /// table names the row and how it reads, and it takes no arguments.
@@ -1469,6 +1598,11 @@ template <typename Owner> struct client_reconnect_steps_t<Owner, true>
   static void
   fill (reconnect_steps_t &steps, std::shared_ptr<client_state_t> const &state)
   {
+    // The check of a new connection reads the identity like identify () does:
+    // a reader that does not fit is said here, before any client is made.
+    static_assert (identify_check_t<Owner>::value,
+                   "LUMEX_PROTOCOL: client: the identification of the table "
+                   "is checked");
     client_forget_t forget = { state };
     client_check_t<Owner> check = { state };
     steps.forget = forget;
@@ -1643,7 +1777,8 @@ public:
    * `client_options_for<P> ()` to change some (the name, the timers, ...).
    */
   client_members_t (frame_link link, client_options_t options)
-      : lumex_state_ (std::make_shared<client_state_t> ())
+      : lumex_state_ (std::make_shared<client_state_t> ()),
+        lumex_link_ (link.impl ())
   {
     namespace index = ::lumex::core::protocol::index;
     static index::protocol_index_t const nothing;
@@ -1658,8 +1793,14 @@ public:
     lumex_state_->set_engine (lumex_engine_);
   }
 
+  /// @brief An empty client, as one that was moved from (see the file
+  /// description).
+  client_members_t () LUMEX_NOEXCEPT {}
+
   client_members_t (client_members_t const &) = delete;
   client_members_t &operator= (client_members_t const &) = delete;
+  client_members_t (client_members_t &&) LUMEX_NOEXCEPT = default;
+  client_members_t &operator= (client_members_t &&) LUMEX_NOEXCEPT = default;
 
   /// @brief Closes (asynchronously) and returns; the calls in flight end with
   /// `cancelled`.
@@ -1712,7 +1853,7 @@ public:
   bool
   unsubscribe (subscription_t subscription)
   {
-    return lumex_engine_->unsubscribe (subscription);
+    return lumex_engine_ && lumex_engine_->unsubscribe (subscription);
   }
 
   /// @brief Calls `handler` with every frame whose key matches no row
@@ -1721,8 +1862,9 @@ public:
   void
   on_unknown (Handler &&handler)
   {
-    lumex_engine_->on_unknown (
-        frame_handler_t (std::forward<Handler> (handler)));
+    if (lumex_engine_)
+      lumex_engine_->on_unknown (
+          frame_handler_t (std::forward<Handler> (handler)));
   }
 
   /**
@@ -1774,6 +1916,9 @@ public:
       -> decltype (std::declval<dialogue_engine &> ().async_enable_streams (
           std::forward<Token> (token)))
   {
+    if (!lumex_engine_)
+      return asio::async_initiate<Token, sequence_signature_t> (
+          detail::initiate_moved_from_t (), token);
     return lumex_engine_->async_enable_streams (std::forward<Token> (token));
   }
 
@@ -1793,6 +1938,8 @@ public:
   void
   on_reconnect (Handler &&handler)
   {
+    if (!lumex_engine_)
+      return;
     detail::client_reconnect_handler_t<typename std::decay<Handler>::type> made
         = { std::forward<Handler> (handler), lumex_state_ };
     lumex_engine_->on_reconnect (reconnect_handler_t (std::move (made)));
@@ -1802,13 +1949,17 @@ public:
   void
   on_reconnect (std::nullptr_t)
   {
-    lumex_engine_->on_reconnect (reconnect_handler_t ());
+    if (lumex_engine_)
+      lumex_engine_->on_reconnect (reconnect_handler_t ());
   }
 
-  /// @brief The session as it is now: a copy (any thread).
+  /// @brief The session as it is now: a copy (any thread); a default one for
+  /// a client that was moved from.
   ::lumex::core::protocol::index::session_context_t
   session () const
   {
+    if (!lumex_state_)
+      return ::lumex::core::protocol::index::session_context_t ();
     return lumex_state_->snapshot ()->session;
   }
 
@@ -1823,6 +1974,9 @@ public:
   {
     using unexpected_error
         = ::lumex::core::expected::error::unexpected<std::error_code>;
+    if (!lumex_state_)
+      return unexpected_error (detail::client_error::make_error_code (
+          detail::client_error::protocol_errc::not_supported));
     std::shared_ptr<detail::client_snapshot_t const> const now
         = lumex_state_->snapshot ();
     if (now->layer >= 0)
@@ -1841,6 +1995,8 @@ public:
   void
   set_session (::lumex::core::protocol::index::session_context_t session)
   {
+    if (!lumex_engine_)
+      return;
     lumex_state_->update (
         [&session] (detail::client_snapshot_t &now)
           {
@@ -1855,14 +2011,29 @@ public:
   dialogue_statistics_t
   statistics () const LUMEX_NOEXCEPT
   {
-    return lumex_engine_->statistics ();
+    return lumex_engine_ ? lumex_engine_->statistics ()
+                         : dialogue_statistics_t ();
+  }
+
+  /**
+   * @brief The counters of the session under the client (a client made by
+   * `connect<P>` with `reconnect` on); zeros without one, and for a client
+   * that was moved from (any thread).
+   */
+  session::session_statistics_t
+  session_statistics () const LUMEX_NOEXCEPT
+  {
+    std::shared_ptr<frame_link_impl> const link = lumex_link_.lock ();
+    return link ? link->session_statistics ()
+                : session::session_statistics_t ();
   }
 
   /// @brief Ends every call with `cancelled`; the link stays (any thread).
   void
   cancel () LUMEX_NOEXCEPT
   {
-    lumex_engine_->cancel ();
+    if (lumex_engine_)
+      lumex_engine_->cancel ();
   }
 
   /// @brief Ends every call with `cancelled` and closes the link, for good
@@ -1870,31 +2041,38 @@ public:
   void
   close () LUMEX_NOEXCEPT
   {
-    lumex_engine_->close ();
+    if (lumex_engine_)
+      lumex_engine_->close ();
   }
 
-  /// @brief The executor of the transport.
+  /// @brief The executor of the transport (the system executor for a client
+  /// that was moved from).
   executor_type
   get_executor () const
   {
-    return lumex_engine_->get_executor ();
+    return lumex_engine_ ? lumex_engine_->get_executor ()
+                         : executor_type (asio::system_executor ());
   }
 
-  /// @brief The strand of the dialogue.
+  /// @brief The strand of the dialogue (not for a client that was moved
+  /// from).
   strand_type
   get_strand () const
   {
+    LUMEX_CONTRACT_ASSERT (lumex_engine_ != nullptr);
     return lumex_engine_->get_strand ();
   }
 
   /**
    * @brief The dialogue under the client, for what it does not repeat: edges,
    * the link state, the keepalive generator, the last known state, scenarios.
-   * Leave the session and the layer to the client.
+   * Leave the session and the layer to the client. Not for a client that was
+   * moved from.
    */
   dialogue_engine &
   engine () LUMEX_NOEXCEPT
   {
+    LUMEX_CONTRACT_ASSERT (lumex_engine_ != nullptr);
     return *lumex_engine_;
   }
 
@@ -1915,6 +2093,9 @@ private:
                    "LUMEX_PROTOCOL: client: identify (): checked");
     using unexpected_error
         = ::lumex::core::expected::error::unexpected<std::error_code>;
+    if (!lumex_engine_)
+      return unexpected_error (detail::client_error::make_error_code (
+          detail::client_error::protocol_errc::not_supported));
     if (detail::would_deadlock (*lumex_engine_))
       return unexpected_error (
           make_error_code (error::transport_errc::would_deadlock));
@@ -1932,6 +2113,9 @@ private:
 
   std::shared_ptr<client_state_t> lumex_state_;
   std::shared_ptr<dialogue_engine> lumex_engine_;
+  // The link under the dialogue, for the counters of its session (the
+  // dialogue owns it).
+  std::weak_ptr<frame_link_impl> lumex_link_;
 };
 
 /// @brief The names of a client that a row may not take.
@@ -1961,8 +2145,29 @@ public:
   {
   }
 
+  /// @brief An empty client: the state of a client that was moved from (see
+  /// the file description).
+  client () LUMEX_NOEXCEPT {}
+
   client (client const &) = delete;
   client &operator= (client const &) = delete;
+
+  /// @brief Takes over the dialogue of `other`, which is empty from then on.
+  client (client &&other) LUMEX_NOEXCEPT
+      : detail::client_members_t<P> (
+            std::move (static_cast<detail::client_members_t<P> &> (other)))
+  {
+  }
+
+  /// @brief Closes the dialogue this client had (asynchronously) and takes
+  /// over that of `other`, which is empty from then on.
+  client &
+  operator= (client &&other) LUMEX_NOEXCEPT
+  {
+    detail::client_members_t<P>::operator= (
+        std::move (static_cast<detail::client_members_t<P> &> (other)));
+    return *this;
+  }
 
   /// @brief Closes (asynchronously) and returns; the calls in flight end with
   /// `cancelled`.

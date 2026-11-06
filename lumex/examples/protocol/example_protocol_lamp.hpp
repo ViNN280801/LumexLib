@@ -10,8 +10,9 @@
 //    refused (ack_nak), a row that only the device sends (LEVEL), a row whose
 //    name is a platform macro (X_AS) and that needs a confirmation;
 //  - a state of the device that decides which rows it accepts.
-// The framing is not in the table: wire_text_t and wire_binary_t below say
-// which codec of lumex::framing a layer is spoken with.
+// The wire is in the table: text_wire_t and binary_wire_t below, the framing_
+// argument of the layers, say which codec of lumex::framing a layer is spoken
+// with, so connect, the discovery and the simulator need nothing more.
 #ifndef LUMEX_EXAMPLES_PROTOCOL_LAMP_HPP
 #define LUMEX_EXAMPLES_PROTOCOL_LAMP_HPP
 
@@ -58,41 +59,94 @@ state_code (state value)
   return static_cast<std::int64_t> (value);
 }
 
-/// The table only names the codec; the program picks one (see the wires).
-struct codec
+/// The text form on the wire: '#', the digits, the XOR of the characters as
+/// two digits, CR. The wire is the codec the table names and the options
+/// it has.
+struct text_wire_t
 {
+  using codec_type = lumex::core::framing::stage::pipeline<
+      lumex::core::framing::delimiter::delimiter_codec,
+      lumex::core::framing::stage::prefix_char_stage<'#'>,
+      lumex::core::framing::stage::checksum_stage<
+          lumex::core::framing::stage::xor8,
+          lumex::core::framing::stage::ascii_hex_render>>;
+
+  static codec_type
+  make_codec ()
+  {
+    return codec_type ();
+  }
+};
+
+/// The binary form on the wire: one length byte, then the message; on a
+/// message transport every message is report 1.
+struct binary_wire_t
+{
+  using codec_type = lumex::core::framing::length::length_prefix_codec;
+
+  static codec_type
+  make_codec ()
+  {
+    lumex::core::framing::length::length_prefix_options_t options;
+    options.width = 1;
+    options.max_frame_size = 64;
+    return codec_type (options);
+  }
+
+  static std::uint8_t
+  report_id ()
+  {
+    return 1;
+  }
+};
+
+/// How the reply of WHO reads as the identity of the device, next to the row
+/// it reads. Model 0 is no lamp of ours (the sample reply of a simulator that
+/// was not told who it is): a discovery takes it for another device.
+struct lamp_identity_t
+{
+  template <typename Reply>
+  static std::error_code
+  read (Reply const &who,
+        lumex::applied::transport::protocol::identity_t &identity)
+  {
+    if (field::get<0> (who) == 0)
+      return lumex::core::protocol::error::make_error_code (
+          lumex::core::protocol::error::protocol_errc::invalid_value);
+    identity.model = "StageLamp-" + std::to_string (int (field::get<0> (who)));
+    identity.firmware = field::get<1> (who);
+    identity.serial_number = std::to_string (int (field::get<2> (who)));
+    return std::error_code ();
+  }
+};
+
+/// What both forms say of the dialogue, once: the row that tells the device
+/// (and how its reply reads), the state the device reports in STATUS and a
+/// timeout for the rows without one.
+struct lamp_dialogue_t
+{
+  using lumex_vocabulary = dialogue::vocabulary_t;
+  static LUMEX_CONSTEXPR std::size_t key_width = 1;
+
+  template <typename P>
+  using dialogue_options = dialogue::options<
+      dialogue::identify_with<typename P::WHO_t, lamp_identity_t>,
+      dialogue::state_from<typename P::STATUS_t, 0>,
+      dialogue::default_timeout_ms<150>>;
 };
 
 /// The text form: every byte is two hexadecimal digits, the key is the first
 /// two. The line around the digits is the codec's.
-struct text_header
+struct text_header : lamp_dialogue_t
 {
-  using lumex_vocabulary = dialogue::vocabulary_t;
   using layout_type = layout::fixed_width_text_layout<16>;
   using key_reader = index::key_at_digits<0, 2, 16>;
-  static LUMEX_CONSTEXPR std::size_t key_width = 1;
-
-  // What the table says of the dialogue: the row that tells the device, the
-  // state the device reports in STATUS and a timeout for the rows without one.
-  template <typename P>
-  using dialogue_options
-      = dialogue::options<dialogue::identify_with<typename P::WHO_t>,
-                          dialogue::state_from<typename P::STATUS_t, 0>,
-                          dialogue::default_timeout_ms<150>>;
 };
 
 /// The binary form: the key is the first byte of the message.
-struct binary_header
+struct binary_header : lamp_dialogue_t
 {
-  using lumex_vocabulary = dialogue::vocabulary_t;
   using key_reader = index::key_at<0, 1>;
-  static LUMEX_CONSTEXPR std::size_t key_width = 1;
-
-  template <typename P>
-  using dialogue_options
-      = dialogue::options<dialogue::identify_with<typename P::WHO_t>,
-                          dialogue::state_from<typename P::STATUS_t, 0>,
-                          dialogue::default_timeout_ms<150>>;
 };
 
 /// What WHO answers: the model number, the firmware and the serial number.
@@ -135,11 +189,11 @@ LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_be_), ("code", "detail"));
 // clang-format on
 
 /// The text layer.
-LUMEX_PROTOCOL_DEFINE (lamp_text, codec, text_header, LAMP_ROWS);
+LUMEX_PROTOCOL_DEFINE (lamp_text, text_wire_t, text_header, LAMP_ROWS);
 
 /// The binary layer: the same rows, another wire form.
-LUMEX_PROTOCOL_EXTEND_FRAMED (lamp_binary, lamp_text, codec, binary_header,
-                              NO_ROWS);
+LUMEX_PROTOCOL_EXTEND_FRAMED (lamp_binary, lamp_text, binary_wire_t,
+                              binary_header, NO_ROWS);
 
 /// A number with one decimal, as a person reads a brightness.
 inline std::string
@@ -176,86 +230,8 @@ who_reply (std::uint8_t model, std::uint16_t firmware, std::uint16_t serial)
   field::get<2> (who) = serial;
   return who;
 }
-
-/// The text form on the wire: '#', the digits, the XOR of the characters as
-/// two digits, CR.
-using text_codec_t = lumex::core::framing::stage::pipeline<
-    lumex::core::framing::delimiter::delimiter_codec,
-    lumex::core::framing::stage::prefix_char_stage<'#'>,
-    lumex::core::framing::stage::checksum_stage<
-        lumex::core::framing::stage::xor8,
-        lumex::core::framing::stage::ascii_hex_render>>;
-
-/// The binary form on the wire: one length byte, then the message.
-using binary_codec_t = lumex::core::framing::length::length_prefix_codec;
-
-inline binary_codec_t
-make_binary_codec ()
-{
-  lumex::core::framing::length::length_prefix_options_t options;
-  options.width = 1;
-  options.max_frame_size = 64;
-  return binary_codec_t (options);
-}
-
-/// The wire of a layer: the codec its frames use. A table does not name it;
-/// the program that talks to the device does.
-template <typename P> struct wire_t;
-
-template <> struct wire_t<lamp_text>
-{
-  using codec_type = text_codec_t;
-
-  static codec_type
-  make_codec ()
-  {
-    return codec_type ();
-  }
-};
-
-template <> struct wire_t<lamp_binary>
-{
-  using codec_type = binary_codec_t;
-
-  static codec_type
-  make_codec ()
-  {
-    return make_binary_codec ();
-  }
-};
 } // namespace lamp
 
-namespace lumex
-{
-namespace applied
-{
-namespace transport
-{
-namespace protocol
-{
-/// How the reply of WHO reads as the identity of the device. It is told for
-/// the text layer; the binary layer takes what its base says.
-template <> struct identity_of_t<lamp::lamp_text>
-{
-  static std::error_code
-  read (reply_of<lamp::lamp_text::WHO_t> const &reply, identity_t &identity)
-  {
-    namespace fl = lumex::core::protocol::field;
-    // Model 0 is no lamp of ours (the sample reply of a simulator that was
-    // not told who it is): a discovery takes it for another device.
-    if (fl::get<0> (reply) == 0)
-      return lumex::core::protocol::error::make_error_code (
-          lumex::core::protocol::error::protocol_errc::invalid_value);
-    identity.model = "StageLamp-" + std::to_string (int (fl::get<0> (reply)));
-    identity.firmware = fl::get<1> (reply);
-    identity.serial_number = std::to_string (int (fl::get<2> (reply)));
-    return std::error_code ();
-  }
-};
-} // namespace protocol
-} // namespace transport
-} // namespace applied
-} // namespace lumex
 #endif // LUMEX_TRANSPORT_WITH_PROTOCOL
 
 #endif // !LUMEX_EXAMPLES_PROTOCOL_LAMP_HPP

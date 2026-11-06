@@ -527,34 +527,10 @@ discovery_run_t::make_transport (std::size_t at)
   probe_t &probe = probes_[at];
   discovery_candidate_t const &candidate = results_[at].candidate;
   executor_type const executor = strand_.get_inner_executor ();
-  session::stream_session::factory_t stream_factory;
-  session::message_session::factory_t message_factory;
-  switch (candidate.kind)
-    {
-    case discovery_candidate_t::candidate_kind::serial:
-      stream_factory = session::make_serial_factory (candidate.serial);
-      break;
-    case discovery_candidate_t::candidate_kind::network:
-      stream_factory = session::make_tcp_factory (candidate.network);
-      break;
-    case discovery_candidate_t::candidate_kind::network_datagram:
-      message_factory = session::make_udp_factory (candidate.network);
-      break;
-    case discovery_candidate_t::candidate_kind::hid:
-      // Without the HID backend the kind has no factory: not supported.
-#if defined(LUMEX_TRANSPORT_WITH_HID)
-      message_factory = hid::make_hid_factory (candidate.hid);
-#endif
-      break;
-    case discovery_candidate_t::candidate_kind::stream:
-      stream_factory = candidate.stream_factory;
-      break;
-    case discovery_candidate_t::candidate_kind::message:
-      message_factory = candidate.message_factory;
-      break;
-    default:
-      break;
-    }
+  session::stream_session::factory_t const stream_factory
+      = protocol::detail::stream_factory_of (candidate);
+  session::message_session::factory_t const message_factory
+      = protocol::detail::message_factory_of (candidate);
   opened_t done;
   done.run = shared_from_this ();
   done.at = at;
@@ -680,6 +656,7 @@ discovery_run_t::start_identify (std::size_t at)
     {
       discovery_candidate_t const &candidate = results_[at].candidate;
       frame_link link;
+      bool const is_message = !probe.stream;
       if (probe.stream && ops_.stream_link != nullptr)
         {
           std::unique_ptr<stream::byte_stream> const taken (
@@ -694,6 +671,12 @@ discovery_run_t::start_identify (std::size_t at)
         }
       if (link.empty ())
         {
+          LUMEX_TRANSPORT_LOG (
+              warning, "transport.discovery", "discovery",
+              std::string ("the wire has no link for ")
+                  + (is_message ? "messages" : "a stream")
+                  + ": an endpoint of that kind cannot be probed with it",
+              log::log_bytes_t ());
           end_probe (at, ::lumex::core::protocol::error::make_error_code (
                              protocol_errc::not_supported));
           return;

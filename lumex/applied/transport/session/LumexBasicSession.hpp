@@ -245,11 +245,42 @@ public:
   /// session's executor); a factory that throws is a failed attempt.
   using factory_t = typename impl_type::factory_t;
 
+  /// @brief The completion of an `after_open_t` hook: `done (error)` from any
+  /// thread, once.
+  using after_open_done_t = typename impl_type::after_open_done_t;
+
+  /// @brief A step every successful open of a transport goes through before
+  /// the session counts as open (see the constructor with a hook).
+  using after_open_t = typename impl_type::after_open_t;
+
   /// @brief A closed session; `start ()` or `open` begins.
   basic_session (executor_type const &executor, factory_t factory,
                  session_options_t options = session_options_t ())
       : impl_ (std::make_shared<impl_type> (executor, std::move (factory),
-                                            std::move (options)))
+                                            std::move (options),
+                                            after_open_t ()))
+  {
+  }
+
+  /**
+   * @brief A closed session whose every open goes through `after_open`: the
+   * first and each one after a lost link.
+   * @details After the transport opened, `after_open (transport, done)` runs
+   * on the session strand, before the state turns `open`. It starts what the
+   * device needs before anything else (a sequence that switches it to the
+   * protocol) with the opened transport, which it must not keep a reference
+   * to, and calls `done (error)` from any thread when that is over. An empty
+   * error opens the session; an error (also one the hook throws) fails the
+   * attempt like a failed open: the usual backoff and `max_attempts` apply.
+   * The `open_timeout` of the options covers the open and the hook together.
+   * A hook that never calls `done` is ended by that time out, or by a close
+   * of the session.
+   */
+  basic_session (executor_type const &executor, factory_t factory,
+                 session_options_t options, after_open_t after_open)
+      : impl_ (std::make_shared<impl_type> (executor, std::move (factory),
+                                            std::move (options),
+                                            std::move (after_open)))
   {
   }
 
