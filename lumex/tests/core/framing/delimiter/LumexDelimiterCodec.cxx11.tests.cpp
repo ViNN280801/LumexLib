@@ -216,6 +216,212 @@ TEST (LumexDelimiterCodecTest,
   EXPECT_EQ (received.order, "EF");
 }
 
+// --- resynchronization on a start marker (rx_start)
+
+namespace
+{
+delimiter_options_t
+start_options (std::string const &start, std::string const &rx = "\r",
+               std::size_t max_frame_size = 65536)
+{
+  delimiter_options_t options = make_options (rx, rx, max_frame_size);
+  options.rx_start = bytes_of (start);
+  return options;
+}
+
+// Every byte value in turn, as a flooding device sends it: it holds the
+// start character '#' and the delimiter CR.
+bytes_t
+counting_bytes ()
+{
+  bytes_t bytes;
+  for (unsigned value = 0; value < 256; ++value)
+    bytes.push_back (static_cast<byte_t> (value));
+  return bytes;
+}
+} // namespace
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenGarbageWithoutItPrecedesAFrame_ThenItIsReported)
+{
+  delimiter_codec codec (start_options ("#"));
+  bytes_t const stream
+      = concat (bytes_t{ 0x00, 0xFF, 0x7F, 'x' }, bytes_of ("#12\r"));
+  received_t const received = decode_all (codec, stream);
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("#12"));
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::noise);
+  EXPECT_EQ (received.order, "EF");
+}
+
+TEST (
+    LumexDelimiterCodecTest,
+    GivenAStartMarker_WhenAFloodWithTheMarkerAndCrPrecedesAFrame_ThenItArrives)
+{
+  delimiter_codec codec (start_options ("#"));
+  bytes_t const stream = concat (counting_bytes (), bytes_of ("#12\r"));
+  received_t const received = decode_all (codec, stream);
+  // 00..0C ends at the CR and is a frame of its own (no start marker in it);
+  // 0E..22 is dropped at the '#' in the flood, '#' 24..FF at the frame's '#'.
+  ASSERT_EQ (received.frames.size (), 2u);
+  EXPECT_EQ (received.frames[0].size (), 0x0Du);
+  EXPECT_EQ (received.frames[1], bytes_of ("#12"));
+  ASSERT_EQ (received.errors.size (), 2u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::noise);
+  EXPECT_TRUE (received.errors[1] == framing_errc::noise);
+  EXPECT_EQ (received.order, "FEEF");
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenTheNoiseHoldsTheMarker_ThenTheLastMarkerWins)
+{
+  delimiter_codec codec (start_options ("#"));
+  received_t const received = decode_all (codec, bytes_of ("a#b##c#OK\r"));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("#OK"));
+  // One report per marker that ends a run of bytes: a, #b, #, #c.
+  EXPECT_EQ (received.order, "EEEEF");
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenNoiseIsBetweenFrames_ThenBothFramesArrive)
+{
+  delimiter_codec codec (start_options ("#"));
+  received_t const received
+      = decode_all (codec, bytes_of ("#1\r\x01\x02zz#2\r"));
+  ASSERT_EQ (received.frames.size (), 2u);
+  EXPECT_EQ (received.frames[0], bytes_of ("#1"));
+  EXPECT_EQ (received.frames[1], bytes_of ("#2"));
+  EXPECT_EQ (received.order, "FEF");
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::noise);
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenACutFrameIsFollowedByAWholeOne_ThenTheWholeArrives)
+{
+  delimiter_codec codec (start_options ("#"));
+  received_t received;
+  recording_sink sink{ &received };
+  bytes_t const cut = bytes_of ("#12");
+  bytes_t const whole = bytes_of ("#34\r");
+  codec.decode (bytes_view_t (cut), sink);
+  EXPECT_TRUE (received.order.empty ());
+  codec.decode (bytes_view_t (whole), sink);
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("#34"));
+  EXPECT_EQ (received.order, "EF");
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenTheStreamIsSplitAnywhere_ThenTheEventsAreTheSame)
+{
+  bytes_t const stream = bytes_of ("ab#1\r#cut#2\r\r#3");
+  delimiter_codec whole_codec (start_options ("#"));
+  received_t const whole = decode_all (whole_codec, stream);
+  EXPECT_EQ (whole.order, "EFEF");
+  for (std::size_t at = 0; at <= stream.size (); ++at)
+    {
+      delimiter_codec codec (start_options ("#"));
+      received_t const split = decode_split (codec, stream, at);
+      EXPECT_EQ (split.order, whole.order) << "split at " << at;
+      EXPECT_EQ (split.frames, whole.frames) << "split at " << at;
+    }
+  delimiter_codec bytewise_codec (start_options ("#"));
+  EXPECT_EQ (decode_bytewise (bytewise_codec, stream).order, whole.order);
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAMultiByteStartMarker_WhenItOverlapsItself_ThenTheLastOneStarts)
+{
+  delimiter_codec codec (start_options ("$$"));
+  received_t const received = decode_all (codec, bytes_of ("x$y$$$12\r"));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("$$12"));
+  // "x$y" before the first "$$", then the "$" before the last one.
+  EXPECT_EQ (received.order, "EEF");
+}
+
+TEST (
+    LumexDelimiterCodecTest,
+    GivenAStartMarker_WhenATooLongFrameEndsAtAMarker_ThenOnlyTheLimitIsReported)
+{
+  delimiter_codec codec (start_options ("#", "\r", 4));
+  received_t const received = decode_all (codec, bytes_of ("#123456789#12\r"));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("#12"));
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::frame_too_large);
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenResetAfterNoise_ThenNothingIsReported)
+{
+  delimiter_codec codec (start_options ("#"));
+  received_t first = decode_all (codec, bytes_of ("noise"));
+  codec.reset ();
+  received_t const second = decode_all (codec, bytes_of ("#1\r"));
+  EXPECT_TRUE (first.order.empty ());
+  EXPECT_EQ (second.order, "F");
+}
+
+TEST (
+    LumexDelimiterCodecTest,
+    GivenADelimiterWithABorder_WhenAPartialMatchBreaks_ThenTheShorterMatchGoesOn)
+{
+  // "AAB" fed "AAAB": the third A breaks "AA" + B but keeps "AA".
+  delimiter_codec codec (make_options ("AAB", "AAB"));
+  received_t const received = decode_all (codec, bytes_of ("xAAAByAAAAB"));
+  ASSERT_EQ (received.frames.size (), 2u);
+  EXPECT_EQ (received.frames[0], bytes_of ("xA"));
+  EXPECT_EQ (received.frames[1], bytes_of ("yAA"));
+}
+
+TEST (
+    LumexDelimiterCodecTest,
+    GivenAStartMarkerWithABorder_WhenAPartialMatchBreaks_ThenTheMarkerIsFound)
+{
+  delimiter_codec codec (start_options ("AAB"));
+  received_t const received = decode_all (codec, bytes_of ("zAAAB12\r"));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("AAB12"));
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::noise);
+  EXPECT_EQ (received.order, "EF");
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAPartialStartMarker_WhenReset_ThenTheNextBytesStartAfresh)
+{
+  delimiter_codec codec (start_options ("$$"));
+  decode_all (codec, bytes_of ("x$"));
+  codec.reset ();
+  // A '$' after the reset is no second half of a marker.
+  received_t const received = decode_all (codec, bytes_of ("$12\r"));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("$12"));
+  EXPECT_EQ (received.order, "F");
+}
+
+TEST (
+    LumexDelimiterCodecTest,
+    GivenNoStartMarker_WhenNoiseWithAHashPrecedesAFrame_ThenItStaysInTheFrame)
+{
+  delimiter_codec codec (make_options ("\r", "\r"));
+  received_t const received = decode_all (codec, bytes_of ("ab#1#2\r"));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], bytes_of ("ab#1#2"));
+  EXPECT_TRUE (received.errors.empty ());
+}
+
+TEST (LumexDelimiterCodecTest,
+      GivenAStartMarker_WhenEncoded_ThenOnlyThePayloadAndTheSuffixAreWritten)
+{
+  delimiter_codec const codec (start_options ("#"));
+  EXPECT_EQ (encode_ok (codec, bytes_of ("#AB")), bytes_of ("#AB\r"));
+}
+
 #if GTEST_HAS_DEATH_TEST && LUMEX_CONTRACTS_EFFECTIVE_SEMANTIC >= 3
 TEST (LumexDelimiterCodecDeathTest,
       GivenAnEmptyRxDelimiter_WhenConstructed_ThenTheContractStops)
@@ -233,5 +439,18 @@ TEST (LumexDelimiterCodecDeathTest,
       GivenAZeroLimit_WhenConstructed_ThenTheContractStops)
 {
   EXPECT_DEATH (delimiter_codec codec (make_options ("\r", "\r", 0)), "");
+}
+
+TEST (
+    LumexDelimiterCodecDeathTest,
+    GivenAStartMarkerThatSharesAByteWithTheDelimiter_WhenConstructed_ThenTheContractStops)
+{
+  EXPECT_DEATH (delimiter_codec codec (start_options ("\n#", "\r\n")), "");
+}
+
+TEST (LumexDelimiterCodecDeathTest,
+      GivenAStartMarkerLongerThanTheLimit_WhenConstructed_ThenTheContractStops)
+{
+  EXPECT_DEATH (delimiter_codec codec (start_options ("###", "\r", 2)), "");
 }
 #endif

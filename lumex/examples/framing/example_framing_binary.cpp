@@ -115,6 +115,20 @@ main ()
   fr::cobs::cobs_codec cobs_cut;
   tally_t const cut_tally = decode_and_print (cobs_cut, cut, cut.size ());
   ok = cut_tally.frames == 0 && cut_tally.dropped == 1 && ok;
+  // Noise before a frame joins it (no delimiter ends the noise). With
+  // leading_delimiter the encoder writes a delimiter before the frame too:
+  // the noise ends there, is dropped, and the frame arrives.
+  fr::cobs::cobs_options_t leading_options;
+  leading_options.leading_delimiter = true;
+  fr::cobs::cobs_codec cobs_leading (leading_options);
+  bytes_t noisy_cobs = { 0x07, 0x11, 0x22 };
+  cobs_leading.encode (bytes_view_t (readings), noisy_cobs);
+  std::cout << "  three noise bytes, then the frame with leading_delimiter:\n"
+               "  on wire  "
+            << hex (bytes_view_t (noisy_cobs)) << '\n';
+  tally_t const leading_tally
+      = decode_and_print (cobs_leading, noisy_cobs, noisy_cobs.size ());
+  ok = leading_tally.frames == 1 && leading_tally.dropped == 1 && ok;
 
   std::cout << "\n--- 2. Length prefix: two bytes, big-endian, then the "
                "payload\n";
@@ -169,8 +183,8 @@ main ()
   header.encode (bytes_view_t (command), header_frame);
   std::cout << "  command 05 with the data 10 20 30:\n  on wire  "
             << hex (bytes_view_t (header_frame)) << '\n';
-  // Noise before the preamble is skipped without a word; a damaged byte is a
-  // frame dropped with its reason.
+  // Noise before the preamble is skipped and reported once (noise) when the
+  // preamble is found; a damaged byte is a frame dropped with its reason.
   bytes_t noisy = { 0x00, 0x7F };
   noisy.insert (noisy.end (), header_frame.begin (), header_frame.end ());
   bytes_t damaged = header_frame;
@@ -181,7 +195,7 @@ main ()
        && ok;
   std::cout << "  two noise bytes, a good frame, a damaged one, a good one:\n";
   tally_t const noisy_tally = decode_and_print (header, noisy, noisy.size ());
-  ok = noisy_tally.frames == 2 && noisy_tally.dropped == 1 && ok;
+  ok = noisy_tally.frames == 2 && noisy_tally.dropped == 2 && ok;
 
   std::cout << "\n--- 4. Modbus RTU: the length comes from the function "
                "code\n";

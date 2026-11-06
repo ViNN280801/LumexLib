@@ -184,3 +184,56 @@ TEST (LumexFramingPipelineTest,
   ASSERT_EQ (received.frames.size (), 1u);
   EXPECT_EQ (received.frames[0], (bytes_t{ 0x8D }));
 }
+
+// --- noise before a frame: the start character of the text frame
+
+namespace
+{
+lumex::core::framing::delimiter::delimiter_options_t
+resync_options ()
+{
+  lumex::core::framing::delimiter::delimiter_options_t options;
+  options.rx_start = bytes_of ("%");
+  return options;
+}
+} // namespace
+
+TEST (
+    LumexFramingPipelineTest,
+    GivenTheStartAsRxStart_WhenNoiseWithAPercentPrecedesTheReply_ThenItArrives)
+{
+  text_strict_codec codec (resync_options ());
+  bytes_t const stream
+      = concat (bytes_of ("\x01%zz\xFE"), bytes_of (query_reply (false)));
+  received_t const received = decode_all (codec, stream);
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0].size (), 37u);
+  ASSERT_EQ (received.errors.size (), 2u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::noise);
+  EXPECT_TRUE (received.errors[1] == framing_errc::noise);
+  EXPECT_EQ (received.order, "EEF");
+}
+
+TEST (
+    LumexFramingPipelineTest,
+    GivenTheStartAsRxStart_WhenACutReplyPrecedesAWholeOne_ThenTheWholeArrives)
+{
+  text_strict_codec codec (resync_options ());
+  std::string const reply = query_reply (false);
+  std::string const cut = reply.substr (0, 20);
+  received_t const received = decode_all (codec, bytes_of (cut + reply));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0].size (), 37u);
+  EXPECT_EQ (received.order, "EF");
+}
+
+TEST (LumexFramingPipelineTest,
+      GivenNoRxStart_WhenNoisePrecedesTheReply_ThenTheReplyIsLostAsBefore)
+{
+  text_strict_codec codec;
+  received_t const received = decode_all (
+      codec, concat (bytes_of ("zz"), bytes_of (query_reply (false))));
+  EXPECT_TRUE (received.frames.empty ());
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::bad_header);
+}

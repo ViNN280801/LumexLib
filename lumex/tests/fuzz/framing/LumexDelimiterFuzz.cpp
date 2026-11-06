@@ -1,9 +1,10 @@
 // libFuzzer target of lumex/core/framing/delimiter (see
 // LumexFramingFuzzSupport.hpp for the checks). Variants: a one-byte
 // delimiter (CR), a two-byte one (CR LF) and a repeating one, each with a
-// small and the default limit of the frame. A payload that holds the
-// delimiter is not carried by this codec and is left out of the payload
-// check.
+// small and the default limit of the frame, and each again with the start
+// marker '%' (rx_start). A payload that holds the delimiter, or the start
+// marker after its first byte, is not carried by this codec and is left out
+// of the payload check.
 
 #include "LumexFramingFuzzSupport.hpp"
 #include "lumex/core/framing/delimiter/LumexDelimiterCodec.hpp"
@@ -29,6 +30,13 @@ delimiter_of (unsigned variant)
     }
 }
 
+// Variants 6 to 11 resynchronize on '%'.
+bool
+has_start (unsigned variant)
+{
+  return variant >= 6;
+}
+
 struct delimiter_traits_t : default_traits_t
 {
   using codec_t = lumex::core::framing::delimiter::delimiter_codec;
@@ -36,7 +44,7 @@ struct delimiter_traits_t : default_traits_t
   static unsigned
   variants ()
   {
-    return 6;
+    return 12;
   }
   static std::size_t
   frame_limit (unsigned variant)
@@ -50,6 +58,8 @@ struct delimiter_traits_t : default_traits_t
     options.rx_delimiter = delimiter_of (variant);
     options.tx_suffix = options.rx_delimiter;
     options.max_frame_size = frame_limit (variant);
+    if (has_start (variant))
+      options.rx_start = bytes_t (1, '%');
     return codec_t (options);
   }
   static bool
@@ -58,6 +68,10 @@ struct delimiter_traits_t : default_traits_t
     // The first delimiter in the frame must be the suffix itself, and an
     // empty frame is skipped.
     if (payload.empty ())
+      return false;
+    if (has_start (variant)
+        && std::find (payload.begin () + 1, payload.end (), '%')
+               != payload.end ())
       return false;
     bytes_t const delimiter = delimiter_of (variant);
     bytes_t frame (payload);

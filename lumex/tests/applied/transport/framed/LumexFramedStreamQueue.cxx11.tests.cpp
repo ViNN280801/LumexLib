@@ -281,6 +281,27 @@ TEST (
       rig.link.statistics ().errors_of (framing_errc::payload_too_large), 1u);
 }
 
+TEST (
+    LumexFramedStreamErrorsTest,
+    GivenNoiseBeforeAHeaderFrame_WhenItArrives_ThenTheFrameIsReadAndTheNoiseCounted)
+{
+  stream_rig<header_crc_case> rig;
+  rig.open ();
+  header_crc_case::codec_t const codec
+      = header_crc_case::make (header_crc_case::limit ());
+  bytes_t const good = encode_direct (codec, header_crc_case::payload (1));
+  rig.mock.control.feed (concat (bytes_t{ 0x00, 0x11, 0x22, 0x33 }, good));
+  tr::framed::frame_result_t const frame
+      = rig.link.read_frame (tr::deadline_t (2000));
+  ASSERT_TRUE (frame.has_value ()) << frame.error ().message ();
+  EXPECT_EQ (frame.value (), header_crc_case::payload (1));
+  tr::framed::framed_statistics_t const stats = rig.link.statistics ();
+  EXPECT_EQ (stats.errors_of (framing_errc::noise), 1u);
+  EXPECT_EQ (stats.errors_of (framing_errc::bad_header), 0u);
+  EXPECT_EQ (stats.total_errors (), 1u);
+  EXPECT_EQ (stats.frames_in, 1u);
+}
+
 TEST (LumexFramedStreamErrorsTest,
       GivenAnErrorCodeOfAnotherCategory_WhenCounted_ThenItGoesToOtherErrors)
 {

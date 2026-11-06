@@ -58,7 +58,12 @@
  * preamble may differ per direction (`tx_preamble`, `rx_preamble`).
  *
  * The decoder searches the stream for the receive preamble and drops the
- * bytes before it without a report (line noise). A length above
+ * bytes before it (line noise). A run of such bytes is reported once, as
+ * `noise`, when the preamble after it is found, so the report does not
+ * depend on how the stream is cut into chunks; noise with no preamble after
+ * it is not reported until one comes. The bytes of a rejected frame (below)
+ * that the search skips belong to that frame and are not reported again;
+ * the bytes after its end are noise. A length above
  * `max_frame_size` (which limits the data block) is `frame_too_large`, a
  * whole-frame length smaller than the header and the check is `bad_header`,
  * a wrong check value `bad_checksum`; after each the search restarts one byte
@@ -234,11 +239,13 @@ public:
     return chunk.size ();
   }
 
-  /// @brief Forgets the received bytes.
+  /// @brief Forgets the received bytes and the noise not yet reported.
   void
   reset () LUMEX_NOEXCEPT
   {
     buffer_.clear ();
+    skipped_ = false;
+    quiet_ = 0;
   }
 
 private:
@@ -263,9 +270,11 @@ private:
                : (std::uint64_t (1) << (8 * options_.length_width)) - 1;
   }
 
-  // Drops the bytes before the first (possibly partial) preamble.
+  // Drops the bytes before the first (possibly partial) preamble; reports a
+  // run of noise once a whole preamble follows it.
+  template <typename Sink>
   void
-  synchronize ()
+  synchronize (Sink &sink)
   {
     codec::bytes_t const &preamble = options_.rx_preamble;
     std::size_t at = 0;
@@ -281,6 +290,15 @@ private:
         ++at;
       }
     drop (at);
+    if (at > quiet_)
+      skipped_ = true;
+    quiet_ -= std::min (at, quiet_);
+    if (buffer_.size () < preamble.size ())
+      return;
+    if (skipped_)
+      codec::detail::deliver (sink, codec::framing_errc::noise);
+    skipped_ = false;
+    quiet_ = 0;
   }
 
   void
@@ -290,14 +308,16 @@ private:
                    buffer_.begin () + static_cast<std::ptrdiff_t> (count));
   }
 
-  // Rejects the frame at the front: reports, then searches again from the
-  // byte after its preamble.
+  // Rejects the frame of `span` bytes at the front (as far as it was read):
+  // reports, then searches again from the byte after its preamble; the rest
+  // of the span is not noise.
   template <typename Sink>
   bool
-  reject (codec::framing_errc error, Sink &sink)
+  reject (codec::framing_errc error, std::size_t span, Sink &sink)
   {
     codec::detail::deliver (sink, error);
     drop (1);
+    quiet_ = span - 1;
     return true;
   }
 
@@ -307,7 +327,7 @@ private:
   bool
   next_frame (Sink &sink)
   {
-    synchronize ();
+    synchronize (sink);
     std::size_t const check_width = Check::width ();
     if (buffer_.size () < options_.header_size)
       return false;
@@ -318,11 +338,13 @@ private:
     if (options_.counts == length_counts::frame)
       {
         if (declared < options_.header_size + check_width)
-          return reject (codec::framing_errc::bad_header, sink);
+          return reject (codec::framing_errc::bad_header, options_.header_size,
+                         sink);
         data_size = declared - options_.header_size - check_width;
       }
     if (data_size > options_.max_frame_size)
-      return reject (codec::framing_errc::frame_too_large, sink);
+      return reject (codec::framing_errc::frame_too_large,
+                     options_.header_size, sink);
     std::size_t const data_end
         = options_.header_size + static_cast<std::size_t> (data_size);
     if (buffer_.size () < data_end + check_width)
@@ -334,7 +356,8 @@ private:
         && codec::detail::get_uint (buffer_.data () + data_end, check_width,
                                     Check::order ())
                != Check::compute (checked))
-      return reject (codec::framing_errc::bad_checksum, sink);
+      return reject (codec::framing_errc::bad_checksum, data_end + check_width,
+                     sink);
 
     std::size_t const preamble = options_.rx_preamble.size ();
     std::size_t const after = options_.length_offset + options_.length_width;
@@ -355,6 +378,10 @@ private:
   options_type options_;
   codec::bytes_t buffer_;
   codec::bytes_t payload_;
+  // Noise was dropped and is not reported yet.
+  bool skipped_ = false;
+  // The bytes at the front that belong to a rejected frame.
+  std::size_t quiet_ = 0;
 };
 } // namespace header
 } // namespace framing

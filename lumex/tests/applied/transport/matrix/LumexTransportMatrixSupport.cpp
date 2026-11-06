@@ -639,72 +639,13 @@ struct known_gap_t
   char const *note;
 };
 
-char const *const ktext_resync
-    = "TODO(matrix): a text frame with a start character (delimiter_codec and "
-      "prefix_char_stage) does not resynchronise on the start character: "
-      "noise in front of a frame takes the frame with it, on every attempt";
-
-char const *const ktext_partial
-    = "TODO(matrix): the cut reply of the step before waits in the text "
-      "decoder and glues to the next frame, which is lost (the start "
-      "character does not resynchronise)";
-
-char const *const kcobs_noise
-    = "TODO(matrix): noise in front of a COBS frame takes the frame with it "
-      "(no delimiter in front of a frame), on every attempt";
-
 char const *const kmodbus_echo
     = "an echoed Modbus RTU request is no reply frame for the master codec "
       "(the third byte reads as the byte count of a reply): nothing is "
       "delivered, the call times out";
 
-char const *const kheader_noise
-    = "TODO(matrix): header_codec skips the bytes in front of a preamble "
-      "without a report: noise on the line is dropped but counted nowhere";
-
 known_gap_t const kknown_gaps[] = {
-  { "device_j.a.stream.flood", "query", seen_class::retries_exhausted,
-    ktext_resync },
-  { "device_j.a.stream.flood", "dangerous", seen_class::retries_exhausted,
-    ktext_resync },
-  { "device_j.a.stream.garbage", "query", seen_class::retries_exhausted,
-    ktext_resync },
-  { "device_j.a.stream.garbage", "dangerous", seen_class::retries_exhausted,
-    ktext_resync },
-  { "device_k.a.stream.flood", "query", seen_class::timeout, ktext_resync },
-  { "device_k.a.stream.flood", "dangerous", seen_class::timeout,
-    ktext_resync },
-  { "device_k.a.stream.garbage", "query", seen_class::timeout, ktext_resync },
-  { "device_k.a.stream.garbage", "dangerous", seen_class::timeout,
-    ktext_resync },
-  { "device_m.a.stream.flood", "query", seen_class::retries_exhausted,
-    ktext_resync },
-  { "device_m.a.stream.garbage", "query", seen_class::retries_exhausted,
-    ktext_resync },
-  { "device_j.a.stream.partial_then_frozen", "dangerous",
-    seen_class::retries_exhausted, ktext_partial },
-  { "device_k.a.stream.partial_then_frozen", "dangerous", seen_class::timeout,
-    ktext_partial },
-  { "device_i.b.stream.flood", "query", seen_class::retries_exhausted,
-    kcobs_noise },
-  { "device_i.b.stream.flood", "stream", seen_class::timeout, kcobs_noise },
-  { "device_i.b.stream.garbage", "query", seen_class::retries_exhausted,
-    kcobs_noise },
-  { "device_i.b.stream.garbage", "stream", seen_class::timeout, kcobs_noise },
-  { "device_i.b.stream.malicious", "query", seen_class::retries_exhausted,
-    kcobs_noise },
-  { "device_i.b.stream.malicious", "stream", seen_class::timeout,
-    kcobs_noise },
   { "device_l.b.stream.echo", "query", seen_class::timeout, kmodbus_echo },
-  { "device_m.b.stream.flood", "query", seen_class::success, kheader_noise },
-  { "device_m.b.stream.flood", "command", seen_class::success, kheader_noise },
-  { "device_m.b.stream.flood", "dangerous", seen_class::success,
-    kheader_noise },
-  { "device_m.b.stream.garbage", "query", seen_class::success, kheader_noise },
-  { "device_m.b.stream.garbage", "command", seen_class::success,
-    kheader_noise },
-  { "device_m.b.stream.garbage", "dangerous", seen_class::success,
-    kheader_noise },
 };
 
 known_gap_t const *

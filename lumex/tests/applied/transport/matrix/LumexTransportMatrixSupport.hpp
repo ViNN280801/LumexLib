@@ -107,7 +107,8 @@ public:
       }
     int at = 7;
     if (error.category () == fr::codec::framing_category ()
-        && error.value () >= 1 && error.value () <= 6)
+        && error.value () >= 1
+        && error.value () <= static_cast<int> (fr::codec::framing_errc::noise))
       at = error.value () - 1;
     ++record_.errors[at];
   }
@@ -369,7 +370,8 @@ struct slip_wire_t : wire_base_t
 };
 
 /// Text: a start character, the payload, an XOR of it in hexadecimal digits
-/// and a carriage return.
+/// and a carriage return. The decoder resynchronizes on the start character
+/// (`rx_start`), so noise before a frame is dropped and counted.
 struct text_wire_t : wire_base_t
 {
   using codec_type = fr::stage::pipeline<
@@ -381,6 +383,7 @@ struct text_wire_t : wire_base_t
   {
     fr::delimiter::delimiter_options_t options;
     options.max_frame_size = KMAX_FRAME;
+    options.rx_start = bytes_t (1, '#');
     return codec_type (options);
   }
 
@@ -397,7 +400,8 @@ struct text_wire_t : wire_base_t
   }
 };
 
-/// COBS with a CRC-16 after the payload.
+/// COBS with a CRC-16 after the payload; both sides write a delimiter before
+/// the frame too, so noise before a frame ends there and is counted.
 struct cobs_wire_t : wire_base_t
 {
   using codec_type = fr::stage::pipeline<fr::cobs::cobs_codec,
@@ -408,6 +412,7 @@ struct cobs_wire_t : wire_base_t
   {
     fr::cobs::cobs_options_t options;
     options.max_frame_size = KMAX_FRAME;
+    options.leading_delimiter = true;
     return codec_type (options);
   }
 
@@ -427,9 +432,18 @@ struct cobs_wire_t : wire_base_t
 /// A binary header (a two-byte preamble, a two-byte length) and a CRC-32.
 /// The preamble is the fill of the oversized block, so that the block reads
 /// as a header with a length above the limit (any other fill is line noise
-/// the decoder skips without a report).
+/// the decoder skips and reports as `noise` at the next preamble).
 struct header_wire_t : wire_base_t
 {
+  /// A header with a length above the limit: it ends the noise before it
+  /// (reported as `noise`) and is dropped itself (`frame_too_large`),
+  /// leaving nothing in the decoder.
+  static bytes_t
+  boundary ()
+  {
+    return bytes_t{ 0xAB, 0xAB, 0xFF, 0xFF };
+  }
+
   using codec_type = fr::header::header_codec<crc32_t>;
 
   static codec_type

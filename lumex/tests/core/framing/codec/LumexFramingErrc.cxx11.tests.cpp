@@ -14,11 +14,21 @@ namespace
 using lumex::core::framing::codec::framing_category;
 using lumex::core::framing::codec::framing_errc;
 
-framing_errc const kEveryValue[]
-    = { framing_errc::frame_too_large, framing_errc::bad_checksum,
-        framing_errc::bad_escape,      framing_errc::bad_header,
-        framing_errc::truncated,       framing_errc::payload_too_large };
+framing_errc const kEveryValue[] = { framing_errc::frame_too_large,
+                                     framing_errc::bad_checksum,
+                                     framing_errc::bad_escape,
+                                     framing_errc::bad_header,
+                                     framing_errc::truncated,
+                                     framing_errc::payload_too_large,
+                                     framing_errc::noise };
 } // namespace
+
+TEST (LumexFramingErrcTest, GivenNoise_WhenMessaged_ThenTheTextNamesIt)
+{
+  EXPECT_EQ (static_cast<int> (framing_errc::noise), 7);
+  EXPECT_EQ (std::error_code (framing_errc::noise).message (),
+             "noise before a frame dropped");
+}
 
 TEST (LumexFramingErrcTest, GivenTheCategory_WhenNamed_ThenItIsLumexFraming)
 {

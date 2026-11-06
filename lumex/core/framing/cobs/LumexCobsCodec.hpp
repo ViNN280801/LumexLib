@@ -54,6 +54,18 @@
  * code byte that points past the end of the frame is `framing_errc::truncated`
  * and drops the frame. `max_frame_size` limits the decoded payload; a longer
  * frame is dropped with `frame_too_large` up to the next delimiter.
+ *
+ * The decoder resynchronizes on every delimiter. Noise on the line before a
+ * frame (a device powering up, a cable plugged in) has no delimiter of its
+ * own, so it joins the frame that follows and the frame is lost. With
+ * `leading_delimiter` `encode` writes the delimiter before the frame as well:
+ * the noise then ends at it and is reported as a broken frame (`truncated`,
+ * or `frame_too_large` for a long run: the decoder cannot tell noise from a
+ * frame cut short, so it never reports `noise`) or, when it happens to decode,
+ * delivered as a frame of its own for a check value to drop, and the frame
+ * that follows arrives. Between two frames the extra delimiter is an empty
+ * frame, which a decoder skips, so a decoder of either setting reads both
+ * forms.
  */
 #ifndef LUMEX_CORE_FRAMING_COBS_CODEC_HPP
 #define LUMEX_CORE_FRAMING_COBS_CODEC_HPP
@@ -100,6 +112,11 @@ struct cobs_options_t : codec::codec_options_t
 {
   /// The byte that ends a frame; the encoded bytes are XORed with it.
   codec::byte_t delimiter = 0x00;
+  /// `encode` writes the delimiter before the frame too, so that noise on the
+  /// line before a frame ends there instead of joining the frame. Off by
+  /// default: the frame stays the classic COBS frame. A decoder of either
+  /// setting reads both forms (an empty frame is skipped).
+  bool leading_delimiter = false;
 };
 
 /// @brief The largest encoded size of a payload of `payload_size` bytes,
@@ -124,14 +141,17 @@ public:
     LUMEX_CONTRACT_ASSERT (options.max_frame_size > 0);
   }
 
-  /// @brief Appends the encoded payload and the delimiter to `out`.
+  /// @brief Appends the encoded payload and the delimiter to `out`, after
+  /// a delimiter when `leading_delimiter` is set.
   /// @return `payload_too_large` for a payload above `max_frame_size`.
   codec::encode_result_t
   encode (codec::bytes_view_t payload, codec::bytes_t &out) const
   {
     if (payload.size () > options_.max_frame_size)
       return codec::encode_failure (codec::framing_errc::payload_too_large);
-    out.reserve (out.size () + cobs_encoded_bound (payload.size ()) + 1);
+    out.reserve (out.size () + cobs_encoded_bound (payload.size ()) + 2);
+    if (options_.leading_delimiter)
+      out.push_back (options_.delimiter);
     std::size_t code_at = out.size ();
     out.push_back (0);
     codec::byte_t code = 1;

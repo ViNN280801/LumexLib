@@ -62,7 +62,8 @@
  *   oldest one goes); a frame the decoder itself dropped (`frame_too_large`,
  *   `bad_checksum`, ...) is not counted here but in `errors`;
  * - `errors`: every framing error by its `framing_errc` value: a frame the
- *   decoder dropped, and a payload `encode` refused (`payload_too_large`);
+ *   decoder dropped, the noise it dropped before a frame (`noise`), and a
+ *   payload `encode` refused (`payload_too_large`);
  *   `other_errors` counts a code of another category that a stage reported;
  * - `timeouts`: synchronous `read_frame` / `write_frame` calls that ended by
  *   their deadline (counted once, as a timeout).
@@ -100,11 +101,11 @@ namespace transport
 namespace framed
 {
 /// @brief How many `framing_errc` values `framed_statistics_t::errors` holds:
-/// one per value from 1 to `payload_too_large`.
-LUMEX_CONSTEXPR std::size_t KFRAMING_ERROR_COUNT = 6;
+/// one per value from 1 to `noise`.
+LUMEX_CONSTEXPR std::size_t KFRAMING_ERROR_COUNT = 7;
 
 static_assert (
-    static_cast<int> (core::framing::codec::framing_errc::payload_too_large)
+    static_cast<int> (core::framing::codec::framing_errc::noise)
         == static_cast<int> (KFRAMING_ERROR_COUNT),
     "a new framing_errc value needs a slot in framed_statistics_t::errors: "
     "update KFRAMING_ERROR_COUNT");

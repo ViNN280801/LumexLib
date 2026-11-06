@@ -806,7 +806,10 @@ template <typename Transport>
 void
 framed_hub<Transport>::decoded (bytes_view_t frame, std::error_code error)
 {
-  ++events_;
+  // Noise is no frame: a datagram that held only noise and a partial frame
+  // still counts truncated (see pump_data).
+  if (!(error == framing_errc::noise))
+    ++events_;
   if (error)
     {
       count_error (error);

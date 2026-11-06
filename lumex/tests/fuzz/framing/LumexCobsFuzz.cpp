@@ -1,6 +1,7 @@
 // libFuzzer target of lumex/core/framing/cobs (see
 // LumexFramingFuzzSupport.hpp for the checks). Variants: the delimiter 0x00
-// and 0x7E, a small limit of the frame and 300.
+// and 0x7E, a small limit of the frame and 300, each without and with a
+// delimiter before every frame (leading_delimiter).
 
 #include "LumexFramingFuzzSupport.hpp"
 #include "lumex/core/framing/cobs/LumexCobsCodec.hpp"
@@ -16,7 +17,7 @@ struct cobs_traits_t : default_traits_t
   static unsigned
   variants ()
   {
-    return 4;
+    return 8;
   }
   static std::size_t
   frame_limit (unsigned variant)
@@ -29,6 +30,7 @@ struct cobs_traits_t : default_traits_t
     lumex::core::framing::cobs::cobs_options_t options;
     options.delimiter = (variant & 1U) != 0 ? 0x7E : 0x00;
     options.max_frame_size = frame_limit (variant);
+    options.leading_delimiter = (variant & 4U) != 0;
     return codec_t (options);
   }
   static bool

@@ -243,6 +243,135 @@ TEST (
   EXPECT_TRUE (received.errors.empty ());
 }
 
+// --- noise before a frame: the leading delimiter
+
+namespace
+{
+cobs_options_t
+leading_options (std::size_t max_frame_size = 300, byte_t delimiter = 0x00)
+{
+  cobs_options_t options = options_with (max_frame_size, delimiter);
+  options.leading_delimiter = true;
+  return options;
+}
+} // namespace
+
+TEST (LumexCobsCodecTest,
+      GivenALeadingDelimiter_WhenEncoded_ThenTheDelimiterStartsAndEndsTheFrame)
+{
+  cobs_codec const codec (leading_options ());
+  EXPECT_EQ (encode_ok (codec, bytes_t{ 0x11, 0x00 }),
+             (bytes_t{ 0x00, 0x02, 0x11, 0x01, 0x00 }));
+  cobs_codec const masked (leading_options (300, 0x7E));
+  bytes_t const frame = encode_ok (masked, bytes_t{ 0x11, 0x00 });
+  ASSERT_EQ (frame.size (), 5u);
+  EXPECT_EQ (frame.front (), 0x7E);
+  EXPECT_EQ (frame.back (), 0x7E);
+}
+
+TEST (LumexCobsCodecTest,
+      GivenTheDefaultOptions_WhenEncoded_ThenNoLeadingDelimiterIsWritten)
+{
+  cobs_codec const codec;
+  EXPECT_EQ (encode_ok (codec, bytes_t{ 0x11, 0x00 }),
+             (bytes_t{ 0x02, 0x11, 0x01, 0x00 }));
+}
+
+TEST (
+    LumexCobsCodecTest,
+    GivenALeadingDelimiter_WhenNoisePrecedesAFrame_ThenItIsReportedAndTheFrameArrives)
+{
+  cobs_codec codec (leading_options ());
+  bytes_t const payload{ 0x11, 0x00, 0x22 };
+  bytes_t const stream
+      = concat (bytes_t{ 0x05, 0x11, 0x22 }, encode_ok (codec, payload));
+  received_t const received = decode_all (codec, stream);
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], payload);
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::truncated);
+  EXPECT_EQ (received.order, "EF");
+}
+
+TEST (LumexCobsCodecTest,
+      GivenNoLeadingDelimiter_WhenNoisePrecedesAFrame_ThenTheFrameIsLost)
+{
+  cobs_codec codec (options_with (300));
+  bytes_t const payload{ 0x11, 0x00, 0x22 };
+  bytes_t const stream
+      = concat (bytes_t{ 0x05, 0x11, 0x22 }, encode_ok (codec, payload));
+  received_t const received = decode_all (codec, stream);
+  bool const arrived
+      = !received.frames.empty () && received.frames[0] == payload;
+  EXPECT_FALSE (arrived);
+}
+
+TEST (
+    LumexCobsCodecTest,
+    GivenALeadingDelimiter_WhenAFloodLongerThanTheLimitPrecedesAFrame_ThenItArrives)
+{
+  cobs_codec codec (leading_options (16, 0x7E));
+  bytes_t const payload{ 0x01, 0x02, 0x03 };
+  bytes_t const stream
+      = concat (counting (0x80, 100), encode_ok (codec, payload));
+  received_t const received = decode_all (codec, stream);
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], payload);
+  ASSERT_EQ (received.errors.size (), 1u);
+  EXPECT_TRUE (received.errors[0] == framing_errc::frame_too_large);
+}
+
+TEST (
+    LumexCobsCodecTest,
+    GivenLeadingDelimiters_WhenFramesFollowEachOther_ThenEveryFrameArrivesAndNothingIsReported)
+{
+  cobs_codec codec (leading_options ());
+  bytes_t stream;
+  for (byte_t value = 1; value <= 3; ++value)
+    stream = concat (stream, encode_ok (codec, bytes_t (value, value)));
+  received_t const received = decode_all (codec, stream);
+  ASSERT_EQ (received.frames.size (), 3u);
+  EXPECT_EQ (received.frames[2], bytes_t (3, 3));
+  EXPECT_TRUE (received.errors.empty ());
+  // A decoder without the option reads the same stream.
+  cobs_codec plain (options_with (300));
+  EXPECT_EQ (decode_all (plain, stream).frames, received.frames);
+}
+
+TEST (
+    LumexCobsCodecTest,
+    GivenALeadingDelimiter_WhenACutFrameIsFollowedByAWholeOne_ThenTheWholeArrives)
+{
+  cobs_codec codec (leading_options ());
+  bytes_t const payload = counting (0x01, 20);
+  bytes_t const frame = encode_ok (codec, payload);
+  bytes_t const cut (frame.begin (), frame.begin () + 8);
+  received_t const received = decode_all (codec, concat (cut, frame));
+  ASSERT_EQ (received.frames.size (), 1u);
+  EXPECT_EQ (received.frames[0], payload);
+  EXPECT_EQ (received.order, "EF");
+}
+
+TEST (
+    LumexCobsCodecTest,
+    GivenALeadingDelimiterAndNoise_WhenSplitAtEveryPosition_ThenTheEventsAreTheSame)
+{
+  cobs_codec encoder (leading_options ());
+  bytes_t const stream = concat (
+      concat (bytes_t{ 0x09, 0x01 }, encode_ok (encoder, bytes_t{ 0x41 })),
+      concat (bytes_t{ 0x07 }, encode_ok (encoder, bytes_t{ 0x00, 0x42 })));
+  cobs_codec whole_codec (leading_options ());
+  received_t const whole = decode_all (whole_codec, stream);
+  EXPECT_EQ (whole.order, "EFEF");
+  for (std::size_t at = 0; at <= stream.size (); ++at)
+    {
+      cobs_codec codec (leading_options ());
+      received_t const split = decode_split (codec, stream, at);
+      EXPECT_EQ (split.order, whole.order) << "split at " << at;
+      EXPECT_EQ (split.frames, whole.frames) << "split at " << at;
+    }
+}
+
 #if GTEST_HAS_DEATH_TEST && LUMEX_CONTRACTS_EFFECTIVE_SEMANTIC >= 3
 TEST (LumexCobsCodecDeathTest,
       GivenAZeroLimit_WhenConstructed_ThenTheContractStops)

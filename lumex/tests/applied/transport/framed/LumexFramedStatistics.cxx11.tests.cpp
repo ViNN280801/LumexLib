@@ -59,10 +59,13 @@ TEST (LumexFramedStatisticsTest,
       GivenEveryFramingErrc_WhenCounted_ThenEachHasItsSlot)
 {
   tf::framed_counters counters;
-  framing_errc const all[]
-      = { framing_errc::frame_too_large, framing_errc::bad_checksum,
-          framing_errc::bad_escape,      framing_errc::bad_header,
-          framing_errc::truncated,       framing_errc::payload_too_large };
+  framing_errc const all[] = { framing_errc::frame_too_large,
+                               framing_errc::bad_checksum,
+                               framing_errc::bad_escape,
+                               framing_errc::bad_header,
+                               framing_errc::truncated,
+                               framing_errc::payload_too_large,
+                               framing_errc::noise };
   int times = 1;
   for (framing_errc value : all)
     {
@@ -74,7 +77,7 @@ TEST (LumexFramedStatisticsTest,
   times = 1;
   for (framing_errc value : all)
     EXPECT_EQ (stats.errors_of (value), static_cast<std::uint64_t> (times++));
-  EXPECT_EQ (stats.total_errors (), 21u);
+  EXPECT_EQ (stats.total_errors (), 28u);
   EXPECT_EQ (stats.other_errors, 0u);
 }
 

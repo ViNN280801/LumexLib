@@ -51,7 +51,8 @@
  * `datagram::message_t` that carries the decoded payload and the report ID of
  * the datagram it came from. A datagram without a complete frame is counted
  * as `framing_errc::truncated` (a codec does not tell about a partial frame
- * that follows a complete one). An empty datagram is ignored.
+ * that follows a complete one), also when the codec reported noise before
+ * the partial frame: noise is not a frame. An empty datagram is ignored.
  *
  * As for the stream, the decoder keeps a receive pending from the first read
  * until `close ()`: with a real transport it is Asio work on the transport's

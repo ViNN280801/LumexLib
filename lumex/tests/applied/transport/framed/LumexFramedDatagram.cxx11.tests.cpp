@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <future>
+#include <string>
 #include <system_error>
 #include <vector>
 
@@ -158,6 +159,76 @@ TEST (
       = rig.link.read_frame (tr::deadline_t (2000));
   ASSERT_TRUE (frame.has_value ()) << frame.error ().message ();
   EXPECT_EQ (frame.value ().payload, header_case::payload (2));
+}
+
+TEST (
+    LumexFramedDatagramTest,
+    GivenNoiseThenACutHeaderFrame_WhenTheDatagramArrives_ThenItCountsNoiseAndTruncated)
+{
+  // Noise is no frame: a datagram that delivered none still counts
+  // truncated.
+  log_capture log;
+  datagram_rig<header_case> rig;
+  rig.open ();
+  rig.link.start ();
+  bytes_t const wire = encode_direct (
+      header_case::make (header_case::limit ()), header_case::payload (2));
+  ASSERT_GT (wire.size (), 10u);
+  rig.mock.control.deliver (message_of (concat (
+      bytes_t{ 0x00, 0x01 }, bytes_t (wire.begin (), wire.begin () + 8))));
+  ASSERT_TRUE (eventually (
+      [&rig]
+        {
+          return rig.link.statistics ().errors_of (framing_errc::truncated)
+                 == 1u;
+        }));
+  tr::framed::framed_statistics_t const stats = rig.link.statistics ();
+  EXPECT_EQ (stats.errors_of (framing_errc::noise), 1u);
+  EXPECT_EQ (stats.total_errors (), 2u);
+  EXPECT_EQ (stats.frames_in, 0u);
+}
+
+TEST (
+    LumexFramedDatagramTest,
+    GivenNoiseThenACutTextFrameWithRxStart_WhenTheDatagramArrives_ThenItCountsNoiseAndTruncated)
+{
+  log_capture log;
+  fr::delimiter::delimiter_options_t options;
+  options.rx_start = bytes_t (1, '#');
+  tr::stream::io_runner runner (2);
+  tr::testing::mock_datagram mock
+      = tr::testing::make_mock_datagram (runner.get_executor (), "text");
+  tr::framed::framed_datagram<fr::delimiter::delimiter_codec> link (
+      std::move (mock.transport), fr::delimiter::delimiter_codec (options));
+  ASSERT_TRUE (link.transport ().open (tr::deadline_t (2000)).has_value ());
+  link.start ();
+  std::string const text = "zz#12";
+  mock.control.deliver (message_of (bytes_t (text.begin (), text.end ())));
+  ASSERT_TRUE (eventually (
+      [&link]
+        {
+          return link.statistics ().errors_of (framing_errc::truncated) == 1u;
+        }));
+  EXPECT_EQ (link.statistics ().errors_of (framing_errc::noise), 1u);
+  EXPECT_EQ (link.statistics ().frames_in, 0u);
+}
+
+TEST (
+    LumexFramedDatagramTest,
+    GivenNoiseThenAWholeHeaderFrame_WhenTheDatagramArrives_ThenItCountsNoiseOnly)
+{
+  log_capture log;
+  datagram_rig<header_case> rig;
+  rig.open ();
+  bytes_t const wire = encode_direct (
+      header_case::make (header_case::limit ()), header_case::payload (2));
+  rig.mock.control.deliver (message_of (concat (bytes_t{ 0x00, 0x01 }, wire)));
+  tr::datagram::message_result_t const frame
+      = rig.link.read_frame (tr::deadline_t (2000));
+  ASSERT_TRUE (frame.has_value ()) << frame.error ().message ();
+  tr::framed::framed_statistics_t const stats = rig.link.statistics ();
+  EXPECT_EQ (stats.errors_of (framing_errc::noise), 1u);
+  EXPECT_EQ (stats.errors_of (framing_errc::truncated), 0u);
 }
 
 TEST (

@@ -83,7 +83,10 @@ enum class framing_errc : int
   /// A frame ended before its declared or minimal length.
   truncated,
   /// A payload to encode was larger than the codec can carry.
-  payload_too_large
+  payload_too_large,
+  /// Bytes on the line before a frame (line noise, or a frame cut short)
+  /// were dropped and the frame after them kept.
+  noise
 };
 
 /**

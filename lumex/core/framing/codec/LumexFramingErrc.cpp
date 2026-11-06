@@ -80,6 +80,8 @@ public:
         return "frame shorter than its length";
       case static_cast<int> (framing_errc::payload_too_large):
         return "payload larger than the codec can carry";
+      case static_cast<int> (framing_errc::noise):
+        return "noise before a frame dropped";
       default:
         return "unknown framing error";
       }

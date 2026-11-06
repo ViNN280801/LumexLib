@@ -368,6 +368,8 @@ private:
   bool error_burst_;
   std::uint8_t report_id_;
   std::size_t generation_;
+  // Frames and errors other than noise the decoder reported (for the
+  // truncated count of a datagram).
   std::size_t events_;
   std::shared_ptr<bytes_t> chunk_;
   std::atomic<std::size_t> queued_;
