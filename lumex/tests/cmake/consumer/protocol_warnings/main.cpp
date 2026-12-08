@@ -41,13 +41,13 @@ struct header
 
 LUMEX_PROTOCOL_LAYOUT (state_t,
                        (u8_<>, u16_le_<scale<std::ratio<1, 10>>>, u16_be_<>),
-                       ("mode", "level", "counter"));
+                       (mode, level, counter));
 
 // clang-format off
 #define FIXTURE_ROWS(X, X_AS)                                                 \
   X (PING, 0x01, "Liveness", (), (), (), (idempotent))                        \
   X (SET_LEVEL, 0x02, "Set the level",                                        \
-     (u16_le_<scale<std::ratio<1, 100> > >, u8_<>), ("level", "channel"),     \
+     (u16_le_<scale<std::ratio<1, 100> > >, u8_<>), (level, channel),     \
      (state_t),                                                               \
      (timeout (100), retries (2), accepted_in (mode::idle, mode::busy),       \
       log_level (level::info)))                                               \
@@ -58,7 +58,7 @@ LUMEX_PROTOCOL_LAYOUT (state_t,
   X (STREAM, 'S', "Stream", (), (), (state_t), (stream (50)))
 
 #define FIXTURE_LAYER_ROWS(X, X_AS)                                           \
-  X (SET_LEVEL, 0x12, "Set the level (wide)", (u16_be_<>), ("level"),         \
+  X (SET_LEVEL, 0x12, "Set the level (wide)", (u16_be_<>), (level),         \
      (state_t), ())                                                           \
   X (RESET, 0x20, "Reset", (), (), (), (dangerous))
 // clang-format on
@@ -87,11 +87,11 @@ LUMEX_DEFINE_REFLECTED_ENUM (lamp, std::uint8_t, (off, 0), (on, 1))
 
 LUMEX_PROTOCOL_CONTEXT_KEY (unit_type);
 
-LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, i16_le_), ("a", "b"));
+LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, i16_le_), (a, b));
 
 // clang-format off
 #define INNER_ROWS(X, X_AS) \
-  X (LAMP, 'L', "Lamp", (u8_), ("level"), (), ())
+  X (LAMP, 'L', "Lamp", (u8_), (level), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (inner_protocol, codec, header, INNER_ROWS);
 
@@ -110,13 +110,13 @@ LUMEX_PROTOCOL_LAYOUT (kinds_t,
    union_by_<u8_, case_<5, pair_t>, case_<6, u32_le_> >,
    union_by_context_<unit_type, case_<1, u8_>, case_<2, pair_t> >,
    optional_tail_<u16_le_, union_by_<at_end_<u8_>, case_<9, pair_t> > >),
-  ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o",
-   "p", "q", "r", "s", "t", "u", "v", "w"));
+  (a, b, c, d, e, f, g, h, i, j, k, l, m, n, o,
+   p, q, r, s, t, u, v, w));
 LUMEX_PROTOCOL_LAYOUT (floats_t, (f32_le_<unit::volt>, f64_be_, by_length_<2, u8_, u16_le_>),
-                       ("a", "b", "c"));
+                       (a, b, c));
 LUMEX_PROTOCOL_LAYOUT (tunnel_t, (u8_, nested_<inner_protocol, char_>),
-                       ("a", "b"));
-LUMEX_PROTOCOL_LAYOUT (word_t, (u8_, token_), ("a", "b"));
+                       (a, b));
+LUMEX_PROTOCOL_LAYOUT (word_t, (u8_, token_), (a, b));
 // clang-format on
 
 using kinds = field::record_of<kinds_t::fields_type>::type;
@@ -141,8 +141,8 @@ struct text_message_header
 
 // clang-format off
 #define MESSAGE_ROWS(X, X_AS) \
-  X (READ_KINDS, 0x31, "Read every kind", (u8_), ("which"), (kinds_t), ()) \
-  X (QUIET, 0x32, "No reply", (u16_le_), ("value"), (), ())
+  X (READ_KINDS, 0x31, "Read every kind", (u8_), (which), (kinds_t), ()) \
+  X (QUIET, 0x32, "No reply", (u16_le_), (value), (), ())
 #define NO_ROWS(X, X_AS)
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (message_protocol, codec, message_header, MESSAGE_ROWS);
@@ -399,8 +399,8 @@ struct scenario_header_t
 
 #define SCENARIO_ROWS(X, X_AS)                                                \
   X (READ, 0x01, "Read", (), (), (u8_), ())                                   \
-  X (WRITE, 0x02, "Write", (u8_, u16_le_), ("slot", "value"), (u8_), ())      \
-  X (ERASE, 0x03, "Erase", (u8_), ("block"), (u8_), (dangerous))
+  X (WRITE, 0x02, "Write", (u8_, u16_le_), (slot, value), (u8_), ())          \
+  X (ERASE, 0x03, "Erase", (u8_), (block), (u8_), (dangerous))
 LUMEX_PROTOCOL_DEFINE (scenario_protocol, codec, scenario_header_t,
                        SCENARIO_ROWS);
 

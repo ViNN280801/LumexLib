@@ -87,18 +87,18 @@ struct accessory_header
 // clang-format off
 #define DEVICE_C_I2C_ROWS(X, X_AS) \
   X (command_a, 'C' /*@r11*/, "Accessory command A", (u8_), \
-     ("read_address"), (), ()) \
+     (read_address), (), ()) \
   X (command_b, 'Z' /*@r11*/, "Accessory command B", \
      (i16_le_<scale<std::ratio<1, 10> > >, u8_), \
-     ("value", "read_address"), (), ())
+     (value, read_address), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (c_i2c, codec, accessory_header, DEVICE_C_I2C_ROWS);
 
 LUMEX_PROTOCOL_LAYOUT (key_parts_t, (bits_<u8_, 0, 7>, bits_<u8_, 7, 1, bool>),
-                       ("code", "released"));
+                       (code, released));
 LUMEX_PROTOCOL_LAYOUT (busy_parts_t,
                        (bits_<u8_, 0, 7>, bits_<u8_, 7, 1, bool>),
-                       ("count", "flag"));
+                       (count, flag));
 
 // The measurement: three channels, two bytes that are always 1 around the
 // delay, the kind, two steps and a 24-bit time.
@@ -106,83 +106,81 @@ LUMEX_PROTOCOL_LAYOUT (measure_t,
                        (i16_le_, i16_le_, i16_le_, u8_, u8_, u8_,
                         enum_<u8_, measurement_kind>, i16_le_<unit::step>,
                         i16_le_<unit::step>, u24_le_<unit::millisecond>),
-                       ("fluorescence", "photometry", "reference", "one",
-                        "delay", "one_again", "kind", "excitation_step",
-                        "emission_step", "time"));
+                       (fluorescence, photometry, reference, one, delay,
+                        one_again, kind, excitation_step, emission_step,
+                        time));
 
 LUMEX_PROTOCOL_LAYOUT (int_change_t,
                        (i16_le_, registry::registry_key_<c_int, u8_>),
-                       ("value", "parameter"));
+                       (value, parameter));
 LUMEX_PROTOCOL_LAYOUT (long_change_t,
                        (i32_le_, registry::registry_key_<c_long, u8_>),
-                       ("value", "parameter"));
+                       (value, parameter));
 LUMEX_PROTOCOL_LAYOUT (real_change_t,
                        (f32_le_<unit::nanometer>,
                         registry::registry_key_<c_real, u8_>),
-                       ("value", "parameter"));
+                       (value, parameter));
 
 LUMEX_PROTOCOL_LAYOUT (memory_block_t,
                        (u8_, u8_, i16_le_,
                         computed_count_<u8_, count_from_<0>, 64>),
-                       ("size", "zero", "address", "data"));
+                       (size, zero, address, data));
 
 LUMEX_PROTOCOL_LAYOUT (bus_result_t,
                        (split_<u8_, busy_parts_t>, split_<u8_, busy_parts_t>,
                         u8_, u8_, u8_, char_, token_),
-                       ("busy", "no_ack", "delay", "address", "length",
-                        "command", "data"));
+                       (busy, no_ack, delay, address, length, command, data));
 
 // clang-format off
 #define DEVICE_C_ROWS(X, X_AS) \
   X (reset_ad, 0xAD /*@r04*/, "Reset", (), (), (), (dangerous)) \
   X (set_65, 0x65 /*@r04*/, "Key press", (split_<u8_, key_parts_t>), \
-     ("key"), (), ()) \
+     (key), (), ()) \
   X (param_set_fa, 0xFA /*@r04*/, "16-bit parameter", \
-     (i16_le_, registry_key_<c_int, u8_>), ("value", "parameter"), (), \
+     (i16_le_, registry_key_<c_int, u8_>), (value, parameter), (), \
      (timeout (400), retries (3))) \
   X (param_get_f4, 0xF4 /*@r04*/, "Read a 16-bit parameter", \
-     (registry_key_<c_int, u8_>), ("parameter"), (), \
+     (registry_key_<c_int, u8_>), (parameter), (), \
      (idempotent, timeout (400), retries (3))) \
   X (report_35, 0x35 /*@r04*/, "16-bit parameter changed", (), (), \
      (int_change_t), ()) \
   X (param_set_67, 0x67 /*@r04*/, "32-bit parameter", \
-     (i32_le_, registry_key_<c_long, u8_>), ("value", "parameter"), (), \
+     (i32_le_, registry_key_<c_long, u8_>), (value, parameter), (), \
      (timeout (400), retries (3))) \
   X (param_get_4b, 0x4B /*@r04*/, "Read a 32-bit parameter", \
-     (registry_key_<c_long, u8_>), ("parameter"), (), \
+     (registry_key_<c_long, u8_>), (parameter), (), \
      (idempotent, timeout (400), retries (3))) \
   X (report_38, 0x38 /*@r04*/, "32-bit parameter changed", (), (), \
      (long_change_t), ()) \
   X (param_set_47, 0x47 /*@r04*/, "Floating parameter", \
      (f32_le_<unit::nanometer>, registry_key_<c_real, u8_>), \
-     ("value", "parameter"), (), (timeout (400), retries (3))) \
+     (value, parameter), (), (timeout (400), retries (3))) \
   X (param_get_44, 0x44 /*@r04*/, "Read a floating parameter", \
-     (registry_key_<c_real, u8_>), ("parameter"), (), \
+     (registry_key_<c_real, u8_>), (parameter), (), \
      (idempotent, timeout (400), retries (3))) \
   X (report_e0, 0xE0 /*@r04*/, "Floating parameter changed", (), (), \
      (real_change_t), ()) \
   X (stream_dd, 0xDD /*@r04*/, "Measurement", (), (), (measure_t), \
      (stream (100))) \
   X (start_83, 0x83 /*@r04*/, "Start the measurement", (u8_, u8_), \
-     ("source", "kind"), (), ()) \
-  X (stop_cc, 0xCC /*@r04*/, "Stop the measurement", (u8_), ("source"), (), \
+     (source, kind), (), ()) \
+  X (stop_cc, 0xCC /*@r04*/, "Stop the measurement", (u8_), (source), (), \
      ()) \
   X (stop_0f, 0x0F /*@r04*/, "Abort the measurement", (), (), (), ()) \
   X (report_87, 0x87 /*@r04*/, "Monochromator stopped", (), (), \
      (i16_le_<unit::step>), ()) \
   X (write_8d, 0x8D /*@r04*/, "Write a memory block", (memory_block_t), \
-     ("block"), (), (dangerous)) \
+     (block), (), (dangerous)) \
   X (query_c9, 0xC9 /*@r04*/, "Read a memory block", (u8_, u8_, i16_le_), \
-     ("size", "zero", "address"), (), (idempotent)) \
+     (size, zero, address), (), (idempotent)) \
   X (report_bc, 0xBC /*@r04*/, "Memory block", (), (), (memory_block_t), ()) \
   X (write_8e, 0x8E /*@r04*/, "Transaction on the accessory bus", \
      (u8_, u8_, u8_, u8_, u8_, nested_<c_i2c, char_>), \
-     ("write_count", "read_count", "delay", "address", "length", \
-      "command"), (), (timeout (400))) \
+     (write_count, read_count, delay, address, length, command), (), (timeout (400))) \
   X (report_7b, 0x7B /*@r04*/, "Result of a bus transaction", (), (), \
      (bus_result_t), ()) \
   X (stream_af, 0xAF /*@r04*/, "A message on or off", (u8_, u8_), \
-     ("message", "enable"), (), ())
+     (message, enable), (), ())
 #define DEVICE_C_NO_ROWS(X, X_AS)
 // clang-format on
 

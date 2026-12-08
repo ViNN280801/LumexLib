@@ -52,7 +52,7 @@ struct text_header
 LUMEX_PROTOCOL_LAYOUT (status_parts_t,
                        (bits_<u8_, 7, 1, bool>, bits_<u8_, 4, 3, heat_mode>,
                         bits_<u8_, 0, 4, std::uint8_t>),
-                       ("lid_open", "mode", "errors"));
+                       (lid_open, mode, errors));
 
 /// A reading: temperature in tenths of a degree (signed, big-endian), the
 /// status byte as a split word, and the power in percent.
@@ -60,20 +60,20 @@ LUMEX_PROTOCOL_LAYOUT (
     reading_t,
     (i16_be_<scale<std::ratio<1, 10>>, unit::degree_celsius>,
      split_<u8_, status_parts_t>, u8_<unit::percent>),
-    ("temperature", "status", "power"));
+    (temperature, status, power));
 
 /// The last temperatures: a count, then that many values, at most six.
 LUMEX_PROTOCOL_LAYOUT (
     history_t,
     (counted_<i16_be_<scale<std::ratio<1, 10>>, unit::degree_celsius>, u8_,
               6>),
-    ("temperatures"));
+    (temperatures));
 
 // clang-format off
 #define HEATER_ROWS(X, X_AS) \
   X (SET_TARGET, 0x10, "Set the target temperature", \
      (i16_be_<scale<std::ratio<1, 10> >, unit::degree_celsius>, u8_), \
-     ("target", "ramp"), (), (timeout (500), retries (1))) \
+     (target, ramp), (), (timeout (500), retries (1))) \
   X (READ, 0x11, "Read the block", (), (), (reading_t), (idempotent)) \
   X (NAME, 0x12, "Name of the block", (), (), (text_<8>), (idempotent)) \
   X (HISTORY, 0x13, "Last temperatures", (), (), (history_t), (idempotent))
@@ -131,13 +131,13 @@ std::string
 show_reading (
     layout::reply_value_of<heater::heater_binary::READ_t>::type const &reading)
 {
-  auto const &status = field::get<1> (reading);
-  return "temperature " + number (field::get<0> (reading).value ())
-         + " degC (raw " + std::to_string (field::get<0> (reading).raw)
-         + "), mode " + to_string (field::get<1> (status.parts)) + ", lid "
-         + (field::get<0> (status.parts) ? "open" : "closed") + ", errors "
-         + std::to_string (int (field::get<2> (status.parts))) + ", power "
-         + std::to_string (int (field::get<2> (reading))) + " %";
+  auto const &parts = reading.status ().parts;
+  return "temperature " + number (reading.temperature ().value ())
+         + " degC (raw " + std::to_string (reading.temperature ().raw)
+         + "), mode " + to_string (field::get<1> (parts)) + ", lid "
+         + (field::get<0> (parts) ? "open" : "closed") + ", errors "
+         + std::to_string (int (field::get<2> (parts))) + ", power "
+         + std::to_string (int (reading.power ())) + " %";
 }
 
 // What dispatch_message calls: one function per direction, a template over
@@ -231,12 +231,12 @@ main ()
   auto const history
       = layout::decode_reply<heater_binary, heater_binary::HISTORY_t> (
           view_of (history_fields));
-  std::cout << "  HISTORY: " << field::get<0> (*history).count
+  std::cout << "  HISTORY: " << history->temperatures ().count
             << " values, the last one "
-            << number (field::get<0> (*history).items[2].value ())
+            << number (history->temperatures ().items[2].value ())
             << " degC\n";
-  check::expect (field::get<0> (*history).count == 3
-                     && number (field::get<0> (*history).items[2].value ())
+  check::expect (history->temperatures ().count == 3
+                     && number (history->temperatures ().items[2].value ())
                             == "24.0",
                  "the history holds 3 values, the last one 24.0");
 

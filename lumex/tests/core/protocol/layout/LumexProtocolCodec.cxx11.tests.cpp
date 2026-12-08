@@ -102,7 +102,7 @@ struct header
 
 // clang-format off
 #define DIALOGUE_ROWS(X, X_AS) \
-  X (START, 0x01, "Start", (u8_), ("channel"), (ack_nak<u8_, u16_le_>), \
+  X (START, 0x01, "Start", (u8_), (channel), (ack_nak<u8_, u16_le_>), \
      (rate_limit (50), timeout (200))) \
   X (STOP, 0x02, "Stop", (), (), (u8_), ())
 #define DIALOGUE_LAYER_ROWS(X, X_AS) \

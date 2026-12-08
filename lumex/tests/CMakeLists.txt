@@ -95,6 +95,24 @@ else()
         "Skipping lint.constexpr_special_members: no Python 3 interpreter")
 endif()
 
+# The counted macros of the table DSL (lumex/core/protocol/dsl/
+# LumexProtocolPreprocessor.hpp) are generated: the header is what
+# Scripts/CodeTools/protocol_preprocessor.py writes, and every macro in it
+# that forwards __VA_ARGS__ does so inside LUMEX_PROTOCOL_PP_EXPAND (the
+# traditional preprocessor of cl.exe).
+if(Python3_Interpreter_FOUND)
+    add_test(NAME lint.protocol_preprocessor
+        COMMAND ${Python3_EXECUTABLE}
+            ${LumexLib_SOURCE_DIR}/Scripts/CodeTools/protocol_preprocessor.py
+            --check --header
+            ${LumexLib_SOURCE_DIR}/lumex/core/protocol/dsl/LumexProtocolPreprocessor.hpp
+    )
+    set_tests_properties(lint.protocol_preprocessor PROPERTIES LABELS "lint")
+else()
+    message(STATUS
+        "Skipping lint.protocol_preprocessor: no Python 3 interpreter")
+endif()
+
 # No `#pragma warning` or `#pragma comment` outside _MSC_VER: GCC and MinGW
 # report them as unknown pragmas, which stops a -Werror build. Same Python
 # 3.7+ interpreter as above.

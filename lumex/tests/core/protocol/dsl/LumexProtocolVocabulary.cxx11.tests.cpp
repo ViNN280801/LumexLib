@@ -36,16 +36,15 @@ enum class shade : std::uint8_t
   light
 };
 
-LUMEX_PROTOCOL_LAYOUT (plain_t, (u8_, i24_be_, f32_le_, char_),
-                       ("a", "b", "c", "d"));
-LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), ("a", "b"));
+LUMEX_PROTOCOL_LAYOUT (plain_t, (u8_, i24_be_, f32_le_, char_), (a, b, c, d));
+LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), (a, b));
 
 // clang-format off
 #define VOCABULARY_ROWS(X, X_AS) \
   X (PLAIN, 1, "Names without <>", (u8_, u16_le_, i24_be_, token_), \
-     ("a", "b", "c", "d"), (plain_t), ()) \
+     (a, b, c, d), (plain_t), ()) \
   X (MIXED, 2, "Names with <>", (u8_<>, u16_be_<scale<std::ratio<1, 10> > >), \
-     ("a", "b"), (u32_le_), ()) \
+     (a, b), (u32_le_), ()) \
   X (EVERY, 3, "Every kind", \
      (sign_magnitude_<i16_be_>, ascii_hex_<2>, dec_text_<2, 1>, text_<3>, \
       bits_<u8_, 0, 3>, mask_<u8_, 0x0C>, split_<u8_, bits_<u8_, 0, 4>, \
@@ -53,7 +52,7 @@ LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), ("a", "b"));
       counted_<u8_, u8_, 3>, u8_, computed_count_<u8_, count_from_<10>, 3>, \
       union_by_<field_<10>, case_<0, u8_>, case_<1, pair_t> >, \
       optional_tail_<u8_, i16_le_<unit::millivolt> >), \
-     ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"), \
+     (a, b, c, d, e, f, g, h, i, j, k, l, m, n), \
      (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (vocabulary_protocol, codec, header, VOCABULARY_ROWS);

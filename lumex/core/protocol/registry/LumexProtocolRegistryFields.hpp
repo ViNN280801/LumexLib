@@ -725,6 +725,14 @@ struct record_check<::lumex::core::protocol::field::group_impl<List<F...>>>
   }
 };
 
+// A layout that names its fields: the same.
+template <typename L>
+struct record_check<::lumex::core::protocol::field::layout_impl_t<L>>
+    : record_check<
+          ::lumex::core::protocol::field::group_impl<typename L::fields_type>>
+{
+};
+
 // A registry value: the access of the command and the limits of the entry
 // its key names.
 template <typename R, std::size_t KeyIndex, typename RawField, access_t Needs>
@@ -770,6 +778,13 @@ struct checked_group<::lumex::core::protocol::field::group_impl<List<F...>>>
         ::lumex::core::utility::sequence::make_index_sequence<sizeof...(F)>,
         F...>::apply (record);
   }
+};
+
+template <typename L>
+struct checked_group<::lumex::core::protocol::field::layout_impl_t<L>>
+    : checked_group<
+          ::lumex::core::protocol::field::group_impl<typename L::fields_type>>
+{
 };
 } // namespace detail
 

@@ -98,6 +98,8 @@
 #  87 identify_with a reader that is no class
 #  88 a client made over a table whose reader does not fit (no identify ())
 #  89 an explicit Wire that has no link and is no wire struct or codec
+#  90 nak () of the error of a row whose reply is no ack_nak
+#  91 a value of a field given for the NAK of an ack_nak row (a layout value)
 # The good case also holds a row with reply_row naming a row with stream and a
 # two_phase naming a row without it.
 # The compiler's messages are matched in English. The headers are compiled
@@ -238,6 +240,8 @@ _lumex_case(86 "identify_with<Row, Reader>: Reader::read")
 _lumex_case(87 "identify_with<Row, Reader>: Reader is a class")
 _lumex_case(88 "identify_with<Row, Reader>: Reader::read")
 _lumex_case(89 "Wire has no link for a stream or messages")
+_lumex_case(90 "no member named .nak.")
+_lumex_case(91 "(conversion from|cannot convert|no viable conversion|could not convert)")
 # The cases whose message must be the first error, not a line among a cascade.
 set(_first_error_cases 84 85 86 88 89)
 

@@ -46,11 +46,11 @@ decoded (layout::bytes_t const &bytes,
 }
 
 LUMEX_PROTOCOL_LAYOUT (counted_message_t, (u8_, counted_<u16_be_, u8_, 4>),
-                       ("tag", "values"));
+                       (tag, values));
 
 LUMEX_PROTOCOL_LAYOUT (computed_message_t,
                        (u8_, u8_, computed_count_<u8_, count_from_<1>, 5>),
-                       ("tag", "count", "values"));
+                       (tag, count, values));
 
 struct pairs_of_first
 {
@@ -64,38 +64,38 @@ struct pairs_of_first
 
 LUMEX_PROTOCOL_LAYOUT (expression_message_t,
                        (u8_, computed_count_<u8_, pairs_of_first, 8>),
-                       ("pairs", "values"));
+                       (pairs, values));
 
 LUMEX_PROTOCOL_LAYOUT (tail_message_t, (u8_, optional_tail_<u16_le_, u8_>),
-                       ("base", "tail"));
+                       (base, tail));
 
-LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), ("a", "b"));
-LUMEX_PROTOCOL_LAYOUT (quad_t, (u8_, u8_, u8_, u8_), ("a", "b", "c", "d"));
+LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), (a, b));
+LUMEX_PROTOCOL_LAYOUT (quad_t, (u8_, u8_, u8_, u8_), (a, b, c, d));
 
 LUMEX_PROTOCOL_LAYOUT (length_message_t, (u8_, by_length_<4, pair_t, quad_t>),
-                       ("tag", "body"));
+                       (tag, body));
 
 LUMEX_PROTOCOL_LAYOUT (lead_union_t,
                        (union_by_<u8_, case_<1, pair_t>, case_<2, u16_be_>>),
-                       ("body"));
+                       (body));
 
 LUMEX_PROTOCOL_LAYOUT (
     field_union_t,
     (u8_, u8_, union_by_<field_<0>, case_<10, pair_t>, case_<20, quad_t>>),
-    ("kind", "other", "body"));
+    (kind, other, body));
 
 LUMEX_PROTOCOL_LAYOUT (
     end_union_t,
     (u8_, union_by_<at_end_<u8_>, case_<3, pair_t>, case_<4, u16_le_>>),
-    ("tag", "body"));
+    (tag, body));
 
 LUMEX_PROTOCOL_LAYOUT (
     context_union_t,
     (union_by_context_<tables::gauge_kind, case_<1, u8_>, case_<2, pair_t>>),
-    ("body"));
+    (body));
 
 LUMEX_PROTOCOL_LAYOUT (tunnel_t, (u8_, nested_<tables::inner_protocol, char_>),
-                       ("channel", "inner"));
+                       (channel, inner));
 } // namespace
 
 TEST (LumexProtocolCompositeFieldsTest,

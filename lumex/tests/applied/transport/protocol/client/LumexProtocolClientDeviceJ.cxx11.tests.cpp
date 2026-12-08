@@ -141,8 +141,10 @@ call_row (wire_t<P> &wire, std::vector<std::string> &failed)
   record const request = lumex_simulator_test::readable_sample_request<Row> ();
   auto const out = std::make_shared<outcome_of<Row>> ();
   sample_call_t<P, Row, dialogue::detail::row_dangerous_t<Row>::value,
-                sequence::make_index_sequence<record::size::value>>::
-      run (*wire.client, request, into<Row> (out));
+                sequence::make_index_sequence<
+                    field::record_size<record>::value>>::run (*wire.client,
+                                                              request,
+                                                              into<Row> (out));
   if (!wire.run_until ([&] () { return out->calls != 0; }))
     failed.push_back (std::string (Row::identifier ()) + ": no end");
   else if (out->error)

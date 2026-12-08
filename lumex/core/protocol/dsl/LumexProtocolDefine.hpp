@@ -46,17 +46,21 @@
  * #define WIDGET_ROWS(X, X_AS) \
  *   X (PING, 0x01, "Liveness check", (), (), (), (idempotent)) \
  *   X (SET_RATE, 0x02, "Set the sample rate", \
- *      (u16_le_<scale<std::ratio<1, 100> > >), ("rate"), (state_t), \
+ *      (u16_le_<scale<std::ratio<1, 100> > >), (rate), (state_t), \
  *      (timeout (500), retries (2))) \
  *   X_AS (ERASE_LOG, "DELETE", 0x03, "Erase the log", (), (), (state_t), \
  *         (dangerous))
  * LUMEX_PROTOCOL_DEFINE (widget_v1, my_codec, my_header, WIDGET_ROWS);
  * @endcode
- * `X (id, key, description, (fields...), (field names...), (reply),
- * (options...))`; `X_AS` takes the specification name after `id`, for a
- * name that is not a valid identifier or that collides with a platform
- * macro. Every group is parenthesized and may hold any number of elements
- * with any commas inside them. Each row gives a command type `id_t` (fields,
+ * `X (id, key, description, (fields...), (names...), (reply), (options...))`;
+ * `X_AS` takes the specification name after `id`, for a name that is not a
+ * valid identifier or that collides with a platform macro. Every group is
+ * parenthesized and may hold any number of elements with any commas inside
+ * them. The names are identifiers, one per field (a group holds up to 60):
+ * the request of the row and the value of a layout read by them
+ * (`request.rate ()`), and a name that is a keyword or a platform macro is
+ * written `(identifier, "name")`.
+ * Each row gives a command type `id_t` (fields,
  * reply, key, options, names, description) and a method `id (args...)` of
  * the client mixin `lumex_methods<Client>`. The macros only name things;
  * the templates of `LumexProtocolRow.hpp` and `LumexProtocolOptions.hpp` do
@@ -70,10 +74,12 @@
 #include "lumex/core/protocol/dsl/LumexProtocolKey.hpp"
 #include "lumex/core/protocol/dsl/LumexProtocolOptions.hpp"
 #include "lumex/core/protocol/dsl/LumexProtocolPlatformMacros.hpp"
+#include "lumex/core/protocol/dsl/LumexProtocolPreprocessor.hpp"
 #include "lumex/core/protocol/dsl/LumexProtocolRow.hpp"
 #include "lumex/core/protocol/dsl/LumexProtocolTypeList.hpp"
 #include "lumex/core/protocol/dsl/LumexProtocolVocabulary.hpp"
 #include "lumex/core/protocol/field/LumexProtocolFieldTraits.hpp"
+#include "lumex/core/protocol/field/LumexProtocolRecord.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 /// @cond LUMEX_INTERNAL
@@ -81,15 +87,156 @@
 // argument is expanded before it is substituted, and a platform macro of
 // that name would be expanded): only id_##_t and #id_ are passed on.
 
+// An element of a names group is an identifier or, for a name that is a
+// platform macro or a keyword, (identifier, "specification name"): the
+// identifier names the accessor, the string is the name in the descriptions.
+#define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_0(x_) x_
+#define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_1(x_) LUMEX_PROTOCOL_PP_FIRST x_
+#define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID(x_)                                  \
+  LUMEX_PROTOCOL_PP_CAT (LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_,                   \
+                         LUMEX_PROTOCOL_PP_IS_PAREN (x_)) (x_)
+
+// `, "name"` for an element of a names group (the leading comma is the one of
+// the array the strings go into).
+#define LUMEX_PROTOCOL_DETAIL_NAME_TEXT_0(x_) , #x_
+#define LUMEX_PROTOCOL_DETAIL_NAME_TEXT_1(x_) , LUMEX_PROTOCOL_PP_SECOND x_
+#define LUMEX_PROTOCOL_DETAIL_NAME_TEXT(owner_, i_, x_)                       \
+  LUMEX_PROTOCOL_PP_CAT (LUMEX_PROTOCOL_DETAIL_NAME_TEXT_,                    \
+                         LUMEX_PROTOCOL_PP_IS_PAREN (x_)) (x_)
+
+// `+ 1` for an element: the number of names.
+#define LUMEX_PROTOCOL_DETAIL_NAME_ONE(owner_, i_, x_) +1
+
 // The names array starts with a null pointer, so that an empty name group
 // gives a valid array; names_after_first skips it.
 #define LUMEX_PROTOCOL_DETAIL_NAMES(names_)                                   \
   static ::lumex::core::protocol::dsl::names_t field_names () LUMEX_NOEXCEPT  \
   {                                                                           \
     static char const *const lumex_names[]                                    \
-        = { nullptr, LUMEX_PP_UNWRAP names_ };                                \
+        = { nullptr LUMEX_PROTOCOL_PP_EACH (LUMEX_PROTOCOL_DETAIL_NAME_TEXT,  \
+                                            ~, LUMEX_PP_UNWRAP names_) };     \
     return ::lumex::core::protocol::dsl::detail::names_after_first (          \
         lumex_names);                                                         \
+  }
+
+// The number of names of a group, as an unsigned constant expression.
+#define LUMEX_PROTOCOL_DETAIL_NAME_COUNT(names_)                              \
+  (0u LUMEX_PROTOCOL_PP_EACH (LUMEX_PROTOCOL_DETAIL_NAME_ONE, ~,              \
+                              LUMEX_PP_UNWRAP names_))
+
+// The checks of one name (its accessor is a member function of the value):
+// written as an identifier (not in quotes), not a keyword, not the name of a
+// platform macro, not a name the value types make for themselves; the
+// message tells how to keep the name as the specification name.
+#define LUMEX_PROTOCOL_DETAIL_NAME_CHECK_TEXT(owner_, id_text_)               \
+  static_assert (                                                             \
+      !::lumex::core::protocol::dsl::is_quoted_text (id_text_),               \
+      "LUMEX_PROTOCOL: the field name " id_text_ " of the " owner_            \
+      " is in quotes: the names are identifiers, write it without them "      \
+      "(only a name that is a keyword or a platform macro is written "        \
+      "(identifier, \"name\"))");                                             \
+  static_assert (                                                             \
+      !::lumex::core::protocol::dsl::is_cpp_keyword (id_text_),               \
+      "LUMEX_PROTOCOL: the field name " id_text_ " of the " owner_            \
+      " is a C++ keyword: write it as (another_identifier, \"" id_text_       \
+      "\")");                                                                 \
+  static_assert (                                                             \
+      !::lumex::core::protocol::dsl::is_platform_macro_name (id_text_),       \
+      "LUMEX_PROTOCOL: the field name " id_text_ " of the " owner_            \
+      " is the name of a platform macro (windows.h, POSIX): write it as "     \
+      "(another_identifier, \"" id_text_ "\")");                              \
+  static_assert (                                                             \
+      !::lumex::core::protocol::dsl::is_reserved_member_name (id_text_),      \
+      "LUMEX_PROTOCOL: the field name " id_text_ " of the " owner_            \
+      " is a name of the value type of the table itself (lumex_layout, "      \
+      "lumex_value, lumex_command, lumex_request_value, LumexRecord): write " \
+      "it as (another_identifier, \"" id_text_ "\")");
+
+// An escaped name (identifier, "name"): two elements, the second a string.
+#define LUMEX_PROTOCOL_DETAIL_ESCAPE_CHECK_0(owner_, x_)
+#define LUMEX_PROTOCOL_DETAIL_ESCAPE_CHECK_1(owner_, x_)                      \
+  static_assert (                                                             \
+      LUMEX_PROTOCOL_PP_COUNT (~, LUMEX_PP_UNWRAP x_) == 3,                   \
+      "LUMEX_PROTOCOL: the field name " #x_ " of the " owner_                 \
+      " is not (identifier, \"name\"): an escaped name holds an identifier "  \
+      "and the name as a string");                                            \
+  static_assert (                                                             \
+      ::lumex::core::protocol::dsl::is_quoted_text (                          \
+          LUMEX_PROTOCOL_PP_STRINGIZE (LUMEX_PROTOCOL_PP_SECOND x_)),         \
+      "LUMEX_PROTOCOL: the second element of the field name " #x_             \
+      " of the " owner_ " is not a string: write (identifier, \"name\")");
+#define LUMEX_PROTOCOL_DETAIL_NAME_CHECK(owner_, i_, x_)                      \
+  LUMEX_PROTOCOL_PP_CAT (LUMEX_PROTOCOL_DETAIL_ESCAPE_CHECK_,                 \
+                         LUMEX_PROTOCOL_PP_IS_PAREN (x_)) (owner_, x_)        \
+      LUMEX_PROTOCOL_DETAIL_NAME_CHECK_TEXT (                                 \
+          owner_, LUMEX_PROTOCOL_PP_STRINGIZE (                               \
+                      LUMEX_PROTOCOL_DETAIL_ELEMENT_ID (x_)))
+
+// A names group holds at most LUMEX_PROTOCOL_PP_LIMIT names: a longer group
+// is counted once more, and its elements are not read (the overflow arm of
+// the for-each), so this message comes first.
+#define LUMEX_PROTOCOL_DETAIL_NAMES_LIMIT(owner_, names_)                     \
+  static_assert (LUMEX_PROTOCOL_PP_COUNT (~, LUMEX_PP_UNWRAP names_)          \
+                     <= LUMEX_PROTOCOL_PP_LIMIT + 1,                          \
+                 "LUMEX_PROTOCOL: a names group holds at "                    \
+                 "most " LUMEX_PROTOCOL_PP_STRINGIZE (                        \
+                     LUMEX_PROTOCOL_PP_LIMIT) " names (the " owner_           \
+                                              " has more)");
+
+// The group of names as written against the group after macro expansion: a
+// name that is a macro of this translation unit is not the name it was
+// written as. Not on the traditional preprocessor of cl.exe (no shape check
+// there).
+#define LUMEX_PROTOCOL_DETAIL_KEEP(...) (__VA_ARGS__)
+#if LUMEX_PROTOCOL_PP_TRADITIONAL
+#define LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED(names_) ""
+#define LUMEX_PROTOCOL_DETAIL_NAMES_GUARD(owner_, raw_, expanded_)            \
+  static_assert (true, "LUMEX_PROTOCOL: the names group is not checked")
+#else
+#define LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED(names_)                          \
+  LUMEX_PROTOCOL_DETAIL_EXPANDED (LUMEX_PROTOCOL_DETAIL_KEEP names_)
+#define LUMEX_PROTOCOL_DETAIL_NAMES_GUARD(owner_, raw_, expanded_)            \
+  static_assert (                                                             \
+      ::lumex::core::protocol::dsl::same_text_but_blanks (raw_, expanded_),   \
+      "LUMEX_PROTOCOL: a field name of the " owner_                           \
+      " is a macro of this translation unit (the group expands to " expanded_ \
+      "): write the name as (another_identifier, \"name\")")
+#endif
+
+// An accessor pair of the value of a layout or of the request of a row: the
+// field `i_` by the name of its element. The record is the base, complete
+// there, so that the return types need no deferral.
+#define LUMEX_PROTOCOL_DETAIL_ACCESSOR_NAMED(i_, name_)                       \
+  auto name_ () LUMEX_NOEXCEPT                                                \
+      -> decltype (::lumex::core::protocol::field::get<i_> (                  \
+          ::std::declval<LumexRecord &> ()))                                  \
+  {                                                                           \
+    return ::lumex::core::protocol::field::get<i_> (                          \
+        static_cast<LumexRecord &> (*this));                                  \
+  }                                                                           \
+  auto name_ () const LUMEX_NOEXCEPT                                          \
+      -> decltype (::lumex::core::protocol::field::get<i_> (                  \
+          ::std::declval<LumexRecord const &> ()))                            \
+  {                                                                           \
+    return ::lumex::core::protocol::field::get<i_> (                          \
+        static_cast<LumexRecord const &> (*this));                            \
+  }
+#define LUMEX_PROTOCOL_DETAIL_ACCESSOR(owner_, i_, x_)                        \
+  LUMEX_PROTOCOL_DETAIL_ACCESSOR_NAMED (                                      \
+      i_, LUMEX_PROTOCOL_DETAIL_ELEMENT_ID (x_))
+
+// The value of a group of fields with one accessor per name over the record.
+#define LUMEX_PROTOCOL_DETAIL_NAMED_VALUE(value_, layout_using_, names_)      \
+  template <typename LumexRecord> struct value_ : LumexRecord                 \
+  {                                                                           \
+    layout_using_                                                             \
+    value_ ()                                                                 \
+        : LumexRecord ()                                                      \
+    {                                                                         \
+    }                                                                         \
+    value_ (LumexRecord const &fields) : LumexRecord (fields) {}              \
+    LUMEX_PROTOCOL_PP_EACH (LUMEX_PROTOCOL_DETAIL_ACCESSOR, ~,                \
+                            LUMEX_PP_UNWRAP names_)                           \
   }
 
 // The checks of a field group of an owner (a row or a layout); the messages
@@ -111,9 +258,9 @@
                  "field type (u8_, u16_le_<...>, a LUMEX_PROTOCOL_LAYOUT, "   \
                  "...)")
 
-#define LUMEX_PROTOCOL_DETAIL_ROW_BODY(type_, name_, id_text_, expanded_,     \
-                                       spec_, key_, desc_, fields_, names_,   \
-                                       reply_, options_)                      \
+#define LUMEX_PROTOCOL_DETAIL_ROW_BODY(                                       \
+    type_, name_, id_text_, expanded_, spec_, key_, desc_, fields_, names_,   \
+    names_raw_, names_expanded_, reply_, options_)                            \
   struct type_                                                                \
   {                                                                           \
     struct lumex_row : lumex_vocabulary                                       \
@@ -188,8 +335,16 @@
     {                                                                         \
       return lumex_row::make_options_value ();                                \
     }                                                                         \
-    LUMEX_PROTOCOL_DETAIL_NAMES (names_)                                      \
     LUMEX_PROTOCOL_DETAIL_CHECK_TEXT (id_text_, expanded_);                   \
+    LUMEX_PROTOCOL_DETAIL_NAMES_LIMIT ("row " id_text_, names_)               \
+    LUMEX_PROTOCOL_DETAIL_NAMES_GUARD ("row " id_text_, names_raw_,           \
+                                       names_expanded_);                      \
+    LUMEX_PROTOCOL_PP_EACH (LUMEX_PROTOCOL_DETAIL_NAME_CHECK,                 \
+                            "row " id_text_, LUMEX_PP_UNWRAP names_)          \
+    LUMEX_PROTOCOL_DETAIL_NAMES (names_)                                      \
+    LUMEX_PROTOCOL_DETAIL_NAMED_VALUE (lumex_request_value,                   \
+                                       using lumex_command = type_;           \
+                                       , names_);                             \
     using lumex_fields_check = ::lumex::core::protocol::dsl::group_check_of<  \
         type_, lumex_row::raw_fields_type>;                                   \
     using lumex_reply_check = ::lumex::core::protocol::dsl::group_check_of<   \
@@ -213,23 +368,24 @@
         "LUMEX_PROTOCOL: the reply of the row " id_text_                      \
         " is not a field, a layout or a reply kind (a type naming "           \
         "lumex_protocol_reply)");                                             \
-    static_assert (                                                           \
-        ::lumex::core::protocol::dsl::count_names (LUMEX_PP_UNWRAP names_)    \
-            == fields_type::count::value,                                     \
-        "LUMEX_PROTOCOL: the row " id_text_                                   \
-        " has a different number of field names than fields");                \
+    static_assert (LUMEX_PROTOCOL_DETAIL_NAME_COUNT (names_)                  \
+                       == fields_type::count::value,                          \
+                   "LUMEX_PROTOCOL: the row " id_text_                        \
+                   " has a different number of field names than fields");     \
   };
 
 #define LUMEX_PROTOCOL_DETAIL_ROW(id_, key_, desc_, fields_, names_, reply_,  \
                                   options_)                                   \
   LUMEX_PROTOCOL_DETAIL_ROW_BODY (                                            \
       id_##_t, id_, #id_, LUMEX_PROTOCOL_DETAIL_EXPANDED (id_), #id_, key_,   \
-      desc_, fields_, names_, reply_, options_)
+      desc_, fields_, names_, #names_,                                        \
+      LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED (names_), reply_, options_)
 #define LUMEX_PROTOCOL_DETAIL_ROW_AS(id_, spec_, key_, desc_, fields_,        \
                                      names_, reply_, options_)                \
   LUMEX_PROTOCOL_DETAIL_ROW_BODY (                                            \
       id_##_t, id_, #id_, LUMEX_PROTOCOL_DETAIL_EXPANDED (id_), spec_, key_,  \
-      desc_, fields_, names_, reply_, options_)
+      desc_, fields_, names_, #names_,                                        \
+      LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED (names_), reply_, options_)
 
 // One `, typename Layer::id_t` per row, after a leading void (list_of).
 #define LUMEX_PROTOCOL_DETAIL_RESOLVE(id_, key_, desc_, fields_, names_,      \
@@ -354,7 +510,18 @@
  * used as a field or a reply in any row (`(name_)`).
  * @param name_ The layout type.
  * @param fields_ `(field, ...)`: any number of fields.
- * @param names_ `("name", ...)`: one name per field.
+ * @param names_ `(name, ...)`: one name per field, each an identifier, or
+ * `(identifier, "specification name")` for a name that is a platform macro or
+ * a C++ keyword (`major`, `IN`, `delete`): the accessor is the identifier,
+ * `field_names ()` and the descriptions say the string.
+ * @details The value of the layout (`field::layout_value_t<name_>`, the
+ * value of a field, a reply or a row that names the layout) is the record of
+ * its fields with one accessor pair per name: `value.name ()`, which is the
+ * same object as `field::get<I> (value)`. The record converts to the value
+ * implicitly, and `==`, `visit_fields` and `describe` work on it as on the
+ * record. A name that is a member of the record (`size`) hides it in the
+ * value; the library reads the field count through `field::record_size`. A
+ * group holds up to 60 names.
  */
 #define LUMEX_PROTOCOL_LAYOUT(name_, fields_, names_)                         \
   struct name_                                                                \
@@ -369,21 +536,31 @@
     using lumex_protocol_field = ::lumex::core::protocol::field::field_tag;   \
     using lumex_protocol_layout = ::lumex::core::protocol::dsl::layout_tag;   \
     using fields_type = lumex_row::fields_type;                               \
+    using lumex_field_impl                                                    \
+        = ::lumex::core::protocol::field::layout_impl_t<name_>;               \
     static LUMEX_CONSTEXPR char const *                                       \
     layout_name () LUMEX_NOEXCEPT                                             \
     {                                                                         \
       return #name_;                                                          \
     }                                                                         \
+    LUMEX_PROTOCOL_DETAIL_NAMES_LIMIT ("layout " #name_, names_)              \
+    LUMEX_PROTOCOL_DETAIL_NAMES_GUARD (                                       \
+        "layout " #name_, #names_,                                            \
+        LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED (names_));                       \
+    LUMEX_PROTOCOL_PP_EACH (LUMEX_PROTOCOL_DETAIL_NAME_CHECK,                 \
+                            "layout " #name_, LUMEX_PP_UNWRAP names_)         \
     LUMEX_PROTOCOL_DETAIL_NAMES (names_)                                      \
+    LUMEX_PROTOCOL_DETAIL_NAMED_VALUE (lumex_value,                           \
+                                       using lumex_layout = name_;            \
+                                       , names_);                             \
     using lumex_fields_check = ::lumex::core::protocol::dsl::group_check_of<  \
         name_, lumex_row::raw_fields_type>;                                   \
     LUMEX_PROTOCOL_DETAIL_GROUP_CHECKS ("layout " #name_,                     \
                                         lumex_fields_check);                  \
-    static_assert (                                                           \
-        ::lumex::core::protocol::dsl::count_names (LUMEX_PP_UNWRAP names_)    \
-            == fields_type::count::value,                                     \
-        "LUMEX_PROTOCOL: the layout " #name_                                  \
-        " has a different number of field names than fields");                \
+    static_assert (LUMEX_PROTOCOL_DETAIL_NAME_COUNT (names_)                  \
+                       == fields_type::count::value,                          \
+                   "LUMEX_PROTOCOL: the layout " #name_                       \
+                   " has a different number of field names than fields");     \
   }
 
 #endif // !LUMEX_CORE_PROTOCOL_DSL_DEFINE_HPP

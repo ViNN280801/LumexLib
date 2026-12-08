@@ -47,18 +47,16 @@ LUMEX_PROTOCOL_CONTEXT_KEY (thermo_layout);
 /// The identity reply of the family: model, software version, sub-version,
 /// hardware version, build date, hardware mask.
 LUMEX_PROTOCOL_LAYOUT (info_t, (u8_, u8_, u8_, u8_, u8_, u8_, u8_, u8_),
-                       ("type", "sw", "sub", "hw", "year", "month", "day",
-                        "mask"));
+                       (type, sw, sub, hw, year, month, day, mask));
 
 /// The identity reply of the device: the sub-version comes before the
 /// software version.
 LUMEX_PROTOCOL_LAYOUT (info_swapped_t,
                        (u8_, u8_, u8_, u8_, u8_, u8_, u8_, u8_),
-                       ("type", "sub", "sw", "hw", "year", "month", "day",
-                        "mask"));
+                       (type, sub, sw, hw, year, month, day, mask));
 
 LUMEX_PROTOCOL_LAYOUT (counters_t, (i16_le_, i16_le_, i16_le_, i16_le_),
-                       ("c0", "c1", "c2", "c3"));
+                       (c0, c1, c2, c3));
 
 // clang-format off
 #define FAMILY_F_ROWS(X, X_AS) \
@@ -75,7 +73,7 @@ LUMEX_PROTOCOL_LAYOUT (
     (i16_le_<scale<std::ratio<1, 100>>, unit::degree_celsius>,
      i16_le_<scale<std::ratio<1, 100>>, unit::degree_celsius>,
      i16_le_<scale<std::ratio<1, 100>>, unit::degree_celsius>),
-    ("target", "work", "room"));
+    (target, work, room));
 
 /// The state of the older firmware: the extra words are present when the
 /// message continues after the temperatures.
@@ -83,16 +81,15 @@ LUMEX_PROTOCOL_LAYOUT (
     old_state_t,
     (u8_, u8_, temperatures_t,
      optional_tail_<u16_le_<unit::second>, i16_le_, i16_le_, i16_le_>),
-    ("mode", "state", "temperatures", "tail"));
+    (mode, state, temperatures, tail));
 
 /// The state of a node near the main one (the first two nodes).
 LUMEX_PROTOCOL_LAYOUT (near_node_t,
                        (u16_le_<unit::second>, u16_le_, u32_le_<unit::second>),
-                       ("mode_time", "valve", "device_time"));
+                       (mode_time, valve, device_time));
 
 /// The state of an additional node (the other nodes).
-LUMEX_PROTOCOL_LAYOUT (far_node_t, (i16_le_, u8_, u8_),
-                       ("state", "mode", "error"));
+LUMEX_PROTOCOL_LAYOUT (far_node_t, (i16_le_, u8_, u8_), (state, mode, error));
 
 /// The state of the newer firmware: the node is both a field and the
 /// discriminant of the rest.
@@ -105,24 +102,24 @@ LUMEX_PROTOCOL_LAYOUT (new_state_t,
              case_<0x65 /*@r04*/, far_node_t>,
              case_<0x3F /*@r04*/, far_node_t>,
              case_<0xD1 /*@r04*/, far_node_t> >),
-  ("node", "node_mode", "temperatures", "rest"));
+  (node, node_mode, temperatures, rest));
 
 LUMEX_PROTOCOL_LAYOUT (state_t,
   (union_by_context_<thermo_layout,
                      case_<0, old_state_t>,
                      case_<1, new_state_t> >),
-  ("state"));
+  (state));
 
 #define DEVICE_F_ROWS(X, X_AS) \
   X (query_ad, 0xAD /*@r04*/, "Query the identity record", (), (), (info_swapped_t), \
      (idempotent)) \
   X (set_65, 0x65 /*@r04*/, "Set the working mode", \
      (i16_le_, i16_le_<scale<std::ratio<1, 100> >, unit::degree_celsius>), \
-     ("on", "temperature"), (), (timeout (800), retries (3))) \
+     (on, temperature), (), (timeout (800), retries (3))) \
   X (report_d9, 0xD9 /*@r04*/, "Report the state", (), (), (state_t), \
      (stream (1000))) \
   X (error_44, 0x44 /*@r04*/, "Report an error", (), (), (u8_), ()) \
-  X (query_b8, 0xB8 /*@r04*/, "Query a node", (u8_), ("node"), (), ())
+  X (query_b8, 0xB8 /*@r04*/, "Query a node", (u8_), (node), (), ())
 // clang-format on
 LUMEX_PROTOCOL_EXTEND (device_f, family_f, DEVICE_F_ROWS);
 

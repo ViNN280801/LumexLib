@@ -124,6 +124,14 @@ struct aligned<Offset, ::lumex::core::protocol::field::group_impl<List<F...>>>
 {
 };
 
+// A layout that names its fields: the alignment of its group of fields.
+template <std::size_t Offset, typename L>
+struct aligned<Offset, ::lumex::core::protocol::field::layout_impl_t<L>>
+    : aligned<Offset, ::lumex::core::protocol::field::group_impl<
+                          typename L::fields_type>>
+{
+};
+
 template <std::size_t Offset, typename T, std::size_t N>
 struct aligned<Offset, ::lumex::core::protocol::field::array_<T, N>>
     : std::integral_constant<

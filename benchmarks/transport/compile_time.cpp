@@ -89,7 +89,7 @@ call_row (Client &client)
   using request = typename layout::request_of<Row>::type;
   request const sample = field::sample_value<typename Row::fields_type> ();
   apply<Row, Caller> (
-      client, sample, typename make_seq<request::size::value>::type (),
+      client, sample, typename make_seq<field::record_size<request>::value>::type (),
       typename dialogue::detail::row_dangerous_t<Row>::type ());
 }
 

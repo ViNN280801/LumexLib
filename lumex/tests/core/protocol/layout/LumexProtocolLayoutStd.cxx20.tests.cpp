@@ -25,7 +25,7 @@ namespace field = lumex::core::protocol::field;
 namespace layout = lumex::core::protocol::layout;
 namespace tables = lumex_tests::field_tables;
 
-LUMEX_PROTOCOL_LAYOUT (named_t, (u8_, token_), ("id", "name"));
+LUMEX_PROTOCOL_LAYOUT (named_t, (u8_, token_), (id, name));
 
 #if LUMEX_HAS_CONSTEVAL
 consteval std::size_t

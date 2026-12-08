@@ -46,12 +46,11 @@ struct family_header
 
 /// The identity reply: the full record or, from a network device, only the
 /// serial number (four bytes).
-LUMEX_PROTOCOL_LAYOUT (serial_t, (i32_le_), ("serial"));
+LUMEX_PROTOCOL_LAYOUT (serial_t, (i32_le_), (serial));
 LUMEX_PROTOCOL_LAYOUT (record_t, (u8_, u8_, u8_, u8_, u8_, u8_, u8_, u8_),
-                       ("type", "sw", "sub", "hw", "year", "month", "day",
-                        "mask"));
+                       (type, sw, sub, hw, year, month, day, mask));
 LUMEX_PROTOCOL_LAYOUT (identity_t, (by_length_<5, serial_t, record_t>),
-                       ("identity"));
+                       (identity));
 
 // clang-format off
 #define FAMILY_G_ROWS(X, X_AS) \
@@ -63,33 +62,32 @@ LUMEX_PROTOCOL_DEFINE (family_g, codec, family_header, FAMILY_G_ROWS);
 /// The two interleaved masks of the state byte: the even bits say "running",
 /// the odd bits say "fault", one bit of each per channel.
 LUMEX_PROTOCOL_LAYOUT (channels_t, (mask_<u8_, 0x55>, mask_<u8_, 0xAA>),
-                       ("running", "fault"));
+                       (running, fault));
 
 LUMEX_PROTOCOL_LAYOUT (state_t, (u8_, u8_, split_<u8_, channels_t>),
-                       ("node", "mode", "channels"));
+                       (node, mode, channels));
 
 LUMEX_PROTOCOL_LAYOUT (cpu_t,
                        (u16_le_<scale<std::ratio<1, 10>>, unit::percent>,
                         u32_le_),
-                       ("load", "switches"));
-LUMEX_PROTOCOL_LAYOUT (stack_t, (u8_, u8_, u16_le_),
-                       ("task", "priority", "used"));
+                       (load, switches));
+LUMEX_PROTOCOL_LAYOUT (stack_t, (u8_, u8_, u16_le_), (task, priority, used));
 
 LUMEX_PROTOCOL_LAYOUT (counters_t, (i16_le_, i16_le_, i16_le_, i16_le_),
-                       ("c0", "c1", "c2", "c3"));
+                       (c0, c1, c2, c3));
 
 // clang-format off
 LUMEX_PROTOCOL_LAYOUT (statistics_t,
   (union_by_<u8_, case_<0xAD /*@r04*/, cpu_t>, case_<0x65 /*@r04*/, stack_t> >),
-  ("statistics"));
+  (statistics));
 
 #define DEVICE_G_ROWS(X, X_AS) \
   X (set_65, 0x65 /*@r04*/, "Set the working mode", (enum_<u8_, power_mode>), \
-     ("mode"), (), (dangerous)) \
+     (mode), (), (dangerous)) \
   X (report_d9, 0xD9 /*@r04*/, "Report the state", (), (), (state_t), \
      (stream (1000))) \
   X (error_44, 0x44 /*@r04*/, "Report an error", (), (), (u8_), ()) \
-  X (query_b8, 0xB8 /*@r04*/, "Query a node", (u8_), ("node"), (), ()) \
+  X (query_b8, 0xB8 /*@r04*/, "Query a node", (u8_), (node), (), ()) \
   X (report_ab, 0xAB /*@r04*/, "Report statistics", (), (), (statistics_t), \
      (stream (6000))) \
   X (debug_8e, 0x8E /*@r04*/, "Report the debug counters", (), (), \
@@ -110,14 +108,14 @@ struct old_header
 /// The state of the two groups: bit 7 is the first group, bit 6 the second.
 LUMEX_PROTOCOL_LAYOUT (groups_t,
                        (bits_<u8_, 7, 1, bool>, bits_<u8_, 6, 1, bool>),
-                       ("first", "second"));
+                       (first, second));
 
 // clang-format off
 #define OLD_G_ROWS(X, X_AS) \
   X (letter_a, 'Q' /*@r11*/, "Letter command A", (), (), \
      (split_<u8_, groups_t>), (idempotent)) \
   X (letter_b, 'H' /*@r11*/, "Letter command B", (split_<u8_, groups_t>), \
-     ("groups"), (), (dangerous))
+     (groups), (), (dangerous))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (old_g, codec, old_header, OLD_G_ROWS);
 

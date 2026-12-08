@@ -115,26 +115,26 @@ LUMEX_PROTOCOL_REGISTRY (b2_floating, DEVICE_B2_FLOATING);
 
 LUMEX_PROTOCOL_LAYOUT (vial_t,
                        (bits_<u16_le_, 0, 8>, bits_<u16_le_, 8, 8, lift>),
-                       ("vial", "lift"));
+                       (vial, lift));
 
 LUMEX_PROTOCOL_LAYOUT (
     b2_measurement_t,
     (u32_le_<unit::millisecond>,
      i32_le_<scale<std::ratio<1, 1000000>>, unit::absorbance>, i32_le_,
      i32_le_),
-    ("time", "absorbance", "photo", "reference"));
+    (time, absorbance, photo, reference));
 
 LUMEX_PROTOCOL_LAYOUT (
     work_value_t,
     (registry::registry_key_<b2_work, u8_, u8_>,
      registry::registry_value_<b2_work, 0, i16_le_, registry::access_t::read>),
-    ("parameter", "value"));
+    (parameter, value));
 
 LUMEX_PROTOCOL_LAYOUT (service_value_t,
                        (u16_le_, registry::registry_key_<b2_service, text_<2>>,
                         registry::registry_value_<b2_service, 1, i32_le_,
                                                   registry::access_t::read>),
-                       ("requested", "parameter", "value"));
+                       (requested, parameter, value));
 
 // The state of the main controller: mode, cassette and cover, the time
 // counter, the duration, voltage, pressure, current; newer firmware adds
@@ -145,8 +145,8 @@ LUMEX_PROTOCOL_LAYOUT (main_state_t,
                         i16_le_<scale<std::ratio<1, 10>>, unit::kilopascal>,
                         u16_le_<scale<std::ratio<1, 1000>>, unit::milliampere>,
                         optional_tail_<u8_, u8_, u8_, u8_, u8_, u8_>),
-                       ("mode", "cassette", "cover", "time", "duration",
-                        "voltage", "pressure", "max_current", "targets"));
+                       (mode, cassette, cover, time, duration, voltage,
+                        pressure, max_current, targets));
 
 // The state of the compressor; two bytes keep the time on a 4-byte boundary.
 LUMEX_PROTOCOL_LAYOUT (compressor_state_t,
@@ -154,19 +154,18 @@ LUMEX_PROTOCOL_LAYOUT (compressor_state_t,
                         i32_le_<scale<std::ratio<1, 100>>, unit::kilopascal>,
                         i16_le_, u8_, u8_, u8_, u8_, u16_le_,
                         u32_le_<unit::second>),
-                       ("state", "target", "pressure", "power", "mode",
-                        "state_1", "state_2", "error", "reserve", "time"));
+                       (state, target, pressure, power, mode, state_1, state_2,
+                        error, reserve, time));
 
 LUMEX_PROTOCOL_LAYOUT (unit_state_t,
                        (union_by_<u8_, case_<0xAD /*@r04*/, main_state_t>,
                                   case_<0xFA /*@r04*/, compressor_state_t>>),
-                       ("unit"));
+                       (unit));
 
 // The system message of the link: from the device its address and three
 // error counters; from the host the time (seconds since 1970).
 LUMEX_PROTOCOL_LAYOUT (link_t, (u8_, u16_le_, u16_le_, u16_le_),
-                       ("instrument", "check_errors", "length_errors",
-                        "overflows"));
+                       (instrument, check_errors, length_errors, overflows));
 
 // clang-format off
 #define DEVICE_B2_ROWS(X, X_AS) \
@@ -176,14 +175,13 @@ LUMEX_PROTOCOL_LAYOUT (link_t, (u8_, u16_le_, u16_le_, u16_le_),
       i16_le_<unit::volt>, \
       i16_le_<scale<std::ratio<1, 1000> >, unit::milliampere>, \
       split_<u16_le_, vial_t>, split_<u16_le_, vial_t>), \
-     ("mode", "duration", "pressure", "voltage", "max_current", "input", \
-      "output"), \
+     (mode, duration, pressure, voltage, max_current, input, output), \
      (enum_<i16_le_, b2_mode>), (timeout (1000))) \
   X (param_set_3f, 0x3F /*@r04*/, "Work parameter of a unit", \
      (registry_key_<b2_work, u8_, u8_>, registry_value_<b2_work, 0, i16_le_>), \
-     ("parameter", "value"), (work_value_t), (timeout (1000))) \
+     (parameter, value), (work_value_t), (timeout (1000))) \
   X (param_get_d1, 0xD1 /*@r04*/, "Read a work parameter of a unit", \
-     (registry_key_<b2_work, u8_, u8_>), ("parameter"), (work_value_t), \
+     (registry_key_<b2_work, u8_, u8_>), (parameter), (work_value_t), \
      (idempotent, timeout (1000))) \
   X (stream_27, 0x27 /*@r04*/, "Measurement result", (), (), \
      (b2_measurement_t), (stream (100))) \
@@ -192,21 +190,21 @@ LUMEX_PROTOCOL_LAYOUT (link_t, (u8_, u16_le_, u16_le_, u16_le_),
   X (report_d9, 0xD9 /*@r04*/, "State of a unit", (), (), (unit_state_t), \
      (stream (1000))) \
   X (param_get_83, 0x83 /*@r04*/, "Read a service parameter", \
-     (registry_key_<b2_service, text_<2> >), ("parameter"), \
+     (registry_key_<b2_service, text_<2> >), (parameter), \
      (service_value_t), (idempotent)) \
   X (param_set_cc, 0xCC /*@r04*/, "Service parameter", \
      (registry_key_<b2_service, text_<4> >, \
       registry_value_<b2_service, 0, i32_le_>), \
-     ("parameter", "value"), (service_value_t), (dangerous)) \
+     (parameter, value), (service_value_t), (dangerous)) \
   X (query_b8, 0xB8 /*@r04*/, "Information of an internal node", \
-     (u8_, char_), ("node", "kind"), (), ())
+     (u8_, char_), (node, kind), (), ())
 // Model b2_m2 doubles the scale of the measurement.
 #define DEVICE_B2_M2_ROWS(X, X_AS) \
   X (stream_27, 0x27 /*@r04*/, "Measurement result", (), (), \
      (b2_m2_measurement_t), (stream (100), model ("b2_m2")))
 #define DEVICE_B2_SYSTEM_ROWS(X, X_AS) \
   X (keepalive_00, 0x00, "System message of the link", \
-     (u8_, u32_le_<unit::second>), ("message", "time"), (link_t), \
+     (u8_, u32_le_<unit::second>), (message, time), (link_t), \
      (stream (1000)))
 #define DEVICE_B_NO_ROWS(X, X_AS)
 // clang-format on
@@ -216,7 +214,7 @@ LUMEX_PROTOCOL_LAYOUT (
     (u32_le_<unit::millisecond>,
      i32_le_<scale<std::ratio<2, 1000000>>, unit::absorbance>, i32_le_,
      i32_le_),
-    ("time", "absorbance", "photo", "reference"));
+    (time, absorbance, photo, reference));
 
 LUMEX_PROTOCOL_EXTEND_FRAMED (device_b2, device_a::family_a, codec, b2_header,
                               DEVICE_B2_ROWS);
@@ -305,12 +303,12 @@ std::uint8_t const analysis = 0x27 /*@r04*/;
 LUMEX_PROTOCOL_LAYOUT (pressure_args_t,
                        (i16_le_<scale<std::ratio<1, 10>>, unit::kilopascal>,
                         i16_le_<unit::second>, i16_le_),
-                       ("pressure", "time", "unused"));
+                       (pressure, time, unused));
 LUMEX_PROTOCOL_LAYOUT (voltage_args_t,
                        (i16_le_<unit::volt>, i16_le_<unit::second>, i16_le_),
-                       ("voltage", "time", "unused"));
+                       (voltage, time, unused));
 LUMEX_PROTOCOL_LAYOUT (plain_args_t, (i16_le_, i16_le_, i16_le_),
-                       ("first", "second", "third"));
+                       (first, second, third));
 
 // The state: three numbers whose meaning the state at the end chooses.
 LUMEX_PROTOCOL_LAYOUT (
@@ -320,18 +318,17 @@ LUMEX_PROTOCOL_LAYOUT (
                case_<0x72 /*@r04*/, plain_args_t>,
                case_<0x27 /*@r04*/, plain_args_t>,
                case_<0x15 /*@r04*/, plain_args_t>>),
-    ("state"));
+    (state));
 
 LUMEX_PROTOCOL_LAYOUT (device_info_t,
                        (u8_, u8_, u8_, u8_, i32_le_,
                         optional_tail_<u8_, u8_, u8_>),
-                       ("type", "software", "subversion", "hardware", "serial",
-                        "date"));
+                       (type, software, subversion, hardware, serial, date));
 
 LUMEX_PROTOCOL_LAYOUT (parameter_value_t,
                        (i32_le_,
                         registry::registry_key_<b1_params_unique, u8_>),
-                       ("value", "parameter"));
+                       (value, parameter));
 
 // clang-format off
 #define DEVICE_B1_ROWS(X, X_AS) \
@@ -339,22 +336,22 @@ LUMEX_PROTOCOL_LAYOUT (parameter_value_t,
      (idempotent)) \
   X (report_15, 0x15 /*@r04*/, "Device information", (), (), \
      (device_info_t), ()) \
-  X (set_ac, 0xAC /*@r04*/, "Manager state", (manager_t), ("state"), (), \
+  X (set_ac, 0xAC /*@r04*/, "Manager state", (manager_t), (state), (), \
      (timeout (1000))) \
   X (report_9a, 0x9A /*@r04*/, "State of the manager", (), (), (manager_t), \
      ()) \
   X (param_set_64, 0x64 /*@r04*/, "Parameter", \
-     (i32_le_, registry_key_<b1_params_unique, u8_>), ("value", "parameter"), \
+     (i32_le_, registry_key_<b1_params_unique, u8_>), (value, parameter), \
      (), (dangerous)) \
   X (param_get_83, 0x83 /*@r04*/, "Ask for a parameter", \
-     (registry_key_<b1_params_unique, u8_>), ("parameter"), (), \
+     (registry_key_<b1_params_unique, u8_>), (parameter), (), \
      (idempotent)) \
   X (report_cc, 0xCC /*@r04*/, "Parameter value", (), (), \
      (parameter_value_t), ()) \
   X (stream_e1, 0xE1 /*@r04*/, "A message on or off", (u8_, u8_), \
-     ("message", "enable"), (), ()) \
+     (message, enable), (), ()) \
   X (send_94, 0x94 /*@r04*/, "Frame to an internal node", \
-     (u8_, array_<u8_, 8>), ("node", "data"), (), ()) \
+     (u8_, array_<u8_, 8>), (node, data), (), ()) \
   X (report_84, 0x84 /*@r04*/, "Frame of an internal node", (), (), \
      (device_a::can_packet_t), (log_level (level::trace)))
 // clang-format on

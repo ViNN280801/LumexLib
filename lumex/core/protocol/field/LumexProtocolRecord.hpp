@@ -53,6 +53,7 @@
 
 #include <cstddef>
 #include <type_traits>
+#include <utility>
 
 #include "lumex/core/protocol/field/LumexProtocolFieldTraits.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
@@ -145,10 +146,103 @@ struct record
   };
 };
 
-/// @brief The value of field `I` of a record.
+namespace detail
+{
+// The record a value is (the value of a layout is derived from its record), as
+// a deduced base: the count and the types of its fields without reading a
+// member of the value, which a field named like one hides.
+template <typename... F>
+std::integral_constant<std::size_t, sizeof...(F)>
+record_size_probe (record<F...> const *);
+
+template <std::size_t I, typename... F>
+nth_field<I, F...> record_field_probe (record<F...> const *);
+
+template <typename... F> record<F...> record_base_probe (record<F...> const *);
+
+template <typename A, typename B, typename = void>
+struct same_record : std::is_same<A, B>
+{
+};
+
+template <typename A, typename B>
+struct same_record<
+    A, B,
+    typename voider<std::pair<
+        decltype (record_base_probe (static_cast<A *> (nullptr))),
+        decltype (record_base_probe (static_cast<B *> (nullptr)))>>::type>
+    : std::is_same<decltype (record_base_probe (static_cast<A *> (nullptr))),
+                   decltype (record_base_probe (static_cast<B *> (nullptr)))>
+{
+};
+} // namespace detail
+
+/// @brief Whether `A` and `B` are the same record, or values derived from
+/// the same record (the value of a layout and the request of a row over the
+/// same fields): they compare, copy into one another and are an echo of one
+/// another.
+template <typename A, typename B>
+struct is_same_record : detail::same_record<A, B>
+{
+};
+
+/**
+ * @brief `record_size<Record>::value`: the number of fields of a record or
+ * of a value derived from one (the value of a layout, the request of a row).
+ * @details Use it instead of `Record::size`: a field named `size` hides that
+ * member in the named value.
+ */
+template <typename Record>
+struct record_size
+    : decltype (detail::record_size_probe (static_cast<Record *> (nullptr))){};
+
+/// @brief Whether `T` is a record or derives from one (the value of a layout,
+/// the request of a row).
+template <typename T, typename = void> struct is_record : std::false_type
+{
+};
+
+/// @copydoc is_record
+template <typename T>
+struct is_record<T,
+                 typename detail::voider<decltype (detail::record_size_probe (
+                     static_cast<T *> (nullptr)))>::type> : std::true_type
+{
+};
+
+/// @brief `record_field_at<I, Record>::type`: the field type at `I` of a
+/// record or of a value derived from one (see `record_size`).
 template <std::size_t I, typename Record>
-auto
-get (Record &record) LUMEX_NOEXCEPT -> decltype (detail::get_slot<I> (record))
+struct record_field_at : decltype (detail::record_field_probe<I> (
+                             static_cast<Record *> (nullptr)))
+{
+};
+
+namespace detail
+{
+// The type `get<I>` returns; an index past the last field says so once.
+template <std::size_t I, typename Record,
+          bool InRange = (I < record_size<Record>::value)>
+struct get_result
+{
+  using type = decltype (detail::get_slot<I> (std::declval<Record &> ()));
+};
+
+template <std::size_t I, typename Record> struct get_result<I, Record, false>
+{
+  static_assert (I < record_size<Record>::value,
+                 "LUMEX_PROTOCOL: field::get<I>: the index is past the last "
+                 "field of the value (it has fewer fields: see the record in "
+                 "the template arguments of this error)");
+  using type = char;
+};
+} // namespace detail
+
+/// @brief The value of field `I` of a record, or of a value derived from
+/// one (the value of a layout, the request of a row).
+template <std::size_t I, typename Record>
+typename detail::get_result<I, Record>::type
+get (Record &record) LUMEX_NOEXCEPT
 {
   return detail::get_slot<I> (record);
 }
@@ -364,6 +458,83 @@ struct group_impl<List<F...>>
     static_assert (std::is_convertible<Arg, value_type>::value,
                    "LUMEX_PROTOCOL: a group of fields (a layout) is given as "
                    "its record (field::record_of<...>::type)");
+    value = argument;
+    return true;
+  }
+};
+
+namespace detail
+{
+// The value of a layout: the member template lumex_value of a layout that
+// names its fields (LUMEX_PROTOCOL_LAYOUT) over the record, the record itself
+// for a layout written by hand.
+template <typename Layout, typename Record, typename = void>
+struct layout_value_select
+{
+  using type = Record;
+};
+
+template <typename Layout, typename Record>
+struct layout_value_select<
+    Layout, Record,
+    typename voider<typename Layout::template lumex_value<Record>>::type>
+{
+  using type = typename Layout::template lumex_value<Record>;
+};
+} // namespace detail
+
+/**
+ * @brief `layout_value_t<L>`: the value of layout `L`: its record, with one
+ * accessor per field name when the layout was made by
+ * `LUMEX_PROTOCOL_LAYOUT` (`value.brightness ()`).
+ * @details The value derives from the record, so `get<I>`, `visit_fields`
+ * and `==` work on it, and the record converts to it implicitly. It names
+ * its layout as `lumex_layout`.
+ */
+template <typename L>
+using layout_value_t = typename detail::layout_value_select<
+    L, typename group_impl<typename L::fields_type>::value_type>::type;
+
+/**
+ * @brief The codec of a layout made by `LUMEX_PROTOCOL_LAYOUT`: the codec of
+ * its group of fields, with the named value as the value type.
+ */
+template <typename L>
+struct layout_impl_t : group_impl<typename L::fields_type>
+{
+  /// The codec of the group of fields.
+  using base_type = group_impl<typename L::fields_type>;
+  /// The named value.
+  using value_type = layout_value_t<L>;
+
+  /// @brief Decodes every field into `value`.
+  template <bool Last, typename Reader, typename Siblings>
+  static bool
+  decode (Reader &reader, value_type &value, Siblings const &siblings)
+  {
+    return base_type::template decode<Last> (
+        reader, static_cast<typename base_type::value_type &> (value),
+        siblings);
+  }
+
+  /// @brief Encodes every field of `value`.
+  template <bool Last, typename Writer, typename Siblings>
+  static bool
+  encode (Writer &writer, value_type const &value, Siblings const &siblings)
+  {
+    return base_type::template encode<Last> (
+        writer, static_cast<typename base_type::value_type const &> (value),
+        siblings);
+  }
+
+  /// @brief A layout is given as its value or its record.
+  template <typename Arg>
+  static bool
+  assign (value_type &value, Arg const &argument)
+  {
+    static_assert (std::is_convertible<Arg, value_type>::value,
+                   "LUMEX_PROTOCOL: a layout is given as its value or its "
+                   "record (field::record_of<...>::type)");
     value = argument;
     return true;
   }

@@ -32,7 +32,7 @@ struct header
   P (SPEED, (1), "Speed", (u8_<unit::percent>), RW, (limits (0, 100)))
 #define LAMP_ROWS(X, X_AS) \
   X (PING, 0x01, "Liveness check", (), (), (), ()) \
-  X (SET_LEVEL, 0x02, "Set the level", (u8_<unit::percent>), ("level"), (), ())
+  X (SET_LEVEL, 0x02, "Set the level", (u8_<unit::percent>), (level), (), ())
 // clang-format on
 LUMEX_PROTOCOL_REGISTRY (lamp, LAMP_PARAMS);
 LUMEX_PROTOCOL_DEFINE (lamp_protocol, codec, header, LAMP_ROWS);

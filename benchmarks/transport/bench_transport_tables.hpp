@@ -43,10 +43,10 @@ struct header_t
 
 // 1 key byte + 1209 * 2 + 1 = 2420 bytes.
 LUMEX_PROTOCOL_LAYOUT (sized_t, (array_<u16_le_, 1209>, u8_),
-                       ("samples", "tail"));
+                       (samples, tail));
 // 1 key byte + 15 = 16 bytes.
 LUMEX_PROTOCOL_LAYOUT (small_t, (u32_le_, u32_le_, u32_le_, u16_le_, u8_),
-                       ("a", "b", "c", "d", "e"));
+                       (a, b, c, d, e));
 // 1 key byte + 99 = 100 bytes.
 LUMEX_PROTOCOL_LAYOUT (wide_t,
                        (u32_le_, u32_le_, u32_le_, u32_le_, u32_le_, u32_le_,
@@ -54,16 +54,16 @@ LUMEX_PROTOCOL_LAYOUT (wide_t,
                         u32_le_, u32_le_, u32_le_, u32_le_, u32_le_, u32_le_,
                         u32_le_, u32_le_, u32_le_, u32_le_, u32_le_, u32_le_,
                         u16_le_, u8_),
-                       ("f00", "f01", "f02", "f03", "f04", "f05", "f06", "f07",
-                        "f08", "f09", "f10", "f11", "f12", "f13", "f14", "f15",
-                        "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23",
-                        "f24", "f25"));
+                       (f00, f01, f02, f03, f04, f05, f06, f07,
+                        f08, f09, f10, f11, f12, f13, f14, f15,
+                        f16, f17, f18, f19, f20, f21, f22, f23,
+                        f24, f25));
 // 1 key byte + 4 + 1 = 6 bytes.
-LUMEX_PROTOCOL_LAYOUT (ping_t, (u32_le_, u8_), ("value", "mode"));
+LUMEX_PROTOCOL_LAYOUT (ping_t, (u32_le_, u8_), (value, mode));
 
 // clang-format off
 #define BENCH_TRANSPORT_ROWS(X, X_AS) \
-  X (PING, 0x20, "One exchange", (u32_le_, u8_), ("value", "mode"), \
+  X (PING, 0x20, "One exchange", (u32_le_, u8_), (value, mode), \
      (ping_t), ()) \
   X (BLOCK, 0x21, "A 2420-byte reply", (), (), (sized_t), ()) \
   X (WIDE, 0x22, "A 100-byte reply", (), (), (wide_t), ()) \

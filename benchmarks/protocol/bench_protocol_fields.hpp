@@ -37,21 +37,21 @@ struct header
 {
 };
 
-LUMEX_PROTOCOL_LAYOUT (point_t, (i16_le_, u8_), ("x", "flags"));
+LUMEX_PROTOCOL_LAYOUT (point_t, (i16_le_, u8_), (x, flags));
 
 // clang-format off
 #define INNER_ROWS(X, X_AS) \
-  X (LAMP, 'L', "Lamp level", (u8_, u16_be_), ("lamp", "level"), (), ())
+  X (LAMP, 'L', "Lamp level", (u8_, u16_be_), (lamp, level), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (inner_protocol, codec, header, INNER_ROWS);
 
 LUMEX_PROTOCOL_LAYOUT (
     short_tail_t,
     (u8_, union_by_<at_end_<u8_>, case_<1, u16_le_>, case_<2, u8_>>),
-    ("tag", "item"));
+    (tag, item));
 
 LUMEX_PROTOCOL_LAYOUT (long_tail_t, (u16_be_, nested_<inner_protocol, char_>),
-                       ("code", "inner"));
+                       (code, inner));
 
 // clang-format off
 LUMEX_PROTOCOL_LAYOUT (sink_t,
@@ -72,12 +72,12 @@ LUMEX_PROTOCOL_LAYOUT (sink_t,
    bits_<u16_be_, 3, 5, std::int8_t>, mask_<u8_, 0xAA>, point_t,
    u8_<unit::percent>,
    optional_tail_<u16_le_, by_length_<6, short_tail_t, long_tail_t> >),
-  ("u8", "i8", "temperature", "u16be", "i16le", "i16be", "u24le", "i24be",
-   "u32le", "voltage", "u64be", "i64le", "wavelength", "f64be", "sm32",
-   "sm16", "hex4", "hex2", "dec", "letter", "name", "low_nibble", "even",
-   "split", "mode", "code", "triple", "points", "counted", "count",
-   "computed", "selector", "by_field", "by_lead", "by_context", "signed_bits",
-   "odd", "point", "percent", "tail"));
+  (u8, i8, temperature, u16be, i16le, i16be, u24le, i24be,
+   u32le, voltage, u64be, i64le, wavelength, f64be, sm32,
+   sm16, hex4, hex2, dec, letter, name, low_nibble, even,
+   split, mode, code, triple, points, counted, count,
+   computed, selector, by_field, by_lead, by_context, signed_bits,
+   odd, point, percent, tail));
 // clang-format on
 } // namespace bench_fields
 

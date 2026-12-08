@@ -220,9 +220,9 @@ defaults_and_handlers ()
 
   std::cout << "--- 2. A reply of your own, and a handler for a row\n";
   pr::reply_of<lamp::lamp_text::STATUS_t> lit;
-  field::get<0> (lit) = lamp::run_state::on;
-  field::get<1> (lit).raw = 625;
-  field::get<2> (lit) = 1500;
+  lit.state () = lamp::run_state::on;
+  lit.brightness ().raw = 625;
+  lit.hours () = 1500;
   bench.device->set_reply<lamp::lamp_text::STATUS_t> (lit);
   std::cout << "  set_reply<STATUS> -> "
             << lamp::show_status<lamp::lamp_text> (ask_status (bench)->value)
@@ -231,12 +231,12 @@ defaults_and_handlers ()
   // keeps the slot it was asked to erase and says the lamp is off again.
   int erased_slot = -1;
   pr::reply_of<lamp::lamp_text::STATUS_t> off = lit;
-  field::get<0> (off) = lamp::run_state::off;
+  off.state () = lamp::run_state::off;
   bench.device->on<lamp::lamp_text::ERASE_LOG_t> (
       [&erased_slot, off] (tt::device_simulator<lamp::lamp_text>::request_of<
                            lamp::lamp_text::ERASE_LOG_t> const &request)
         {
-          erased_slot = field::get<0> (request);
+          erased_slot = request.slot ();
           return off;
         });
   using erase_value = pr::reply_of<lamp::lamp_text::ERASE_LOG_t>;
@@ -245,7 +245,7 @@ defaults_and_handlers ()
   bench.client->ERASE_LOG (pr::confirm, 7, into<erase_value> (erased));
   bench.run_until ([erased] () { return erased->done; });
   std::cout << "  ERASE_LOG (confirm, 7): the handler saw slot " << erased_slot
-            << " and answered '" << to_string (field::get<0> (erased->value))
+            << " and answered '" << to_string (erased->value.state ())
             << "'\n";
   return !sample->error && !erased->error && erased_slot == 7;
 }
@@ -312,7 +312,7 @@ a_stream_of_the_device ()
           ++reports;
           if (reports == 1)
             std::cout << "  first report: brightness "
-                      << field::get<0> (level).value () << " %\n";
+                      << level.brightness ().value () << " %\n";
         });
   bench.device->start_stream<lamp::lamp_text::LEVEL_t> ();
   std::int64_t const from = bench.virtual_ms ();

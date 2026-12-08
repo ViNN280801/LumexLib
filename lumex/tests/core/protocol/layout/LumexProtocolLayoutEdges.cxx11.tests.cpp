@@ -29,24 +29,24 @@ using hex = layout::fixed_width_text_layout<16>;
 using decimal = layout::fixed_width_text_layout<10>;
 using tokens = layout::tokenized_text_layout<','>;
 
-LUMEX_PROTOCOL_LAYOUT (f32_value_t, (f32_le_), ("value"));
-LUMEX_PROTOCOL_LAYOUT (one_token_t, (token_), ("value"));
-LUMEX_PROTOCOL_LAYOUT (one_text_t, (text_<4>), ("value"));
-LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), ("a", "b"));
-LUMEX_PROTOCOL_LAYOUT (quad_t, (u8_, u8_, u8_, u8_), ("a", "b", "c", "d"));
+LUMEX_PROTOCOL_LAYOUT (f32_value_t, (f32_le_), (value));
+LUMEX_PROTOCOL_LAYOUT (one_token_t, (token_), (value));
+LUMEX_PROTOCOL_LAYOUT (one_text_t, (text_<4>), (value));
+LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), (a, b));
+LUMEX_PROTOCOL_LAYOUT (quad_t, (u8_, u8_, u8_, u8_), (a, b, c, d));
 // The short form is the longer one: a value of either form whose encoding
 // lands on the other side of Min cannot be read back.
 LUMEX_PROTOCOL_LAYOUT (crossed_t, (u8_, by_length_<4, quad_t, pair_t>),
-                       ("tag", "body"));
+                       (tag, body));
 LUMEX_PROTOCOL_LAYOUT (sized_t, (u8_, by_length_<3, pair_t, quad_t>),
-                       ("tag", "body"));
-LUMEX_PROTOCOL_LAYOUT (wide_t, (u64_be_), ("value"));
-LUMEX_PROTOCOL_LAYOUT (counted_t, (counted_<u8_, u8_, 2>), ("values"));
+                       (tag, body));
+LUMEX_PROTOCOL_LAYOUT (wide_t, (u64_be_), (value));
+LUMEX_PROTOCOL_LAYOUT (counted_t, (counted_<u8_, u8_, 2>), (values));
 LUMEX_PROTOCOL_LAYOUT (computed_t,
                        (u8_, computed_count_<u8_, count_from_<0>, 2>),
-                       ("count", "values"));
-LUMEX_PROTOCOL_LAYOUT (signed_count_t, (counted_<u8_, i8_, 4>), ("values"));
-LUMEX_PROTOCOL_LAYOUT (letter_t, (char_, token_), ("letter", "word"));
+                       (count, values));
+LUMEX_PROTOCOL_LAYOUT (signed_count_t, (counted_<u8_, i8_, 4>), (values));
+LUMEX_PROTOCOL_LAYOUT (letter_t, (char_, token_), (letter, word));
 
 struct colon_header
 {
@@ -56,8 +56,8 @@ struct colon_header
 // clang-format off
 #define COLON_ROWS(X, X_AS) \
   X_AS (SPLIT_KEY, "A:B", "A:B", "A key holding the key separator", (u8_), \
-        ("value"), (), ()) \
-  X_AS (PLAIN_KEY, "AB", "AB", "A plain key", (u8_), ("value"), (), ())
+        (value), (), ()) \
+  X_AS (PLAIN_KEY, "AB", "AB", "A plain key", (u8_), (value), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (colon_protocol, tables::codec, colon_header,
                        COLON_ROWS);

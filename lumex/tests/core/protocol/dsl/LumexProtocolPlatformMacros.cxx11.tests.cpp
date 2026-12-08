@@ -81,3 +81,43 @@ TEST (LumexProtocolPlatformMacrosTest,
                  "ERASE_LOG is not");
   SUCCEED ();
 }
+
+TEST (
+    LumexProtocolPlatformMacrosTest,
+    GivenTheNamesTheValueTypesMakeForThemselves_WhenChecked_ThenTheyAreReserved)
+{
+  static_assert (dsl::is_reserved_member_name ("lumex_layout"), "layout");
+  static_assert (dsl::is_reserved_member_name ("lumex_value"), "value");
+  static_assert (dsl::is_reserved_member_name ("lumex_command"), "command");
+  static_assert (dsl::is_reserved_member_name ("lumex_request_value"),
+                 "request value");
+  static_assert (dsl::is_reserved_member_name ("LumexRecord"), "record");
+  char const *const names[] = { "lumex_layouts", "lumex_", "LumexRecords",
+                                "lumexrecord",   "layout", "value",
+                                "command",       "",       "lumex_valu" };
+  for (char const *name : names)
+    EXPECT_FALSE (dsl::is_reserved_member_name (name)) << name;
+}
+
+TEST (LumexProtocolPlatformMacrosTest,
+      GivenTheStringizedForms_WhenChecked_ThenOnlyAQuotedNameIsQuoted)
+{
+  static_assert (dsl::is_quoted_text ("\"mode\""), "a string");
+  static_assert (!dsl::is_quoted_text ("mode"), "an identifier");
+  static_assert (!dsl::is_quoted_text (""), "nothing");
+  static_assert (!dsl::is_quoted_text ("(mode_, \"mode\")"), "an escape");
+  SUCCEED ();
+}
+
+TEST (LumexProtocolPlatformMacrosTest,
+      GivenTwoTexts_WhenComparedButForBlanks_ThenOnlyBlanksMayDiffer)
+{
+  static_assert (dsl::same_text_but_blanks ("(a, b)", "(a,b)"), "blanks");
+  static_assert (dsl::same_text_but_blanks ("(a,  b )", "( a,b)"), "blanks");
+  static_assert (!dsl::same_text_but_blanks ("(a, b)", "(a, c)"), "a letter");
+  static_assert (!dsl::same_text_but_blanks ("(a, b)", "(ab)"),
+                 "a comma is no blank");
+  static_assert (!dsl::same_text_but_blanks ("(a, b)", "(a, b, c)"), "longer");
+  static_assert (!dsl::same_text_but_blanks ("(5)", "(LEVEL)"), "expanded");
+  SUCCEED ();
+}

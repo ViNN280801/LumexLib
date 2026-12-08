@@ -70,19 +70,19 @@ enum class phase
 };
 
 LUMEX_PROTOCOL_LAYOUT (reply_t, (u8_<>, u16_le_<scale<std::ratio<1, 10>>>),
-                       ("IN", "OUT"));
+                       ((IN_, "IN"), (OUT_, "OUT")));
 
 // clang-format off
 #define PLATFORM_ROWS(X, X_AS)                                                \
   X (PING, 0x01, "Liveness", (), (), (), (idempotent))                        \
-  X_AS (DELETE_ITEM, "DELETE", 0x02, "Delete an item", (u8_<>), ("item"),     \
+  X_AS (DELETE_ITEM, "DELETE", 0x02, "Delete an item", (u8_<>), (item),     \
         (reply_t), (dangerous, timeout (100)))                                \
   X_AS (LAST_ERROR, "ERROR", 0x03, "Last error", (), (), (reply_t),           \
         (log_level (level::error)))                                           \
-  X_AS (READ_IN, "IN", 0x04, "Read an input", (u8_<>), ("IN"), (reply_t),     \
+  X_AS (READ_IN, "IN", 0x04, "Read an input", (u8_<>), ((IN_, "IN")), (reply_t),     \
         (accepted_in (phase::ready, phase::running)))                         \
   X_AS (WRITE_OUT, "OUT", 0x05, "Write an output", (u8_<>, u8_<>),            \
-        ("OUT", "OPTIONAL"), (), ())                                          \
+        ((OUT_, "OUT"), (OPTIONAL_, "OPTIONAL")), (), ())                                          \
   X_AS (OPTIONAL_PART, "OPTIONAL", 0x06, "Optional part", (), (), (), ())     \
   X_AS (MIN_LEVEL, "min", 0x07, "Lowest level", (), (), (reply_t), ())        \
   X_AS (MAX_LEVEL, "max", 0x08, "Highest level", (), (), (reply_t), ())       \

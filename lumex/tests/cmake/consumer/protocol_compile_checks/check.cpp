@@ -34,13 +34,13 @@ struct header
 {
 };
 
-LUMEX_PROTOCOL_LAYOUT (state_t, (u8_<>, u16_le_<>), ("mode", "level"));
+LUMEX_PROTOCOL_LAYOUT (state_t, (u8_<>, u16_le_<>), (mode, level));
 
 // clang-format off
 #define GOOD_ROWS(X, X_AS)                                                    \
   X (PING, 0x01, "Liveness", (), (), (), (idempotent))                        \
   X (SET_LEVEL, 0x02, "Set the level",                                        \
-     (u16_le_<scale<std::ratio<1, 100> > >, u8_<>), ("level", "channel"),     \
+     (u16_le_<scale<std::ratio<1, 100> > >, u8_<>), (level, channel),     \
      (state_t), (timeout (100), retries (1), accepted_in (mode::idle)))       \
   X_AS (ERASE, "DELETE", 0x03, "Erase", (), (), (state_t), (dangerous))
 // clang-format on
@@ -48,6 +48,37 @@ LUMEX_PROTOCOL_LAYOUT (state_t, (u8_<>, u16_le_<>), ("mode", "level"));
 #if defined(LUMEX_PROTOCOL_GOOD_CASE)
 LUMEX_PROTOCOL_DEFINE (good_protocol, codec, header, GOOD_ROWS);
 LUMEX_PROTOCOL_CHECK_IDENTIFIERS (GOOD_ROWS);
+// A name that is a platform macro takes the escape (identifier, "name"), and
+// a value is read by the names of its fields.
+LUMEX_PROTOCOL_LAYOUT (escaped_layout, (u8_<>, u8_<>),
+                       ((major_, "major"), level));
+// A group holds 60 names: the last one reads like the first.
+LUMEX_PROTOCOL_LAYOUT (
+    sixty_layout,
+    (u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>),
+    (n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
+     n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30, n31,
+     n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44, n45, n46,
+     n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57, n58, n59));
+inline int
+good_sixty_read ()
+{
+  ::lumex::core::protocol::field::layout_value_t<sixty_layout> value;
+  value.n59 () = 3;
+  return value.n0 () + value.n59 ();
+}
+inline int
+good_named_read ()
+{
+  ::lumex::core::protocol::field::layout_value_t<escaped_layout> value;
+  ::lumex::core::protocol::field::layout_value_t<state_t> state;
+  return value.major_ () + value.level () + state.mode () + state.level ();
+}
 #define GOOD_LAYER_ROWS(X, X_AS)                                              \
   X_AS (MIN_LEVEL, "min", 0x04, "Lowest level", (), (), (state_t), ())
 LUMEX_PROTOCOL_EXTEND (good_layer, good_protocol, GOOD_LAYER_ROWS);
@@ -73,18 +104,18 @@ static_assert (
 #elif LUMEX_PROTOCOL_BAD_CASE == 1
 // 1: a row with fewer field names than fields.
 #define BAD_ROWS(X, X_AS)                                                     \
-  X (SET_LEVEL, 0x02, "Set", (u16_le_<>, u8_<>), ("level"), (), ())
+  X (SET_LEVEL, 0x02, "Set", (u16_le_<>, u8_<>), (level), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 2
 // 2: a row with more field names than fields.
 #define BAD_ROWS(X, X_AS)                                                     \
-  X (SET_LEVEL, 0x02, "Set", (u16_le_<>), ("level", "channel"), (), ())
+  X (SET_LEVEL, 0x02, "Set", (u16_le_<>), (level, channel), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 3
 // 3: a layout with fewer names than fields.
-LUMEX_PROTOCOL_LAYOUT (bad_layout, (u8_<>, u8_<>, u8_<>), ("a", "b"));
+LUMEX_PROTOCOL_LAYOUT (bad_layout, (u8_<>, u8_<>, u8_<>), (a, b));
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 4
 // 4: a row identifier that is a platform macro name, without X_AS.
@@ -123,7 +154,7 @@ LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 10
 // 10: a type that is no field in a field group.
-#define BAD_ROWS(X, X_AS) X (PING, 0x01, "Liveness", (int), ("n"), (), ())
+#define BAD_ROWS(X, X_AS) X (PING, 0x01, "Liveness", (int), (n), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 11
@@ -147,8 +178,8 @@ LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 // 13: a field with two scales.
 #define BAD_ROWS(X, X_AS)                                                     \
   X (PING, 0x01, "Liveness",                                                  \
-     (u16_le_<scale<std::ratio<1, 10>>, scale<std::ratio<1, 100>>>),          \
-     ("level"), (), ())
+     (u16_le_<scale<std::ratio<1, 10>>, scale<std::ratio<1, 100>>>), (level), \
+     (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 #elif LUMEX_PROTOCOL_BAD_CASE == 14
 // 14: a row identifier that is a C++ keyword.
@@ -165,8 +196,8 @@ LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 #elif LUMEX_PROTOCOL_BAD_CASE == 16
 // 16: a field group names a layout of the user's namespace that a word of
 // the vocabulary hides (stream).
-LUMEX_PROTOCOL_LAYOUT (stream, (u8_<>), ("rate"));
-#define BAD_ROWS(X, X_AS) X (PING, 0x01, "Liveness", (stream), ("s"), (), ())
+LUMEX_PROTOCOL_LAYOUT (stream, (u8_<>), (rate));
+#define BAD_ROWS(X, X_AS) X (PING, 0x01, "Liveness", (stream), (s), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 17
@@ -177,7 +208,7 @@ LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 #elif LUMEX_PROTOCOL_BAD_CASE == 18
 // 18: a reply names a layout hidden by the row's own type (row status,
 // layout status_t).
-LUMEX_PROTOCOL_LAYOUT (status_t, (u8_<>), ("mode"));
+LUMEX_PROTOCOL_LAYOUT (status_t, (u8_<>), (mode));
 #define BAD_ROWS(X, X_AS) X (status, 0x01, "Status", (), (), (status_t), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 
@@ -194,7 +225,7 @@ struct aligned_header
       ::lumex::core::protocol::layout::natural_alignment<0>>;
 };
 #define BAD_ROWS(X, X_AS)                                                     \
-  X (SET, 0x01, "Set", (u8_<>, u16_le_<>), ("a", "b"), (), ())
+  X (SET, 0x01, "Set", (u8_<>, u16_le_<>), (a, b), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, aligned_header, BAD_ROWS);
 inline void
 use_bad ()
@@ -219,7 +250,7 @@ use_bad ()
 #elif LUMEX_PROTOCOL_BAD_CASE == 22
 // 22: an optional tail that is not the last field.
 LUMEX_PROTOCOL_LAYOUT (bad_layout, (optional_tail_<u8_<>>, u8_<>),
-                       ("tail", "after"));
+                       (tail, after));
 inline void
 use_bad ()
 {
@@ -270,7 +301,7 @@ use_bad ()
 // 26: two parts of a split word that share a bit.
 LUMEX_PROTOCOL_LAYOUT (bad_layout,
                        (split_<u8_<>, bits_<u8_<>, 0, 4>, bits_<u8_<>, 3, 2>>),
-                       ("word"));
+                       (word));
 inline void
 use_bad ()
 {
@@ -303,7 +334,7 @@ LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, lone_header, BAD_ROWS);
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 29
 // 29: a layout that names itself among its fields.
-LUMEX_PROTOCOL_LAYOUT (node_t, (u8_<>, node_t), ("value", "next"));
+LUMEX_PROTOCOL_LAYOUT (node_t, (u8_<>, node_t), (value, next));
 
 #elif LUMEX_PROTOCOL_BAD_CASE == 30
 // 30: a registry key given an enumerator of another registry.
@@ -448,7 +479,7 @@ struct bad_header
   using key_reader = read_only_key;
 };
 #endif
-#define BAD_ROWS(X, X_AS) X (ONE, 0x01, "One", (u8_<>), ("value"), (), ())
+#define BAD_ROWS(X, X_AS) X (ONE, 0x01, "One", (u8_<>), (value), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, bad_header, BAD_ROWS);
 struct visitor
 {
@@ -561,7 +592,8 @@ use_hooked_index ()
 }
 #endif
 
-#if LUMEX_PROTOCOL_BAD_CASE >= 50
+#if defined(LUMEX_PROTOCOL_BAD_CASE) && LUMEX_PROTOCOL_BAD_CASE >= 50         \
+    && LUMEX_PROTOCOL_BAD_CASE <= 56
 // 50 to 56: the words of a scenario.
 template <typename A, typename N> struct scenario_kind_t
 {
@@ -616,6 +648,132 @@ use_scenario ()
 {
   (void)bad_scenario::make ();
 }
+#elif defined(LUMEX_PROTOCOL_BAD_CASE) && LUMEX_PROTOCOL_BAD_CASE >= 57
+// 57 to 82: the names of the fields and the limit of a names group.
+// Every message is the library's and the first error of the case.
+#if LUMEX_PROTOCOL_BAD_CASE == 57
+// 57: a field name that is a C++ keyword, in a layout.
+LUMEX_PROTOCOL_LAYOUT (keyword_layout, (u8_<>, u8_<>), (delete, level));
+#elif LUMEX_PROTOCOL_BAD_CASE == 58
+// 58: a field name that is a platform macro name, in a row.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (u8_<>), (major), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 59
+// 59: field::get<I> past the last field of a value.
+inline int
+past_the_last ()
+{
+  ::lumex::core::protocol::field::record<::lumex::core::protocol::field::u8_<>,
+                                         ::lumex::core::protocol::field::u8_<>,
+                                         ::lumex::core::protocol::field::u8_<>>
+      value;
+  return ::lumex::core::protocol::field::get<5> (value);
+}
+#elif LUMEX_PROTOCOL_BAD_CASE == 60
+// 60: a field name that is a macro of the translation unit.
+#define LEVEL_MACRO 5
+LUMEX_PROTOCOL_LAYOUT (macro_layout, (u8_<>), (LEVEL_MACRO));
+#elif LUMEX_PROTOCOL_BAD_CASE == 69
+// 69: a named layout with a misplaced 2-byte field, in a row of an aligned
+// binary layout (the layout is walked field by field, not taken as one word).
+struct aligned_named_header
+{
+  using layout_type = ::lumex::core::protocol::layout::binary_layout<
+      ::lumex::core::protocol::layout::natural_alignment<0>>;
+};
+LUMEX_PROTOCOL_LAYOUT (misplaced_layout, (u8_<>, u16_le_<>), (a, b));
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x01, "Set", (u8_<>, u8_<>, misplaced_layout), (c, d, e), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, aligned_named_header, BAD_ROWS);
+inline void
+use_bad ()
+{
+  ::lumex::core::protocol::layout::bytes_t out;
+  (void)::lumex::core::protocol::layout::encode_request<bad_protocol,
+                                                        bad_protocol::SET_t> (
+      out, 1, 2,
+      ::lumex::core::protocol::field::layout_value_t<misplaced_layout> ());
+}
+#elif LUMEX_PROTOCOL_BAD_CASE == 68
+// 68: an escaped field name whose identifier is a C++ keyword.
+LUMEX_PROTOCOL_LAYOUT (escaped_keyword_layout, (u8_<>), ((delete, "delete")));
+#elif LUMEX_PROTOCOL_BAD_CASE == 70
+// 70: a name written in quotes (the way the tables wrote them before), in a
+// layout.
+LUMEX_PROTOCOL_LAYOUT (quoted_layout, (u8_<>), ("mode"));
+#elif LUMEX_PROTOCOL_BAD_CASE == 71
+// 71: a name written in quotes, in a row.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (u8_<>), ("mode"), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 72
+// 72: a field named like the layout alias of the value type.
+LUMEX_PROTOCOL_LAYOUT (reserved_layout, (u8_<>, u8_<>), (level, lumex_layout));
+#elif LUMEX_PROTOCOL_BAD_CASE == 73
+// 73: a field named like the command alias of the request, in a row.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x02, "Set", (u8_<>, u8_<>), (level, lumex_command), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 74
+// 74: a field named like the value type of a layout.
+LUMEX_PROTOCOL_LAYOUT (reserved_layout, (u8_<>), (lumex_value));
+#elif LUMEX_PROTOCOL_BAD_CASE == 75
+// 75: a field named like the template parameter of the value type.
+LUMEX_PROTOCOL_LAYOUT (reserved_layout, (u8_<>), (LumexRecord));
+#elif LUMEX_PROTOCOL_BAD_CASE == 76
+// 76: a field named like the value type of a row.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x02, "Set", (u8_<>), (lumex_request_value), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 77
+// 77: an escape of one element.
+LUMEX_PROTOCOL_LAYOUT (escape_layout, (u8_<>), ((major_)));
+#elif LUMEX_PROTOCOL_BAD_CASE == 78
+// 78: an escape of three elements.
+LUMEX_PROTOCOL_LAYOUT (escape_layout, (u8_<>), ((major_, "major", level)));
+#elif LUMEX_PROTOCOL_BAD_CASE == 79
+// 79: an escape whose second element is not a string.
+LUMEX_PROTOCOL_LAYOUT (escape_layout, (u8_<>), ((major_, major)));
+#elif LUMEX_PROTOCOL_BAD_CASE == 80
+// 80: a layout of 61 names (a group holds 60).
+LUMEX_PROTOCOL_LAYOUT (
+    long_layout,
+    (u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,
+     u8_<>),
+    (n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
+     n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30, n31,
+     n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44, n45, n46,
+     n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57, n58, n59, n60));
+#elif LUMEX_PROTOCOL_BAD_CASE == 81
+// 81: a row of 61 names.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x02, "Set",                                                        \
+     (u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,   \
+      u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,   \
+      u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,   \
+      u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,   \
+      u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,   \
+      u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>, u8_<>,   \
+      u8_<>),                                                                 \
+     (n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15,   \
+      n16, n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29,   \
+      n30, n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43,   \
+      n44, n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,   \
+      n58, n59, n60),                                                         \
+     (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 82
+// 82: a field name that is a macro of the translation unit, in a row (a
+// names group written as a macro is not the name it was written as).
+#define ROW_LEVEL_MACRO 5
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x02, "Set", (u8_<>), (ROW_LEVEL_MACRO), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#endif
 #elif !defined(LUMEX_PROTOCOL_BAD_CASE)
 // The valid form of the words of a scenario.
 struct scenario_header_t

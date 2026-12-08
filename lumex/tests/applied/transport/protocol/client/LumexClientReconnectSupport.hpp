@@ -41,13 +41,13 @@ struct gauge_header_t
 };
 
 LUMEX_PROTOCOL_LAYOUT (who_t, (text_<8>, u16_le_, u8_, u8_),
-                       ("model", "firmware", "layer", "serial"));
+                       (model, firmware, layer, serial));
 
 // clang-format off
 #define GAUGE_ROWS(X, X_AS) \
   X (WHO, 0x01, "Who", (), (), (who_t), (idempotent)) \
   X (READ, 0x10, "Read", (), (), (u16_le_), (idempotent, retries (2))) \
-  X (SET, 0x11, "Set", (u8_), ("value"), (u8_), ()) \
+  X (SET, 0x11, "Set", (u8_), (value), (u8_), ()) \
   X (WIPE, 0x12, "Wipe", (), (), (u8_), (idempotent, dangerous)) \
   X (FEED, 0x13, "Feed", (), (), (u8_), (stream (100))) \
   X (GO, 0x14, "Go", (), (), (u8_), (enables_stream<FEED_t> ())) \
@@ -113,7 +113,7 @@ struct plain_gauge_header_t
 // clang-format off
 #define PLAIN_GAUGE_ROWS(X, X_AS) \
   X (READ, 0x10, "Read", (), (), (u16_le_), (idempotent)) \
-  X (SET, 0x11, "Set", (u8_), ("value"), (u8_), ()) \
+  X (SET, 0x11, "Set", (u8_), (value), (u8_), ()) \
   X (STATE, 0x12, "State", (), (), (u8_), ()) \
   X (BUSY, 0x13, "Only when busy", (), (), (u8_), (accepted_in (gauge_state::busy)))
 // clang-format on

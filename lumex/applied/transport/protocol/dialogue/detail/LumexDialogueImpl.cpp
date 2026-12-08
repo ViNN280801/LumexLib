@@ -1088,7 +1088,12 @@ dialogue_impl::next_attempt (std::size_t at, protocol_errc why)
               + row_name (record.row) + " after "
               + std::to_string (record.attempts) + " attempt(s)",
           log::log_bytes_t ());
-      finish_in_flight (at, dialogue_error (ended), link_frame_t ());
+      // The frame of the last NAK goes with the error `nak`: the caller reads
+      // the value the device refused with.
+      link_frame_t nak_frame;
+      if (ended == protocol_errc::nak)
+        nak_frame = std::move (record.nak_frame);
+      finish_in_flight (at, dialogue_error (ended), std::move (nak_frame));
       pump ();
       if (thrown)
         std::rethrow_exception (thrown);
@@ -1468,6 +1473,7 @@ dialogue_impl::apply_reply (std::size_t at, link_frame_t &frame,
                                     + " (attempt "
                                     + std::to_string (record.attempts) + ")",
                                 log::log_bytes_t ());
+      record.nak_frame = std::move (frame);
       next_attempt (at, protocol_errc::nak);
       return;
     case reply_effect::fail:

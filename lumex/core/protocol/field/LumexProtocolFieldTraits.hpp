@@ -166,6 +166,11 @@ struct is_modifier<
 /// `LumexProtocolRecord.hpp`).
 template <typename FieldList> struct group_impl;
 
+/// @brief The codec of a layout made by `LUMEX_PROTOCOL_LAYOUT`: the record
+/// codec of its group of fields with the named value (defined in
+/// `LumexProtocolRecord.hpp`; the layout names it as `lumex_field_impl`).
+template <typename L> struct layout_impl_t;
+
 namespace detail
 {
 template <typename T, typename = void> struct has_impl : std::false_type

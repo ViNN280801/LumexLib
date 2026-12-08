@@ -64,8 +64,8 @@ match_any (index::row_t const *, layout::bytes_view_t, layout::bytes_view_t)
   return true;
 }
 
-LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_le_), ("code", "detail"));
-LUMEX_PROTOCOL_LAYOUT (state_t, (u8_, u8_), ("valve", "mode"));
+LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_le_), (code, detail));
+LUMEX_PROTOCOL_LAYOUT (state_t, (u8_, u8_), (valve, mode));
 
 struct header_t
 {
@@ -86,25 +86,25 @@ struct header_t
   X (ACK, 0x06, "Accepted", (), (), (), ()) \
   X (NAK, 0x15, "Refused", (), (), (u8_), ()) \
   X (CHANGE, 0x30, "Changed", (), (), (state_t), ()) \
-  X (TICK, 0x11, "Tick", (u32_le_), ("seconds"), (), (idempotent)) \
+  X (TICK, 0x11, "Tick", (u32_le_), (seconds), (), (idempotent)) \
   X (STATE, 0x12, "State", (), (), (state_t), \
      (stream (100), edge_event<0, 0, 1> ())) \
-  X (START, 0x01, "Start", (u8_), ("channel"), (ack_nak<u8_, refusal_t>), \
+  X (START, 0x01, "Start", (u8_), (channel), (ack_nak<u8_, refusal_t>), \
      (min_interval (50))) \
   X (STOP, 0x02, "Stop", (), (), (ack_nak<ACK_t, NAK_t>), ()) \
-  X (PRIME, 0x03, "Prime", (u16_le_), ("volume"), \
+  X (PRIME, 0x03, "Prime", (u16_le_), (volume), \
      (two_phase<ACK_t, u16_le_>), ()) \
-  X (SET_FLOW, 0x04, "Flow", (u16_le_), ("flow"), (echo_set<u16_le_>), ()) \
-  X (SET_LIMIT, 0x05, "Limit", (u8_), ("limit"), \
+  X (SET_FLOW, 0x04, "Flow", (u16_le_), (flow), (echo_set<u16_le_>), ()) \
+  X (SET_LIMIT, 0x05, "Limit", (u8_), (limit), \
      (echo_zero_on_error<u8_>), ()) \
-  X (SET_MODE, 0x07, "Mode", (u8_), ("mode"), \
+  X (SET_MODE, 0x07, "Mode", (u8_), (mode), \
      (state_instead_of_refusal<u8_>), ()) \
-  X (WRITE, 0x08, "Write", (u8_), ("value"), (), (reply_row<CHANGE_t> ())) \
-  X (READ, 0x09, "Read", (u8_), ("parameter"), (u16_le_), \
+  X (WRITE, 0x08, "Write", (u8_), (value), (), (reply_row<CHANGE_t> ())) \
+  X (READ, 0x09, "Read", (u8_), (parameter), (u16_le_), \
      (correlate (correlation::by_order))) \
   X (QUERY, 0x0A, "Query", (), (), (u8_), (match_with (&match_any))) \
   X (TURN_ON, 0x0B, "Turn on", (), (), (), (enables_stream<STATE_t> ())) \
-  X (ERASE, 0x0C, "Erase", (u8_), ("block"), (), (dangerous))
+  X (ERASE, 0x0C, "Erase", (u8_), (block), (), (dangerous))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (fixture_t, codec_t, header_t, FIXTURE_ROWS);
 

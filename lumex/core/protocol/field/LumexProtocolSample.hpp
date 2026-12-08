@@ -331,6 +331,11 @@ struct sampler<group_impl<List<F...>>> : no_fix
   }
 };
 
+template <typename L>
+struct sampler<layout_impl_t<L>> : sampler<group_impl<typename L::fields_type>>
+{
+};
+
 template <typename T, std::size_t N> struct sampler<array_<T, N>> : no_fix
 {
   static void
@@ -472,7 +477,7 @@ template <std::size_t J> struct union_fix<field_<J>>
   apply (Record &record)
   {
     using discriminant_impl =
-        typename impl_of<typename Record::template field_at<J>::type>::type;
+        typename impl_of<typename record_field_at<J, Record>::type>::type;
     case_chooser<0, Cases...>::template apply<discriminant_impl> (
         get<I> (record), get<J> (record));
   }

@@ -61,14 +61,14 @@ struct pump_header_t
       dialogue::late_reply_window_ms<150>>;
 };
 
-LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_le_), ("code", "detail"));
+LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_le_), (code, detail));
 LUMEX_PROTOCOL_LAYOUT (status_t, (u8_, enum_<u8_, pump_state>, u16_le_),
-                       ("valve", "state", "flow"));
+                       (valve, state, flow));
 LUMEX_PROTOCOL_LAYOUT (status_v2_t,
                        (u8_, enum_<u8_, pump_state>, u16_le_, u8_),
-                       ("valve", "state", "flow", "pressure"));
-LUMEX_PROTOCOL_LAYOUT (info_t, (text_<8>, u16_le_), ("model", "firmware"));
-LUMEX_PROTOCOL_LAYOUT (change_t, (u8_, u16_le_), ("parameter", "value"));
+                       (valve, state, flow, pressure));
+LUMEX_PROTOCOL_LAYOUT (info_t, (text_<8>, u16_le_), (model, firmware));
+LUMEX_PROTOCOL_LAYOUT (change_t, (u8_, u16_le_), (parameter, value));
 LUMEX_PROTOCOL_LAYOUT (nothing_t, (), ());
 
 // The acknowledgements and the change report are rows of their own,
@@ -79,25 +79,25 @@ LUMEX_PROTOCOL_LAYOUT (nothing_t, (), ());
   X (NAK, 0x15, "Refused", (), (), (u8_), ()) \
   X (CHANGE, 0x30, "A parameter changed", (), (), (change_t), ()) \
   X (INFO, 0x10, "Identity", (), (), (info_t), (idempotent)) \
-  X (CLOCK, 0x11, "Set the clock", (u32_le_), ("seconds"), (), \
+  X (CLOCK, 0x11, "Set the clock", (u32_le_), (seconds), (), \
      (idempotent)) \
   X (STATUS, 0x12, "State", (), (), (status_t), \
      (stream (100), edge_event<0, 0, 1> (), edge_event<0, 1, 0> (), \
       edge_event<1, -1, 2> ())) \
-  X (START, 0x01, "Start", (u8_), ("channel"), (ack_nak<u8_, refusal_t>), \
+  X (START, 0x01, "Start", (u8_), (channel), (ack_nak<u8_, refusal_t>), \
      (min_interval (50))) \
   X (STOP, 0x02, "Stop", (), (), (ack_nak<ACK_t, NAK_t>), ()) \
-  X (PRIME, 0x03, "Prime", (u16_le_), ("volume"), \
+  X (PRIME, 0x03, "Prime", (u16_le_), (volume), \
      (two_phase<ACK_t, u16_le_>), (timeout (5000))) \
-  X (SET_FLOW, 0x04, "Set the flow", (u16_le_), ("flow"), \
+  X (SET_FLOW, 0x04, "Set the flow", (u16_le_), (flow), \
      (echo_set<u16_le_>), ()) \
-  X (SET_LIMIT, 0x05, "Set the limit", (u8_), ("limit"), \
+  X (SET_LIMIT, 0x05, "Set the limit", (u8_), (limit), \
      (echo_zero_on_error<u8_>), ()) \
-  X (SET_MODE, 0x07, "Set the mode", (enum_<u8_, pump_state>), ("mode"), \
+  X (SET_MODE, 0x07, "Set the mode", (enum_<u8_, pump_state>), (mode), \
      (state_instead_of_refusal<enum_<u8_, pump_state> >), ()) \
   X (WRITE, 0x08, "Write a parameter", (u8_, u16_le_), \
-     ("parameter", "value"), (), (reply_row<CHANGE_t> ())) \
-  X (READ, 0x09, "Read a parameter", (u8_), ("parameter"), (u16_le_), \
+     (parameter, value), (), (reply_row<CHANGE_t> ())) \
+  X (READ, 0x09, "Read a parameter", (u8_), (parameter), (u16_le_), \
      (correlate (correlation::by_order))) \
   X (QUERY, 0x0A, "Query by a matcher", (), (), (u8_), \
      (match_with (&match_any))) \
@@ -107,30 +107,30 @@ LUMEX_PROTOCOL_LAYOUT (nothing_t, (), ());
   X (QUERY_NAMED, 0x0E, "Query, the correlation named", (), (), (u8_), \
      (match_with (&match_any), correlate (correlation::custom))) \
   X (WRITE_NAMED, 0x0F, "Write, the correlation named", (u8_), \
-     ("parameter"), (), \
+     (parameter), (), \
      (reply_row<CHANGE_t> (), correlate (correlation::by_reply_key))) \
   X (SET_STATE, 0x16, "Set the state", (enum_<u8_, pump_state>), \
-     ("state"), (echo_zero_on_error<enum_<u8_, pump_state> >), ()) \
+     (state), (echo_zero_on_error<enum_<u8_, pump_state> >), ()) \
   X (SET_GAIN, 0x17, "Set the gain", (u16_le_<scale<std::ratio<1, 100> > >), \
-     ("gain"), (echo_zero_on_error<u16_le_<scale<std::ratio<1, 100> > > >), \
+     (gain), (echo_zero_on_error<u16_le_<scale<std::ratio<1, 100> > > >), \
      ()) \
-  X (SET_RATE, 0x18, "Set the rate", (f32_le_), ("rate"), \
+  X (SET_RATE, 0x18, "Set the rate", (f32_le_), (rate), \
      (echo_zero_on_error<f32_le_>), ()) \
-  X (PAIR_SET, 0x19, "Set a pair", (u8_, u8_), ("slot", "value"), \
+  X (PAIR_SET, 0x19, "Set a pair", (u8_, u8_), (slot, value), \
      (echo_set<u8_>), ()) \
   X (PAIR_ZERO, 0x1A, "Set a pair, zero refuses", (u8_, u8_), \
-     ("slot", "value"), (echo_zero_on_error<u8_>), ()) \
+     (slot, value), (echo_zero_on_error<u8_>), ()) \
   X (PRIME_KEY, 0x1B, "Prime, the phases of the row itself", (u16_le_), \
-     ("volume"), (two_phase<u8_, u16_le_>), (timeout (5000)))
+     (volume), (two_phase<u8_, u16_le_>), (timeout (5000)))
 // The layer replaces the change report that WRITE of the base names, so it
 // lists WRITE again: there WRITE names the change report of the layer.
 #define PUMP_V2_ROWS(X, X_AS) \
   X (STATUS, 0x12, "State", (), (), (status_v2_t), (stream (50))) \
   X (CHANGE, 0x30, "A parameter changed", (), (), (status_v2_t), ()) \
   X (WRITE, 0x08, "Write a parameter", (u8_, u16_le_), \
-     ("parameter", "value"), (), (reply_row<CHANGE_t> ())) \
+     (parameter, value), (), (reply_row<CHANGE_t> ())) \
   X (WRITE_NAMED, 0x0F, "Write, the correlation named", (u8_), \
-     ("parameter"), (), \
+     (parameter), (), \
      (reply_row<CHANGE_t> (), correlate (correlation::by_reply_key)))
 // clang-format on
 
@@ -186,7 +186,7 @@ struct plain_header_t
   X (SET_VALVE, 0x20, "Set a valve parameter", \
      (registry_key_<valve_registry, u8_>, \
       registry_value_<valve_registry, 0, u8_>), \
-     ("parameter", "value"), (echo_set<u8_>), ())
+     (parameter, value), (echo_set<u8_>), ())
 // clang-format on
 LUMEX_PROTOCOL_REGISTRY (valve_registry, VALVE_PARAMS);
 LUMEX_PROTOCOL_DEFINE (fixed_t, codec_t, fixed_header_t, SMALL_ROWS);
@@ -202,7 +202,7 @@ struct text_header_t
 
 // clang-format off
 #define TEXT_ROWS(X, X_AS) \
-  X (GO, "GO", "Go", (u8_), ("speed"), (ack_nak<nothing_t, u8_>), ())
+  X (GO, "GO", "Go", (u8_), (speed), (ack_nak<nothing_t, u8_>), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (text_pump_t, codec_t, text_header_t, TEXT_ROWS);
 

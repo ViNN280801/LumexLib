@@ -62,3 +62,43 @@ TEST (LumexProtocolClientAwaitable, Client_Awaitable)
   GTEST_SKIP () << "the toolchain has no coroutines (ASIO_HAS_CO_AWAIT)";
 #endif
 }
+
+TEST (LumexProtocolClientAwaitable,
+      Client_AwaitableOfAnAckNakRowIsTheValueAndTheNakIsAnException)
+{
+#if defined(ASIO_HAS_CO_AWAIT)
+  client_bench_t<mixer> bench;
+  bench.device->on<mixer::MOVE_t> (
+      [] (layout::request_of<mixer::MOVE_t>::type const &,
+          index::session_context_t &) { return std::uint8_t (77); });
+  bool ended = false;
+  std::uint8_t value = 0;
+  std::error_code refused;
+  asio::co_spawn (
+      bench.context,
+      [&] () -> asio::awaitable<void>
+        {
+          // The coroutine token is no handler of three arguments: the
+          // completion is the error and the value.
+          value = co_await bench.client->MOVE (std::uint8_t (1),
+                                               asio::use_awaitable);
+          bench.device->refuse<mixer::MOVE_t> ();
+          try
+            {
+              co_await bench.client->MOVE (std::uint8_t (1),
+                                           asio::use_awaitable);
+            }
+          catch (std::system_error const &error)
+            {
+              refused = error.code ();
+            }
+          ended = true;
+        },
+      asio::detached);
+  ASSERT_TRUE (bench.run_until ([&] () { return ended; }));
+  EXPECT_EQ (value, 77);
+  EXPECT_EQ (refused, protocol_errc::nak);
+#else
+  GTEST_SKIP () << "the toolchain has no coroutines (ASIO_HAS_CO_AWAIT)";
+#endif
+}

@@ -45,13 +45,13 @@ LUMEX_PROTOCOL_LAYOUT (
     state_t,
     (enum_<u8_, lamp_mode>, u8_<unit::percent>,
      i16_le_<scale<std::ratio<1, 10>>, unit::degree_celsius>),
-    ("mode", "level", "temperature"));
+    (mode, level, temperature));
 
 // clang-format off
 #define BEACON_ROWS(X, X_AS) \
   X (PING, 0x01, "Liveness check", (), (), (), (idempotent)) \
   X (SET_LEVEL, 0x02, "Set the lamp level", \
-     (u16_le_<scale<std::ratio<1, 100> >, unit::percent>), ("level"), (), \
+     (u16_le_<scale<std::ratio<1, 100> >, unit::percent>), (level), (), \
      (timeout (300), retries (2), \
       accepted_in (beacon_state::idle, beacon_state::active))) \
   X (READ_STATE, 0x03, "Read the state", (), (), (state_t), (idempotent)) \

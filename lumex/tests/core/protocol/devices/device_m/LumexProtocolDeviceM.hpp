@@ -64,17 +64,15 @@ using values_20
     = values_upto<field::dec_text_<6, 3, field::scale<std::ratio<20>>>,
                   20>::type;
 
-LUMEX_PROTOCOL_LAYOUT (counted_t, (u32_le_, values_1), ("count", "values"));
-LUMEX_PROTOCOL_LAYOUT (counted_2_t, (u32_le_, values_2), ("count", "values"));
-LUMEX_PROTOCOL_LAYOUT (counted_20_t, (u32_le_, values_20),
-                       ("count", "values"));
+LUMEX_PROTOCOL_LAYOUT (counted_t, (u32_le_, values_1), (count, values));
+LUMEX_PROTOCOL_LAYOUT (counted_2_t, (u32_le_, values_2), (count, values));
+LUMEX_PROTOCOL_LAYOUT (counted_20_t, (u32_le_, values_20), (count, values));
 
 LUMEX_PROTOCOL_LAYOUT (quintet_t, (u8_, u8_, u8_, u8_, u8_),
-                       ("value_1", "value_2", "value_3", "value_4",
-                        "value_5"));
-LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), ("value_1", "value_2"));
+                       (value_1, value_2, value_3, value_4, value_5));
+LUMEX_PROTOCOL_LAYOUT (pair_t, (u8_, u8_), (value_1, value_2));
 LUMEX_PROTOCOL_LAYOUT (triple_t, (token_, token_, u8_),
-                       ("first", "second", "third"));
+                       (first, second, third));
 
 // clang-format off
 #define DEVICE_M1_ROWS(X, X_AS) \
@@ -83,22 +81,22 @@ LUMEX_PROTOCOL_LAYOUT (triple_t, (token_, token_, u8_),
   X (text_01, "QJ" /*@r11*/, "Text command 1", (), (), (u8_), \
      (timeout (12000))) \
   X (text_02, "EL" /*@r11*/, "Text command 2", (), (), (), ()) \
-  X (text_03, "DX" /*@r11*/, "Text command 3", (u8_), ("value"), (), ()) \
-  X (text_04, "AX" /*@r11*/, "Text command 4", (char_), ("value"), (), ()) \
-  X (text_05, "IU" /*@r11*/, "Text command 5", (char_), ("value"), (), ()) \
-  X (text_06, "ZK" /*@r11*/, "Text command 6", (u8_), ("value"), (), ()) \
-  X (text_07, "FU" /*@r11*/, "Text command 7", (u16_le_), ("value"), (), \
+  X (text_03, "DX" /*@r11*/, "Text command 3", (u8_), (value), (), ()) \
+  X (text_04, "AX" /*@r11*/, "Text command 4", (char_), (value), (), ()) \
+  X (text_05, "IU" /*@r11*/, "Text command 5", (char_), (value), (), ()) \
+  X (text_06, "ZK" /*@r11*/, "Text command 6", (u8_), (value), (), ()) \
+  X (text_07, "FU" /*@r11*/, "Text command 7", (u16_le_), (value), (), \
      ()) \
-  X (text_08, "AI" /*@r11*/, "Text command 8", (u8_), ("value"), (), ()) \
+  X (text_08, "AI" /*@r11*/, "Text command 8", (u8_), (value), (), ()) \
   X (text_09, "CZ" /*@r11*/, "Text command 9", (u8_), \
-     ("value"), (), ()) \
-  X (text_10, "DA" /*@r11*/, "Text command 10", (u8_), ("value"), (), ()) \
+     (value), (), ()) \
+  X (text_10, "DA" /*@r11*/, "Text command 10", (u8_), (value), (), ()) \
   X (text_11, "ZA" /*@r11*/, "Text command 11", \
-     (u8_<scale<std::ratio<1, 10> > >), ("value"), (), ()) \
-  X (text_12, "ZB" /*@r11*/, "Text command 12", (u8_), ("value"), \
+     (u8_<scale<std::ratio<1, 10> > >), (value), (), ()) \
+  X (text_12, "ZB" /*@r11*/, "Text command 12", (u8_), (value), \
      (), ()) \
   X (text_13, "HS" /*@r11*/, "Text command 13", (dec_text_<2, 0>), \
-     ("value"), (counted_t), (idempotent)) \
+     (value), (counted_t), (idempotent)) \
   X (text_14, "BI" /*@r11*/, "Text command 14", (), (), (quintet_t), \
      (idempotent)) \
   X (text_15, "BF" /*@r11*/, "Text command 15", (), (), \
@@ -113,10 +111,10 @@ LUMEX_PROTOCOL_LAYOUT (triple_t, (token_, token_, u8_),
      (triple_t), ())
 #define DEVICE_M1_M2_ROWS(X, X_AS) \
   X (text_13, "HS" /*@r11*/, "Text command 13", (dec_text_<2, 0>), \
-     ("value"), (counted_2_t), (idempotent, model ("m1_m2")))
+     (value), (counted_2_t), (idempotent, model ("m1_m2")))
 #define DEVICE_M1_M3_ROWS(X, X_AS) \
   X (text_13, "HS" /*@r11*/, "Text command 13", (dec_text_<2, 0>), \
-     ("value"), (counted_20_t), (idempotent, model ("m1_m3")))
+     (value), (counted_20_t), (idempotent, model ("m1_m3")))
 // clang-format on
 
 LUMEX_PROTOCOL_DEFINE (device_m1, codec, m1_header, DEVICE_M1_ROWS);
@@ -137,22 +135,20 @@ struct m2_header
 LUMEX_PROTOCOL_LAYOUT (m2_info_t,
                        (text_<16>, text_<4>, text_<16>, text_<8>, u16_le_,
                         u16_le_, u8_, u8_, u16_le_, text_<12>),
-                       ("name", "model", "maker", "serial", "firmware", "year",
-                        "month", "day", "reserve", "special"));
-LUMEX_PROTOCOL_LAYOUT (board_query_t, (u16_le_, u16_le_),
-                       ("board", "reserve"));
+                       (name, model, maker, serial, firmware, year, month, day,
+                        reserve, special));
+LUMEX_PROTOCOL_LAYOUT (board_query_t, (u16_le_, u16_le_), (board, reserve));
 LUMEX_PROTOCOL_LAYOUT (board_t,
                        (text_<16>, text_<28>, u16_le_, u16_le_, u8_, u8_,
                         u16_le_, text_<8>),
-                       ("name", "identifier", "firmware", "year", "month",
-                        "day", "revision", "special"));
-LUMEX_PROTOCOL_LAYOUT (count_t, (u16_le_, u16_le_), ("count", "reserve"));
-LUMEX_PROTOCOL_LAYOUT (serial_port_t, (u8_, array_<u8_, 3>),
-                       ("speed", "reserve"));
+                       (name, identifier, firmware, year, month, day, revision,
+                        special));
+LUMEX_PROTOCOL_LAYOUT (count_t, (u16_le_, u16_le_), (count, reserve));
+LUMEX_PROTOCOL_LAYOUT (serial_port_t, (u8_, array_<u8_, 3>), (speed, reserve));
 LUMEX_PROTOCOL_LAYOUT (lamps_t, (u8_, u8_, u8_, u8_),
-                       ("first", "second", "reserve", "reserve_2"));
+                       (first, second, reserve, reserve_2));
 LUMEX_PROTOCOL_LAYOUT (lamps_request_t, (u8_, u8_, u8_, u8_),
-                       ("first", "second", "reserve", "zero"));
+                       (first, second, reserve, zero));
 
 // clang-format off
 #define DEVICE_M2_ROWS(X, X_AS) \
@@ -162,28 +158,28 @@ LUMEX_PROTOCOL_LAYOUT (lamps_request_t, (u8_, u8_, u8_, u8_),
      (text_<20>), (idempotent)) \
   X (query_f23b, 0xF23B /*@r09*/, "User text", (), (), (text_<20>), \
      (idempotent)) \
-  X (set_8e96, 0x8E96 /*@r09*/, "User text", (text_<20>), ("text"), (), \
+  X (set_8e96, 0x8E96 /*@r09*/, "User text", (text_<20>), (text), (), \
      (dangerous)) \
   X (query_9ab9, 0x9AB9 /*@r09*/, "Number of boards", (), (), (count_t), \
      (idempotent)) \
   X (query_44fa, 0x44FA /*@r09*/, "Board information", (board_query_t), \
-     ("board"), (board_t), (idempotent)) \
+     (board), (board_t), (idempotent)) \
   X (query_9a10, 0x9A10 /*@r09*/, "Serial port", (), (), (serial_port_t), \
      (idempotent)) \
-  X (set_5697, 0x5697 /*@r09*/, "Serial port", (serial_port_t), ("port"), \
+  X (set_5697, 0x5697 /*@r09*/, "Serial port", (serial_port_t), (port), \
      (), ()) \
   X (query_e17b, 0xE17B /*@r09*/, "Number of error records", (), (), \
      (count_t), (idempotent)) \
   X (query_8827, 0x8827 /*@r09*/, "Number of calibration records", (), (), \
      (count_t), (idempotent)) \
   X (start_042a, 0x042A /*@r09*/, "Sound", (u16_le_, u16_le_), \
-     ("sound", "reserve"), (), ()) \
+     (sound, reserve), (), ()) \
   X (stop_e88c, 0xE88C /*@r09*/, "Stop the sound", (), (), (), ()) \
   X (keepalive_870e, 0x870E /*@r09*/, "Keep the remote control", (), (), \
      (), (timeout (2500))) \
   X (query_de6d, 0xDE6D /*@r09*/, "Lamps", (), (), (lamps_t), \
      (idempotent)) \
-  X (set_f564, 0xF564 /*@r09*/, "Lamps", (lamps_request_t), ("lamps"), (), \
+  X (set_f564, 0xF564 /*@r09*/, "Lamps", (lamps_request_t), (lamps), (), \
      ())
 // clang-format on
 

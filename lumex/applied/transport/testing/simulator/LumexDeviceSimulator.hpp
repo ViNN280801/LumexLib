@@ -620,6 +620,13 @@ struct group_walk_t<::lumex::core::utility::sequence::index_sequence<I...>,
   }
 };
 
+// A layout that names its fields: the same.
+template <typename L>
+struct registry_walk_t<field::layout_impl_t<L>>
+    : registry_walk_t<field::group_impl<typename L::fields_type>>
+{
+};
+
 // A group (a layout, the fields of a row): its own fields.
 template <template <typename...> class List, typename... F>
 struct registry_walk_t<field::group_impl<List<F...>>>
@@ -833,12 +840,8 @@ struct row_ops_t
   bool replies;
 };
 
-template <typename Value> struct is_record_t : std::false_type
-{
-};
-
-template <typename... F>
-struct is_record_t<field::record<F...>> : std::true_type
+// A record, or a value derived from one (the value of a layout).
+template <typename Value> struct is_record_t : field::is_record<Value>
 {
 };
 
@@ -1239,8 +1242,8 @@ template <typename Echo, typename Sent> struct echo_convert_t<Echo, Sent, 2>
 };
 
 template <typename Echo, typename Request,
-          bool Whole = std::is_same<Echo, Request>::value,
-          bool Fields = (Request::size::value > 0)>
+          bool Whole = field::is_same_record<Echo, Request>::value,
+          bool Fields = (field::record_size<Request>::value > 0)>
 struct echo_of_t
 {
   // The last field.
@@ -1248,10 +1251,10 @@ struct echo_of_t
   get (Request const &request)
   {
     return echo_convert_t<
-        Echo,
-        typename std::decay<decltype (field::get<Request::size::value - 1> (
-            request))>::type>::get (field::get<Request::size::value
-                                               - 1> (request));
+        Echo, typename std::decay<
+                  decltype (field::get<field::record_size<Request>::value
+                                       - 1> (request))>::type>::
+        get (field::get<field::record_size<Request>::value - 1> (request));
   }
 };
 

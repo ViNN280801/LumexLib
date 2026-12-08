@@ -59,23 +59,23 @@ struct text_header
   using layout_type = layout::tokenized_text_layout<','>;
 };
 
-LUMEX_PROTOCOL_LAYOUT (point_t, (i16_le_, u8_), ("x", "flags"));
+LUMEX_PROTOCOL_LAYOUT (point_t, (i16_le_, u8_), (x, flags));
 
 // The inner protocol of nested_: messages with a character key.
 // clang-format off
 #define INNER_ROWS(X, X_AS) \
-  X (LAMP, 'L', "Lamp level", (u8_, u16_be_), ("lamp", "level"), (), ()) \
-  X (VALVE, 'V', "Valve state", (u8_), ("valve"), (), ())
+  X (LAMP, 'L', "Lamp level", (u8_, u16_be_), (lamp, level), (), ()) \
+  X (VALVE, 'V', "Valve state", (u8_), (valve), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (inner_protocol, codec, binary_header, INNER_ROWS);
 
 LUMEX_PROTOCOL_LAYOUT (
     short_tail_t,
     (u8_, union_by_<at_end_<u8_>, case_<1, u16_le_>, case_<2, u8_>>),
-    ("tag", "item"));
+    (tag, item));
 
 LUMEX_PROTOCOL_LAYOUT (long_tail_t, (u16_be_, nested_<inner_protocol, char_>),
-                       ("code", "inner"));
+                       (code, inner));
 
 // clang-format off
 LUMEX_PROTOCOL_LAYOUT (sink_t,
@@ -119,12 +119,12 @@ LUMEX_PROTOCOL_LAYOUT (sink_t,
    point_t,
    u8_<unit::percent>,
    optional_tail_<u16_le_, by_length_<6, short_tail_t, long_tail_t> >),
-  ("u8", "i8", "temperature", "u16be", "i16le", "i16be", "u24le", "i24be",
-   "u32le", "voltage", "u64be", "i64le", "wavelength", "f64be", "sm32",
-   "sm16", "hex4", "hex2", "dec", "letter", "name", "low_nibble", "even",
-   "split", "mode", "code", "triple", "points", "counted", "count",
-   "computed", "selector", "by_field", "by_lead", "by_context", "signed_bits",
-   "odd", "point", "percent", "tail"));
+  (u8, i8, temperature, u16be, i16le, i16be, u24le, i24be,
+   u32le, voltage, u64be, i64le, wavelength, f64be, sm32,
+   sm16, hex4, hex2, dec, letter, name, low_nibble, even,
+   split, mode, code, triple, points, counted, count,
+   computed, selector, by_field, by_lead, by_context, signed_bits,
+   odd, point, percent, tail));
 // clang-format on
 
 // The same logical commands in four layers: binary, hexadecimal and decimal
@@ -134,11 +134,11 @@ LUMEX_PROTOCOL_LAYOUT (sink_t,
   X (PING, 0x01, "Liveness", (), (), (), ()) \
   X (SET_LEVEL, 0x02, "Set the level", \
      (u16_be_<scale<std::ratio<1, 100> >, unit::microliter>, u8_, i32_le_), \
-     ("volume", "channel", "offset"), (point_t), (timeout (100))) \
+     (volume, channel, offset), (point_t), (timeout (100))) \
   X (READ_SINK, 0x03, "Read everything", (), (), (sink_t), ()) \
-  X (READ_WORD, 0x04, "Read one word", (u8_), ("index"), (u16_le_), ()) \
+  X (READ_WORD, 0x04, "Read one word", (u8_), (index), (u16_le_), ()) \
   X_AS (SET_NAME, "NM", "NM", "Set the name", (text_<6>, dec_text_<4, 1>), \
-        ("name", "factor"), (), ())
+        (name, factor), (), ())
 #define NO_ROWS(X, X_AS)
 // clang-format on
 

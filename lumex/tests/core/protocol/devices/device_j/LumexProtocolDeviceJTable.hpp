@@ -69,17 +69,18 @@ struct hid_header
 LUMEX_PROTOCOL_LAYOUT (status_parts_t,
                        (bits_<u8_, 4, 4, rx_result>,
                         bits_<u8_, 0, 4, device_state>),
-                       ("result", "state"));
+                       (result, state));
 
 /// A reply that carries nothing but the status byte.
-LUMEX_PROTOCOL_LAYOUT (status_t, (split_<u8_, status_parts_t>), ("status"));
+LUMEX_PROTOCOL_LAYOUT (status_t, (split_<u8_, status_parts_t>), (status));
 
 /// The version of the firmware.
-LUMEX_PROTOCOL_LAYOUT (version_t, (u8_, u8_), ("major", "minor"));
+LUMEX_PROTOCOL_LAYOUT (version_t, (u8_, u8_),
+                       ((major_, "major"), (minor_, "minor")));
 
 LUMEX_PROTOCOL_LAYOUT (version_reply_t,
                        (split_<u8_, status_parts_t>, version_t),
-                       ("status", "version"));
+                       (status, version));
 
 /// The settings: seven small numbers, four corrections (signed magnitude),
 /// the serial number and ten volumes counted in units of 100 microliters.
@@ -89,12 +90,12 @@ LUMEX_PROTOCOL_LAYOUT (settings_t,
    array_<sign_magnitude_<i32_be_>, 4>,
    u16_be_,
    array_<u8_<scale<std::ratio<100, 1> >, unit::microliter>, 10>),
-  ("small", "corrections", "serial", "volumes"));
+  ((small_, "small"), corrections, serial, volumes));
 // clang-format on
 
 LUMEX_PROTOCOL_LAYOUT (settings_reply_t,
                        (split_<u8_, status_parts_t>, settings_t),
-                       ("status", "settings"));
+                       (status, settings));
 
 // clang-format off
 #define DEVICE_J_ROWS(X, X_AS) \
@@ -102,11 +103,11 @@ LUMEX_PROTOCOL_LAYOUT (settings_reply_t,
      (idempotent)) \
   X (param_get_8d, 0x8D /*@r04*/, "Read the settings", (), (), (settings_reply_t), \
      (idempotent, timeout (6000))) \
-  X (param_set_c9, 0xC9 /*@r04*/, "Write the settings", (settings_t), ("settings"), \
+  X (param_set_c9, 0xC9 /*@r04*/, "Write the settings", (settings_t), (settings), \
      (status_t), (dangerous)) \
   X (start_f4, 0xF4 /*@r04*/, "Run the cleaning cycle", (u16_be_, u16_be_), \
-     ("first", "second"), (status_t), ()) \
-  X (start_64, 0x64 /*@r04*/, "Run the load cycle", (u8_), ("position"), (status_t), ()) \
+     (first, second), (status_t), ()) \
+  X (start_64, 0x64 /*@r04*/, "Run the load cycle", (u8_), (position), (status_t), ()) \
   X (stop_35, 0x35 /*@r04*/, "Stop", (), (), (status_t), ()) \
   X (query_3f, 0x3F /*@r04*/, "Query the version", (), (), (version_reply_t), \
      (idempotent))

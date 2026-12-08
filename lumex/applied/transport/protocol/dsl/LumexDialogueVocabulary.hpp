@@ -66,9 +66,9 @@
  *   X (ACK, 0x06, "Accepted", (), (), (), ()) \
  *   X (NAK, 0x15, "Refused", (), (), (u8_), ()) \
  *   X (STOP, 0x02, "Stop", (), (), (ack_nak<ACK_t, NAK_t>), ()) \
- *   X (START, 0x01, "Start", (u8_), ("channel"), \
+ *   X (START, 0x01, "Start", (u8_), (channel), \
  *      (ack_nak<u8_, refusal_t>), (min_interval (50))) \
- *   X (WRITE, 0x08, "Write", (u8_, u16_le_), ("parameter", "value"), (), \
+ *   X (WRITE, 0x08, "Write", (u8_, u16_le_), (parameter, value), (), \
  *      (reply_row<CHANGE_t> ()))
  * @endcode
  * The part of a reply kind (the ACK, the NAK, the completion) is either a

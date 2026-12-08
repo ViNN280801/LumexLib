@@ -40,14 +40,14 @@ struct mixer_header_t
 };
 
 LUMEX_PROTOCOL_LAYOUT (mixer_status_t, (u8_, enum_<u8_, mixer_state>),
-                       ("speed", "state"));
+                       (speed, state));
 
 // clang-format off
 #define MIXER_ROWS(X, X_AS) \
-  X (WASH, 0x01, "Wash", (u8_, u16_le_), ("cycles", "volume"), (), ()) \
+  X (WASH, 0x01, "Wash", (u8_, u16_le_), (cycles, volume), (), ()) \
   X (STATUS, 0x02, "Status", (), (), (mixer_status_t), ()) \
   X (INJECT, 0x03, "Inject", (), (), (u8_), ()) \
-  X (ERASE, 0x04, "Erase", (u8_), ("block"), (), (dangerous)) \
+  X (ERASE, 0x04, "Erase", (u8_), (block), (), (dangerous)) \
   X (SILENT, 0x05, "No reply", (), (), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (mixer_t, mixer_codec_t, mixer_header_t, MIXER_ROWS);

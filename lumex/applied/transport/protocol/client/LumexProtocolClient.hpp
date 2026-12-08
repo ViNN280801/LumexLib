@@ -511,6 +511,108 @@ struct reply_decoder_t<L, Row, ReplyRow, 0>
   }
 };
 
+// The value of the NAK of the frame that ended an exchange of `Row` with
+// `nak` (a default value when it does not decode, or for a row without NAK).
+template <typename L, typename Row,
+          bool HasNak = nak_slot_t<Row>::has_nak::value>
+struct nak_decoder_t
+{
+  static nak_of<Row>
+  decode (client_layout::bytes_view_t, client_field::decode_context_t const *)
+  {
+    return nak_of<Row> ();
+  }
+};
+
+template <typename L, typename Row> struct nak_decoder_t<L, Row, true>
+{
+  static nak_of<Row>
+  decode (client_layout::bytes_view_t frame,
+          client_field::decode_context_t const *context)
+  {
+    using decoded_type = dialogue::decoded_reply_t<typename Row::reply_type>;
+    client_layout::decode_result_t<decoded_type> const decoded
+        = dialogue::decode_reply_kind<L, Row> (frame, context);
+    if (decoded && decoded->part == dialogue::reply_part::nak)
+      return decoded->nak;
+    return nak_of<Row> ();
+  }
+};
+
+// Whether a handler of a call of `Row` takes the NAK as a third argument: the
+// row replies with `ack_nak<Ack, Nak>` and the handler can be called with the
+// error, the value and the NAK but not with the error and the value alone (a
+// handler that takes anything is given the two).
+template <typename Handler, typename... Args> struct invocable_with_t
+{
+  template <typename H>
+  static auto test (int) -> decltype (static_cast<void> (std::declval<H> () (
+                                          std::declval<Args> ()...)),
+                                      std::true_type ());
+  template <typename H> static std::false_type test (...);
+  using type = decltype (test<Handler> (0));
+};
+
+template <typename Handler, typename Row,
+          bool HasNak = nak_slot_t<Row>::has_nak::value>
+struct takes_nak_t : std::false_type
+{
+};
+
+template <typename Handler, typename Row>
+struct takes_nak_t<Handler, Row, true>
+    : std::integral_constant<
+          bool, invocable_with_t<Handler, std::error_code, reply_of<Row>,
+                                 nak_of<Row>>::type::value
+                    && !invocable_with_t<Handler, std::error_code,
+                                         reply_of<Row>>::type::value>
+{
+};
+
+// The handler of a call, called with what the row says: the NAK too when the
+// handler takes it.
+template <typename Row, typename Handler>
+void
+deliver (Handler &&handler, std::error_code const &error, reply_of<Row> value,
+         nak_of<Row> nak, std::false_type)
+{
+  static_cast<void> (nak);
+  std::forward<Handler> (handler) (error, std::move (value));
+}
+
+template <typename Row, typename Handler>
+void
+deliver (Handler &&handler, std::error_code const &error, reply_of<Row> value,
+         nak_of<Row> nak, std::true_type)
+{
+  std::forward<Handler> (handler) (error, std::move (value), std::move (nak));
+}
+
+// An answer that never saw the device (a refused call, a client that was
+// moved from): the handler with a default value, to be posted: it is called
+// on its executor and never inside the call.
+template <typename Row, typename Handler>
+auto
+appended_default (Handler &&handler, std::error_code const &error,
+                  std::false_type)
+    -> decltype (asio::append (std::forward<Handler> (handler), error,
+                               reply_of<Row> ()))
+{
+  return asio::append (std::forward<Handler> (handler), error,
+                       reply_of<Row> ());
+}
+
+template <typename Row, typename Handler>
+auto
+appended_default (Handler &&handler, std::error_code const &error,
+                  std::true_type)
+    -> decltype (asio::append (std::forward<Handler> (handler), error,
+                               reply_of<Row> (), nak_of<Row> ()))
+{
+  return asio::append (std::forward<Handler> (handler), error,
+                       reply_of<Row> (), nak_of<Row> ());
+}
+
 /**
  * @brief The handler of an exchange of a call: reads the frame into the value
  * of the row and calls the handler of the user, whose every association it
@@ -525,42 +627,59 @@ template <typename L, typename Row, typename Handler> struct call_handler_t
   operator() (std::error_code error, reply_frame_t frame)
   {
     using value_type = reply_of<Row>;
+    using nak_type = nak_of<Row>;
     using decoder = reply_decoder_t<L, Row>;
+    using three = typename takes_nak_t<Handler, Row>::type;
     if (error && frame.empty ())
       {
-        std::move (handler) (error, value_type ());
+        deliver<Row> (std::move (handler), error, value_type (), nak_type (),
+                      three ());
         return;
       }
     std::shared_ptr<client_snapshot_t const> const snapshot
         = state->snapshot ();
     client_field::decode_context_t const context
         = snapshot->session.decode_context ();
-    client_layout::decode_result_t<value_type> decoded = decoder::decode (
-        client_layout::bytes_view_t (frame.data (), frame.size ()), &context);
+    client_layout::bytes_view_t const bytes (frame.data (), frame.size ());
+    if (error == client_error::protocol_errc::nak)
+      {
+        // The frame of the NAK that ended the exchange.
+        deliver<Row> (std::move (handler), error, value_type (),
+                      nak_decoder_t<L, Row>::decode (bytes, &context),
+                      three ());
+        return;
+      }
+    client_layout::decode_result_t<value_type> decoded
+        = decoder::decode (bytes, &context);
     if (decoded)
-      std::move (handler) (error, std::move (*decoded));
+      deliver<Row> (std::move (handler), error, std::move (*decoded),
+                    nak_type (), three ());
     else
-      std::move (handler) (error ? error : decoded.error (), value_type ());
+      deliver<Row> (std::move (handler), error ? error : decoded.error (),
+                    value_type (), nak_type (), three ());
   }
 };
 
 /// @brief What a synchronous call waits on.
-template <typename Value> struct call_wait_t
+template <typename Value, typename Nak> struct call_wait_t
 {
   std::mutex mutex;
   std::condition_variable done_signal;
   bool done = false;
   std::error_code error;
   Value value;
+  Nak nak;
   // Emitted on the strand only, and only after the initiation returned.
   asio::cancellation_signal signal;
 
-  call_wait_t () : value () {}
+  call_wait_t () : value (), nak () {}
 };
 
-template <typename Value> struct call_wait_handler_t
+// The handler of a synchronous call of a row without a NAK takes the error and
+// the value, that of a row with one takes the NAK too.
+template <typename Value, typename Nak, bool HasNak> struct call_wait_handler_t
 {
-  std::shared_ptr<call_wait_t<Value>> wait;
+  std::shared_ptr<call_wait_t<Value, Nak>> wait;
 
   void
   operator() (std::error_code error, Value value)
@@ -573,9 +692,26 @@ template <typename Value> struct call_wait_handler_t
   }
 };
 
-template <typename Value> struct call_cancel_step_t
+template <typename Value, typename Nak>
+struct call_wait_handler_t<Value, Nak, true>
 {
-  std::shared_ptr<call_wait_t<Value>> wait;
+  std::shared_ptr<call_wait_t<Value, Nak>> wait;
+
+  void
+  operator() (std::error_code error, Value value, Nak nak)
+  {
+    std::lock_guard<std::mutex> const lock (wait->mutex);
+    wait->error = error;
+    wait->value = std::move (value);
+    wait->nak = std::move (nak);
+    wait->done = true;
+    wait->done_signal.notify_all ();
+  }
+};
+
+template <typename Value, typename Nak> struct call_cancel_step_t
+{
+  std::shared_ptr<call_wait_t<Value, Nak>> wait;
 
   void
   operator() ()
@@ -606,17 +742,31 @@ would_deadlock (dialogue_engine const &engine) LUMEX_NOEXCEPT
          || engine.get_strand ().running_in_this_thread ();
 }
 
+/// @brief How a wait for a call ended: the error (none for a completed call)
+/// and the NAK the call ended with, a default value unless the error is the
+/// NAK. The NAK is copied out of the wait while its mutex is held: a late
+/// handler of a call that a deadline ended may still write the wait.
+template <typename Nak> struct call_end_t
+{
+  std::error_code error;
+  Nak nak;
+
+  call_end_t () : error (), nak () {}
+};
+
 /**
  * @brief Waits for the call of `wait`: the error (or none, with the value in
- * `wait`). A deadline ends the wait with `timeout` and cancels the exchange; a
- * stopped `io_context` ends it with `cancelled`.
+ * `wait`) and the NAK. A deadline ends the wait with `timeout` and cancels
+ * the exchange; a stopped `io_context` ends it with `cancelled`; both leave
+ * the NAK a default value and read nothing the handler writes.
  */
-template <typename Value>
-std::error_code
+template <typename Value, typename Nak>
+call_end_t<Nak>
 wait_for_call (dialogue_engine const &engine,
-               std::shared_ptr<call_wait_t<Value>> const &wait,
+               std::shared_ptr<call_wait_t<Value, Nak>> const &wait,
                deadline_t const *deadline)
 {
+  call_end_t<Nak> end;
   using clock_type = std::chrono::steady_clock;
   // How often the wait looks whether the context stopped.
   std::chrono::milliseconds const poll (50);
@@ -636,19 +786,29 @@ wait_for_call (dialogue_engine const &engine,
           if (spent >= *deadline && !wait->done)
             {
               lock.unlock ();
-              call_cancel_step_t<Value> cancel = { wait };
+              call_cancel_step_t<Value, Nak> cancel = { wait };
               asio::post (engine.get_strand (), std::move (cancel));
-              return client_error::make_error_code (
+              end.error = client_error::make_error_code (
                   client_error::protocol_errc::timeout);
+              return end;
             }
           if (spent < *deadline && *deadline - spent < step)
             step = *deadline - spent;
         }
       if (wait->done_signal.wait_for (lock, step,
                                       [&wait] { return wait->done; }))
-        return wait->error;
+        {
+          // The lock is held: the handler is done and writes no more.
+          end.error = wait->error;
+          if (end.error == client_error::protocol_errc::nak)
+            end.nak = std::move (wait->nak);
+          return end;
+        }
       if (executor_stopped (executor))
-        return make_error_code (error::transport_errc::cancelled);
+        {
+          end.error = make_error_code (error::transport_errc::cancelled);
+          return end;
+        }
     }
 }
 
@@ -754,16 +914,19 @@ struct initiate_call_t
               std::shared_ptr<client_state_t> state,
               record_result record) const
   {
-    using value_type = reply_of<Row>;
+    using three =
+        typename takes_nak_t<typename std::decay<Handler>::type, Row>::type;
     std::shared_ptr<dialogue_engine> const live = engine.lock ();
     if (!live)
       {
         // No state either: the client was moved from.
-        client_tdetail::complete_detached (
-            std::forward<Handler> (handler),
-            make_error_code (state ? error::transport_errc::closed
-                                   : error::transport_errc::cancelled),
-            value_type ());
+        asio::post (
+            asio::system_executor (),
+            appended_default<Row> (
+                std::forward<Handler> (handler),
+                make_error_code (state ? error::transport_errc::closed
+                                       : error::transport_errc::cancelled),
+                three ()));
         return;
       }
     std::shared_ptr<client_snapshot_t const> const snapshot
@@ -773,8 +936,8 @@ struct initiate_call_t
     if (refused)
       {
         asio::post (live->get_strand (),
-                    asio::append (std::forward<Handler> (handler), refused,
-                                  value_type ()));
+                    appended_default<Row> (std::forward<Handler> (handler),
+                                           refused, three ()));
         return;
       }
     call_handler_t<L, Row, typename std::decay<Handler>::type> wrapped
@@ -848,7 +1011,8 @@ template <typename Row, typename... Args> struct call_shape_t
   using offset = std::integral_constant<std::size_t, confirmed::value ? 1 : 0>;
   using given
       = std::integral_constant<std::size_t, sizeof...(Args) - offset::value>;
-  using fields = typename client_layout::request_of<Row>::type::size;
+  using fields = client_field::record_size<
+      typename client_layout::request_of<Row>::type>;
   using timed = std::integral_constant<
       bool, given::value == fields::value + 1
                 && std::is_convertible<last_type, deadline_t>::value>;
@@ -866,6 +1030,17 @@ template <typename Row, typename... Args> struct call_shape_t
                                                      : call_form::sync;
 };
 
+// The completion signature of a call of `Row` by `Token`: the NAK is a third
+// argument only for a handler that takes it (a row with a NAK, a handler
+// callable with the error, the value and the NAK and not without the NAK).
+template <typename Row, typename Token> struct call_signature_t
+{
+  using type = typename std::conditional<
+      takes_nak_t<typename std::decay<Token>::type, Row>::value,
+      void (std::error_code, reply_of<Row>, nak_of<Row>),
+      void (std::error_code, reply_of<Row>)>::type;
+};
+
 /// @brief What a method returns.
 template <typename Owner, typename L, typename Row, bool Gate, call_form Form,
           typename... Args>
@@ -880,13 +1055,13 @@ struct call_return_t<Owner, L, Row, Gate, call_form::token, Args...>
 {
   using token_type = typename last_of_t<Args...>::type;
   using initiation = initiate_call_t<Owner, L, Row, Gate>;
-  using type
-      = decltype (asio::async_initiate<token_type,
-                                       void (std::error_code, reply_of<Row>)> (
-          std::declval<initiation> (), std::declval<token_type &> (),
-          std::declval<std::weak_ptr<dialogue_engine>> (),
-          std::declval<std::shared_ptr<client_state_t>> (),
-          std::declval<typename initiation::record_result> ()));
+  using type = decltype (asio::async_initiate<
+                         token_type,
+                         typename call_signature_t<Row, token_type>::type> (
+      std::declval<initiation> (), std::declval<token_type &> (),
+      std::declval<std::weak_ptr<dialogue_engine>> (),
+      std::declval<std::shared_ptr<client_state_t>> (),
+      std::declval<typename initiation::record_result> ()));
 };
 
 template <typename Owner, typename L, typename Row, bool Gate,
@@ -900,15 +1075,36 @@ template <typename Owner, typename L, typename Row, bool Gate>
 struct client_call_t
 {
   using value_type = reply_of<Row>;
-  using signature = void (std::error_code, value_type);
+  using nak_type = nak_of<Row>;
+  using error_type = call_error_t<Row>;
+  using has_nak = typename nak_slot_t<Row>::has_nak;
   using initiation = initiate_call_t<Owner, L, Row, Gate>;
   using record_result = typename initiation::record_result;
   using result_type = call_result_t<Row>;
+  using wait_type = call_wait_t<value_type, nak_type>;
 
   static result_type
   failed (std::error_code const &error)
   {
-    return ::lumex::core::expected::error::unexpected<std::error_code> (error);
+    return ::lumex::core::expected::error::unexpected<error_type> (
+        error_type (error));
+  }
+
+  // The error of a call that waited: the NAK the device sent goes with the
+  // error `nak` (the wait handed it over by value).
+  static result_type
+  failed_after (call_end_t<nak_type> &end, std::false_type)
+  {
+    return failed (end.error);
+  }
+
+  static result_type
+  failed_after (call_end_t<nak_type> &end, std::true_type)
+  {
+    if (end.error != client_error::protocol_errc::nak)
+      return failed (end.error);
+    return ::lumex::core::expected::error::unexpected<error_type> (
+        error_type (end.error, std::move (end.nak)));
   }
 
   template <std::size_t Offset, typename Tuple, std::size_t... I>
@@ -924,7 +1120,8 @@ struct client_call_t
   static void
   start (client_core_t const &core, record_result record, Handler &&handler)
   {
-    asio::async_initiate<Handler, signature> (
+    asio::async_initiate<Handler,
+                         typename call_signature_t<Row, Handler>::type> (
         initiation (core.executor ()), handler,
         std::weak_ptr<dialogue_engine> (core.engine),
         std::shared_ptr<client_state_t> (core.state), std::move (record));
@@ -941,15 +1138,15 @@ struct client_call_t
                                           : error::transport_errc::cancelled));
     if (would_deadlock (*live))
       return failed (make_error_code (error::transport_errc::would_deadlock));
-    std::shared_ptr<call_wait_t<value_type>> const wait
-        = std::make_shared<call_wait_t<value_type>> ();
-    call_wait_handler_t<value_type> handler = { wait };
+    std::shared_ptr<wait_type> const wait = std::make_shared<wait_type> ();
+    call_wait_handler_t<value_type, nak_type, has_nak::value> handler
+        = { wait };
     start (core, std::move (record),
            asio::bind_cancellation_slot (wait->signal.slot (),
                                          std::move (handler)));
-    std::error_code const ended = wait_for_call (*live, wait, deadline);
-    if (ended)
-      return failed (ended);
+    call_end_t<nak_type> ended = wait_for_call (*live, wait, deadline);
+    if (ended.error)
+      return failed_after (ended, has_nak ());
     // The handler is done: nobody writes the value any more.
     return result_type (std::move (wait->value));
   }
@@ -993,13 +1190,15 @@ struct client_call_t
   template <typename Shape, typename Token, typename Tuple>
   static auto
   dispatch_token (client_core_t const &core, Tuple &arguments, Token &&token)
-      -> decltype (asio::async_initiate<Token, signature> (
+      -> decltype (asio::async_initiate<
+                   Token, typename call_signature_t<Row, Token>::type> (
           std::declval<initiation> (), token,
           std::declval<std::weak_ptr<dialogue_engine>> (),
           std::declval<std::shared_ptr<client_state_t>> (),
           std::declval<record_result> ()))
   {
-    return asio::async_initiate<Token, signature> (
+    return asio::async_initiate<Token,
+                                typename call_signature_t<Row, Token>::type> (
         initiation (core.executor ()), token,
         std::weak_ptr<dialogue_engine> (core.engine),
         std::shared_ptr<client_state_t> (core.state),
@@ -1446,7 +1645,9 @@ template <typename Owner> struct identify_check_t
 
   template <typename Row, bool Fields> struct no_fields_t : std::true_type
   {
-    static_assert (client_layout::request_of<Row>::type::size::value == 0,
+    static_assert (client_field::record_size<
+                       typename client_layout::request_of<Row>::type>::value
+                       == 0,
                    "LUMEX_PROTOCOL: client: identify (): the row of "
                    "identify_with<Row> has no request fields: identify () "
                    "takes no arguments");
@@ -1465,8 +1666,11 @@ template <typename Owner> struct identify_check_t
 template <typename Owner, typename Row>
 struct can_identify_t
     : std::integral_constant<
-          bool, !no_reader_t<Owner>::value
-                    && client_layout::request_of<Row>::type::size::value == 0>
+          bool,
+          !no_reader_t<Owner>::value
+              && client_field::record_size<
+                     typename client_layout::request_of<Row>::type>::value
+                     == 0>
 {
 };
 
@@ -2099,15 +2303,16 @@ private:
     if (detail::would_deadlock (*lumex_engine_))
       return unexpected_error (
           make_error_code (error::transport_errc::would_deadlock));
-    std::shared_ptr<detail::call_wait_t<identity_t>> const wait
-        = std::make_shared<detail::call_wait_t<identity_t>> ();
-    detail::call_wait_handler_t<identity_t> handler = { wait };
+    using wait_type = detail::call_wait_t<identity_t, detail::no_nak_t>;
+    std::shared_ptr<wait_type> const wait = std::make_shared<wait_type> ();
+    detail::call_wait_handler_t<identity_t, detail::no_nak_t, false> handler
+        = { wait };
     async_identify (asio::bind_cancellation_slot (wait->signal.slot (),
                                                   std::move (handler)));
-    std::error_code const ended
+    detail::call_end_t<detail::no_nak_t> const ended
         = detail::wait_for_call (*lumex_engine_, wait, deadline);
-    if (ended)
-      return unexpected_error (ended);
+    if (ended.error)
+      return unexpected_error (ended.error);
     return identity_result_t (std::move (wait->value));
   }
 

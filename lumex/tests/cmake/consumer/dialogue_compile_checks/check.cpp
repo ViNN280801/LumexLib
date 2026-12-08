@@ -27,7 +27,7 @@
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
     || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
-    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 89)
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 91)
 #include <future>
 #include <system_error>
 #include <utility>
@@ -57,9 +57,9 @@ match_any (index::row_t const *, layout::bytes_view_t, layout::bytes_view_t)
   return true;
 }
 
-LUMEX_PROTOCOL_LAYOUT (state_t, (u8_, u8_), ("valve", "mode"));
-LUMEX_PROTOCOL_LAYOUT (info_t, (u16_le_), ("firmware"));
-LUMEX_PROTOCOL_LAYOUT (label_t, (text_<4>, u8_), ("name", "value"));
+LUMEX_PROTOCOL_LAYOUT (state_t, (u8_, u8_), (valve, mode));
+LUMEX_PROTOCOL_LAYOUT (info_t, (u16_le_), (firmware));
+LUMEX_PROTOCOL_LAYOUT (label_t, (text_<4>, u8_), (name, value));
 
 // Another protocol, whose rows the bad cases name.
 struct other_header_t
@@ -174,12 +174,11 @@ private:
 #elif LUMEX_DIALOGUE_CASE == 3
 // 3: reply_row naming a row of another protocol.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (),                                  \
-     (reply_row<other_t::FOREIGN_t> ()))
+  X (BAD, 0x50, "Bad", (u8_), (value), (), (reply_row<other_t::FOREIGN_t> ()))
 #elif LUMEX_DIALOGUE_CASE == 4
 // 4: reply_row of a type that is no row.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (), (reply_row<int> ()))
+  X (BAD, 0x50, "Bad", (u8_), (value), (), (reply_row<int> ()))
 #elif LUMEX_DIALOGUE_CASE == 5
 // 5: edge_event on a row without stream.
 #define CHECK_ROW(X)                                                          \
@@ -192,12 +191,12 @@ private:
 #elif LUMEX_DIALOGUE_CASE == 9
 // 9: by_reply_key without reply_row.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (),                                  \
+  X (BAD, 0x50, "Bad", (u8_), (value), (),                                    \
      (correlate (correlation::by_reply_key)))
 #elif LUMEX_DIALOGUE_CASE == 10
 // 10: reply_row with another correlation.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (),                                  \
+  X (BAD, 0x50, "Bad", (u8_), (value), (),                                    \
      (reply_row<CHANGE_t> (), correlate (correlation::by_order)))
 #elif LUMEX_DIALOGUE_CASE == 11
 // 11: a custom correlation without match_with.
@@ -220,7 +219,7 @@ private:
 #elif LUMEX_DIALOGUE_CASE == 24
 // 24: reply_row on a row with a reply group of its own.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (u8_), (reply_row<CHANGE_t> ()))
+  X (BAD, 0x50, "Bad", (u8_), (value), (u8_), (reply_row<CHANGE_t> ()))
 #elif LUMEX_DIALOGUE_CASE == 25
 // 25: an acknowledgement row whose reply is itself a reply kind.
 #define CHECK_ROW(X) X (BAD, 0x50, "Bad", (), (), (ack_nak<GO_t, NAK_t>), ())
@@ -252,12 +251,12 @@ private:
 #elif LUMEX_DIALOGUE_CASE == 38
 // 38: an echo_set whose type cannot be compared with the last request field.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (echo_set<label_t>), ())
+  X (BAD, 0x50, "Bad", (u8_), (value), (echo_set<label_t>), ())
 #elif LUMEX_DIALOGUE_CASE == 39
 // 39: an echo_zero_on_error whose type cannot be compared with the last
 // request field.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (label_t), ("value"), (echo_zero_on_error<u8_>), ())
+  X (BAD, 0x50, "Bad", (label_t), (value), (echo_zero_on_error<u8_>), ())
 #elif LUMEX_DIALOGUE_CASE == 40
 // 40: enables_stream naming a row of another protocol.
 #define CHECK_ROW(X)                                                          \
@@ -273,7 +272,7 @@ private:
 #elif LUMEX_DIALOGUE_CASE == 43
 // 43: enables_stream on a row with request fields.
 #define CHECK_ROW(X)                                                          \
-  X (BAD, 0x50, "Bad", (u8_), ("value"), (u8_), (enables_stream<STATE_t> ()))
+  X (BAD, 0x50, "Bad", (u8_), (value), (u8_), (enables_stream<STATE_t> ()))
 #elif LUMEX_DIALOGUE_CASE == 44
 // 44: enables_stream on a dangerous row.
 #define CHECK_ROW(X)                                                          \
@@ -311,14 +310,14 @@ private:
   X (NAK, 0x15, "Nak", (), (), (u8_), ()) \
   X (CHANGE, 0x30, "Change", (), (), (state_t), ()) \
   X (INFO, 0x10, "Info", (), (), (info_t), ()) \
-  X (TICK, 0x11, "Tick", (u8_), ("seconds"), (), CHECK_TICK_FLAGS) \
+  X (TICK, 0x11, "Tick", (u8_), (seconds), (), CHECK_TICK_FLAGS) \
   X (STATE, 0x12, "State", (), (), (state_t), \
      (stream (100), edge_event<0, 0, 1> ())) \
   X (TURN_ON, 0x13, "Turn on", (), (), (u8_), (enables_stream<STATE_t> ())) \
   X (GO, 0x01, "Go", (), (), (ack_nak<ACK_t, NAK_t>), (min_interval (10))) \
-  X (SET, 0x02, "Set", (u8_), ("value"), (), (reply_row<CHANGE_t> ())) \
+  X (SET, 0x02, "Set", (u8_), (value), (), (reply_row<CHANGE_t> ())) \
   X (ASK, 0x03, "Ask", (), (), (u8_), (match_with (&match_any))) \
-  X (ZERO, 0x04, "Zero", (u8_), ("value"), (echo_zero_on_error<u8_>), ()) \
+  X (ZERO, 0x04, "Zero", (u8_), (value), (echo_zero_on_error<u8_>), ()) \
   X (WATCH, 0x05, "Watch", (), (), (), (reply_row<STATE_t> ())) \
   X (BOTH, 0x07, "Both", (), (), (two_phase<ACK_t, INFO_t>), ()) \
   CHECK_ROW (X)
@@ -354,7 +353,7 @@ LUMEX_PROTOCOL_DEFINE (check_t, codec_t, header_t, CHECK_ROWS);
 #else
 #define LAYER_ROWS(X, X_AS)                                                   \
   X (CHANGE, 0x30, "Change", (), (), (info_t), ())                            \
-  X (SET, 0x02, "Set", (u8_), ("value"), (), (reply_row<CHANGE_t> ()))
+  X (SET, 0x02, "Set", (u8_), (value), (), (reply_row<CHANGE_t> ()))
 #endif
 #if LUMEX_DIALOGUE_CASE == 33
 // 33: a layer whose own header names, as a protocol option, a row the layer
@@ -366,8 +365,7 @@ struct layer_header_t
   using dialogue_options
       = dialogue::options<dialogue::keepalive<check_t::TICK_t, 100>>;
 };
-#define TICK_ROWS(X, X_AS)                                                    \
-  X (TICK, 0x11, "Tick", (u16_le_), ("seconds"), (), ())
+#define TICK_ROWS(X, X_AS) X (TICK, 0x11, "Tick", (u16_le_), (seconds), (), ())
 LUMEX_PROTOCOL_EXTEND_FRAMED (layer_t, check_t, codec_t, layer_header_t,
                               TICK_ROWS);
 #else
@@ -427,7 +425,7 @@ static_assert (dialogue::row_traits_t<check_t, check_t::BOTH_t>::how ()
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
     || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
-    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 89)
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 91)
 // The generated client: what a call cannot be.
 namespace check_client
 {
@@ -463,8 +461,8 @@ struct plain_header_t
   static constexpr std::size_t key_width = 1;
 };
 
-LUMEX_PROTOCOL_LAYOUT (who_t, (u16_le_), ("firmware"));
-LUMEX_PROTOCOL_LAYOUT (bad_t, (u8_, u8_), ("a", "b"));
+LUMEX_PROTOCOL_LAYOUT (who_t, (u16_le_), (firmware));
+LUMEX_PROTOCOL_LAYOUT (bad_t, (u8_, u8_), (a, b));
 
 // A reader the way the table names it, and one with a wrong signature.
 struct good_reader_t
@@ -524,9 +522,9 @@ struct wire_struct_t
 // clang-format off
 #define CLIENT_ROWS(X, X_AS) \
   X (INFO, 0x01, "Info", (), (), (who_t), ()) \
-  X (SET, 0x02, "Set", (u8_), ("value"), (u8_), ()) \
-  X (ERASE, 0x03, "Erase", (u8_), ("block"), (u8_), (dangerous)) \
-  X (MOVE, 0x04, "Move", (u8_), ("to"), (ack_nak<u8_, bad_t>), ())
+  X (SET, 0x02, "Set", (u8_), (value), (u8_), ()) \
+  X (ERASE, 0x03, "Erase", (u8_), (block), (u8_), (dangerous)) \
+  X (MOVE, 0x04, "Move", (u8_), (to), (ack_nak<u8_, bad_t>), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (client_t, client_codec_t, named_header_t, CLIENT_ROWS);
 LUMEX_PROTOCOL_DEFINE (no_identify_t, client_codec_t, plain_header_t,
@@ -564,7 +562,7 @@ LUMEX_PROTOCOL_DEFINE (codec_table_t, ::lumex::core::framing::slip::slip_codec,
 #define OTHER_ID_ROWS(X, X_AS) \
   X (ASK, 0x01, "Ask", (), (), (u8_), ()) \
   X_AS (SHUT, "close", 0x02, "Shut", (), (), (u8_), ()) \
-  X_AS (ATTACH, "on", 0x03, "Attach", (u8_), ("what"), (u8_), ())
+  X_AS (ATTACH, "on", 0x03, "Attach", (u8_), (what), (u8_), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (hides_plain_t, client_codec_t, plain_header_t,
                        STATISTICS_ROWS);
@@ -816,6 +814,15 @@ use_client (pr::client<client_t> &client, value_handler_t handler)
   // 89: an explicit Wire that is no wire: no link, no codec.
   (void)pr::connect<codec_table_t, no_link_wire_t> (client.get_executor (),
                                                     pr::endpoint_t ());
+#elif LUMEX_DIALOGUE_CASE == 90
+  // 90: nak () of the error of a row whose reply is no ack_nak: that error
+  // is a plain std::error_code.
+  (void)client.SET (std::uint8_t (1)).error ().nak ();
+#elif LUMEX_DIALOGUE_CASE == 91
+  // 91: the error of a row whose reply is ack_nak has the NAK; its value is
+  // what nak_of<Row> says, not another type.
+  pr::nak_of<client_t::MOVE_t> const wrong = std::uint8_t (1);
+  (void)wrong;
 #elif LUMEX_DIALOGUE_CASE == 80
   // 80: a row named like on_reconnect.
   (void)sizeof (pr::client<hides_on_reconnect_t>);

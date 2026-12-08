@@ -110,16 +110,16 @@ struct reply_header
 // clang-format off
 #define DEVICE_L_REQUEST_ROWS(X, X_AS) \
   X (query_03, 0x03, "Read registers", \
-     (registry_key_<l_registers, u16_be_>, u16_be_), ("first", "count"), \
+     (registry_key_<l_registers, u16_be_>, u16_be_), (first, count), \
      (), (idempotent, timeout (1000))) \
   X (set_06, 0x06, "Write a register", \
      (registry_key_<l_registers, u16_be_>, \
-      registry_value_<l_registers, 0, u16_be_>), ("register", "value"), (), \
+      registry_value_<l_registers, 0, u16_be_>), ((register_, "register"), value), (), \
      (timeout (1000))) \
   X (set_10, 0x10, "Write registers", \
      (registry_key_<l_registers, u16_be_>, u16_be_, u8_, \
       computed_count_<u16_be_, half_of_previous, 123>), \
-     ("first", "count", "bytes", "values"), (), (timeout (1000)))
+     (first, count, bytes, values), (), (timeout (1000)))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (l_requests, codec, request_header,
                        DEVICE_L_REQUEST_ROWS);
@@ -132,10 +132,9 @@ LUMEX_PROTOCOL_LAYOUT (state_t,
                        (u16_be_, u16_be_, u16_be_, array_<u16_be_, 4>, u16_be_,
                         u16_be_, u16_be_, u16_be_, u16_be_, u16_be_, u16_be_,
                         u16_be_, array_<u16_be_, 4>, u32_be_, u32_be_),
-                       ("work", "process", "error", "unused", "io", "valve_1",
-                        "valve_2", "unused_2", "tray_state", "tray_target",
-                        "tray_current", "tray_ready", "solvents", "switches_1",
-                        "switches_2"));
+                       (work, process, error, unused, io, valve_1, valve_2,
+                        unused_2, tray_state, tray_target, tray_current,
+                        tray_ready, solvents, switches_1, switches_2));
 
 // clang-format off
 #define DEVICE_L_REPLY_ROWS(X, X_AS) \

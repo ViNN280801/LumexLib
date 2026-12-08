@@ -111,7 +111,8 @@ template <typename T> struct level_of_t<T, false>
 
 // Field `wanted` of a record.
 template <typename Record, std::size_t I = 0,
-          bool More = (I < Record::size::value)>
+          bool More
+          = (I < ::lumex::core::protocol::field::record_size<Record>::value)>
 struct record_level_t
 {
   static std::int64_t

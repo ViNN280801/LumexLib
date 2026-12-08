@@ -28,11 +28,10 @@ using decimal = layout::fixed_width_text_layout<10>;
 using tokens = layout::tokenized_text_layout<','>;
 
 LUMEX_PROTOCOL_LAYOUT (mixed_t, (u8_, i16_be_, ascii_hex_<3>, char_, text_<3>),
-                       ("a", "b", "c", "d", "e"));
-LUMEX_PROTOCOL_LAYOUT (numbers_t, (u8_, i16_be_, dec_text_<3, 1>),
-                       ("a", "b", "c"));
-LUMEX_PROTOCOL_LAYOUT (floats_t, (f32_le_, f64_be_), ("a", "b"));
-LUMEX_PROTOCOL_LAYOUT (words_t, (token_, u8_, token_), ("a", "b", "c"));
+                       (a, b, c, d, e));
+LUMEX_PROTOCOL_LAYOUT (numbers_t, (u8_, i16_be_, dec_text_<3, 1>), (a, b, c));
+LUMEX_PROTOCOL_LAYOUT (floats_t, (f32_le_, f64_be_), (a, b));
+LUMEX_PROTOCOL_LAYOUT (words_t, (token_, u8_, token_), (a, b, c));
 
 using mixed = field::record_of<mixed_t::fields_type>::type;
 using numbers = field::record_of<numbers_t::fields_type>::type;

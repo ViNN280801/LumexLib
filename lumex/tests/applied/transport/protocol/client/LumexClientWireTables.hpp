@@ -202,14 +202,14 @@ struct plain_header_t
 };
 
 LUMEX_PROTOCOL_LAYOUT (who_t, (u8_, u16_be_, u16_be_),
-                       ("model", "firmware", "serial"));
-LUMEX_PROTOCOL_LAYOUT (status_t, (u8_, u16_be_), ("lit", "hours"));
+                       (model, firmware, serial));
+LUMEX_PROTOCOL_LAYOUT (status_t, (u8_, u16_be_), (lit, hours));
 
 // clang-format off
 #define TOWER_ROWS(X, X_AS) \
   X (WHO, 0x01, "Identify", (), (), (who_t), (idempotent)) \
   X (STATUS, 0x10, "Read the status", (), (), (status_t), (idempotent)) \
-  X (SET_LIGHT, 0x11, "Switch a light", (u8_), ("light"), (u8_), ())
+  X (SET_LIGHT, 0x11, "Switch a light", (u8_), (light), (u8_), ())
 #define NO_TOWER_ROWS(X, X_AS)
 // clang-format on
 

@@ -132,7 +132,9 @@ failed_with (::lumex::core::protocol::error::protocol_errc code)
 
 // The type of the last request field (int for a record without fields: the
 // check of the missing field comes first).
-template <typename Record, bool Fields = (Record::size::value > 0)>
+template <typename Record,
+          bool Fields
+          = (::lumex::core::protocol::field::record_size<Record>::value > 0)>
 struct last_field_t
 {
   using type = int;
@@ -141,8 +143,9 @@ struct last_field_t
 template <typename Record> struct last_field_t<Record, true>
 {
   using type = typename std::decay<
-      decltype (::lumex::core::protocol::field::get<Record::size::value - 1> (
-          std::declval<Record const &> ()))>::type;
+      decltype (::lumex::core::protocol::field::get<
+                ::lumex::core::protocol::field::record_size<Record>::value
+                - 1> (std::declval<Record const &> ()))>::type;
 };
 
 // Whether `A const &` can be compared with `B const &` with `==`.
@@ -160,10 +163,12 @@ template <typename A, typename B> struct echo_comparable_t
 // The value sent: the whole request record when the echo is that record,
 // else its last field.
 template <typename Echo, typename Record,
-          bool Whole = std::is_same<Echo, Record>::value>
+          bool Whole = ::lumex::core::protocol::field::is_same_record<
+              Echo, Record>::value>
 struct echo_compare_t
 {
-  static_assert (Record::size::value > 0,
+  static_assert (::lumex::core::protocol::field::record_size<Record>::value
+                     > 0,
                  "LUMEX_PROTOCOL: an echo kind (echo_set, "
                  "echo_zero_on_error, state_instead_of_refusal) on a row "
                  "without request fields: there is no value sent to compare "
@@ -177,8 +182,9 @@ struct echo_compare_t
   static bool
   equal (Echo const &echo, Record const &request)
   {
-    return ::lumex::core::protocol::field::get<Record::size::value - 1> (
-               request)
+    return ::lumex::core::protocol::field::get<
+               ::lumex::core::protocol::field::record_size<Record>::value
+               - 1> (request)
            == echo;
   }
 };
@@ -211,7 +217,9 @@ echo_equals (Echo const &echo, layout::bytes_view_t request,
 // Whether the value sent equals the (zero) echo of echo_zero_on_error; a
 // row without request fields has no value sent: never.
 template <typename P, typename Row, typename Echo,
-          bool Fields = (layout::request_of<Row>::type::size::value > 0)>
+          bool Fields = (::lumex::core::protocol::field::record_size<
+                             typename layout::request_of<Row>::type>::value
+                         > 0)>
 struct zero_sent_t
 {
   static std::error_code

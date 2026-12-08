@@ -71,7 +71,7 @@ public:
             typename tr::testing::device_simulator<P>::template request_of<
                 typename P::SET_LEVEL_t> const &request)
           {
-            model->level_raw_ = field::get<0> (request).raw;
+            model->level_raw_ = request.brightness ().raw;
             return model->status ();
           });
     // A started channel runs: the state decides what the device accepts.
@@ -82,7 +82,7 @@ public:
             model->device_.simulator ().set_state (
                 lamp::state_code (lamp::state::on));
             pr::reply_of<typename P::START_t> started;
-            field::get<0> (started) = field::get<0> (request);
+            started.channel () = request.channel ();
             return started;
           });
   }
@@ -92,12 +92,12 @@ private:
   status () const
   {
     pr::reply_of<typename P::STATUS_t> out;
-    field::get<0> (out)
+    out.state ()
         = device_.simulator ().state () == lamp::state_code (lamp::state::on)
               ? lamp::run_state::on
               : lamp::run_state::off;
-    field::get<1> (out).raw = level_raw_;
-    field::get<2> (out) = 1500;
+    out.brightness ().raw = level_raw_;
+    out.hours () = 1500;
     return out;
   }
 
@@ -166,19 +166,16 @@ talk (char const *title, loopback::device_t<P> &device,
             << (level.has_value () ? "accepted" : level.error ().message ())
             << '\n';
   check::expect (
-      level.has_value () && field::get<1> (level.value ()).raw == 625,
+      level.has_value () && level->brightness ().raw == 625,
       "SET_LEVEL (62.5) is accepted and the device holds 625 tenths");
   pr::call_result_t<typename P::START_t> const started = client.START (1);
   std::cout << "  START (1) -> "
             << (started.has_value ()
-                    ? "channel "
-                          + std::to_string (
-                              int (field::get<0> (started.value ())))
+                    ? "channel " + std::to_string (int (started->channel ()))
                     : started.error ().message ())
             << '\n';
 
-  check::expect (started.has_value ()
-                     && int (field::get<0> (started.value ())) == 1,
+  check::expect (started.has_value () && int (started->channel ()) == 1,
                  "START (1) starts channel 1");
 
   std::cout << "--- the channel runs now, so START again is refused (NAK)\n";
@@ -191,6 +188,13 @@ talk (char const *title, loopback::device_t<P> &device,
           && again.error ()
                  == lumex::core::protocol::error::protocol_errc::nak,
       "START (2) in a running channel ends with protocol_errc::nak");
+  // The error of an ack_nak row holds what the device refused with, read by
+  // the names of the NAK layout (the simulator refuses with the sample NAK).
+  std::cout << "  the NAK: code " << int (again.error ().nak ().code ())
+            << ", detail " << again.error ().nak ().detail () << '\n';
+  check::expect (again.error ().nak ().code () == 0
+                     && again.error ().nak ().detail () == 0,
+                 "the NAK of the simulator is the sample refusal (0, 0)");
 
   std::cout << "--- asynchronous calls: a callback and a future\n";
   std::promise<std::string> reported;

@@ -56,23 +56,23 @@ struct registry_header
 #define GENERIC_ROWS(X, X_AS) \
   X (SET_LAMP, 0x20, "Write a lamp parameter", \
      (registry_key_<tables::lamp, u8_>, registry_value_<tables::lamp, 0, i32_le_>), \
-     ("parameter", "value"), (), ()) \
+     (parameter, value), (), ()) \
   X (SET_TUNING, 0x30, "Write a tuning parameter", \
      (registry_key_<tables::tuning, text_<2> >, \
       registry_value_<tables::tuning, 0, i16_le_>), \
-     ("parameter", "value"), (), ()) \
+     (parameter, value), (), ()) \
   X (SET_TIMER, 0x31, "Write a timer", \
      (registry_key_<tables::timers, u8_, u16_le_>, \
       registry_value_<tables::timers, 0, u32_le_>), \
-     ("parameter", "value"), (), ()) \
+     (parameter, value), (), ()) \
   X (SET_HOLD, 0x32, "Write a register", \
      (registry_key_<tables::holding, u16_be_>, \
       registry_value_<tables::holding, 0, i32_be_>), \
-     ("parameter", "value"), (), ()) \
+     (parameter, value), (), ()) \
   X (REPORT_LAMP, 0x33, "Report a lamp parameter", \
      (registry_key_<tables::lamp, u8_>, \
       registry_value_<tables::lamp, 0, i32_le_, registry::access_t::read>), \
-     ("parameter", "value"), (), ())
+     (parameter, value), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (generic, tables::codec, registry_header, GENERIC_ROWS);
 

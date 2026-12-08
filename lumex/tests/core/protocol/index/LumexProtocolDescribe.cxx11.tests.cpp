@@ -28,7 +28,7 @@ LUMEX_PROTOCOL_CONTEXT_KEY (probe_kind);
 
 LUMEX_PROTOCOL_LAYOUT (
     probe_t, (union_by_context_<probe_kind, case_<1, u8_>, case_<2, u16_be_>>),
-    ("sample"));
+    (sample));
 
 // clang-format off
 #define PROBE_ROWS(X, X_AS) \
@@ -47,7 +47,7 @@ LUMEX_PROTOCOL_DEFINE (probe_protocol, tables::codec, tables::widget_header,
 #define SETTING_ROWS(X, X_AS) \
   X (SET_SETTING, 0x50, "Write a setting", \
      (registry_key_<settings, u8_>, registry_value_<settings, 0, u8_>), \
-     ("parameter", "value"), (), ())
+     (parameter, value), (), ())
 // clang-format on
 LUMEX_PROTOCOL_REGISTRY (settings, SETTING_PARAMS);
 LUMEX_PROTOCOL_DEFINE (setting_protocol, tables::codec, tables::widget_header,
@@ -599,14 +599,14 @@ TEST (LumexProtocolDescribeTest,
 // above fails with it; these two checks name the two ways it can happen.
 namespace
 {
-LUMEX_PROTOCOL_LAYOUT (renamed_t, (u8_, u8_), ("mode", "grade"));
-LUMEX_PROTOCOL_LAYOUT (original_t, (u8_, u8_), ("mode", "level"));
+LUMEX_PROTOCOL_LAYOUT (renamed_t, (u8_, u8_), (mode, grade));
+LUMEX_PROTOCOL_LAYOUT (original_t, (u8_, u8_), (mode, level));
 LUMEX_PROTOCOL_LAYOUT (rescaled_t,
                        (u16_le_<scale<std::ratio<1, 10>>, unit::rpm>),
-                       ("speed"));
+                       (speed));
 LUMEX_PROTOCOL_LAYOUT (original_speed_t,
                        (u16_le_<scale<std::ratio<1, 100>>, unit::rpm>),
-                       ("speed"));
+                       (speed));
 
 // clang-format off
 #define VARIANT_ROWS(X, X_AS) \

@@ -87,7 +87,8 @@ TEST (
   outcome_ptr const nak
       = run_one (bench, dt::make_exchange<pump::START_t> (std::uint8_t (3)));
   EXPECT_EQ (nak->error, protocol_errc::nak);
-  EXPECT_EQ (nak->frame, bytes_t ());
+  // The frame of the NAK that ended the exchange goes with the error.
+  EXPECT_EQ (nak->frame, bytes ({ 0x01, 0x05, 0x34, 0x12 }));
   EXPECT_EQ (bench.the_dialogue->statistics ().naks, 1u);
   EXPECT_EQ (bench.the_dialogue->statistics ().replies, 2u);
 }
@@ -143,6 +144,45 @@ TEST (
   EXPECT_EQ (refused->error, protocol_errc::nak);
   EXPECT_EQ (bench.requests ().size (), 4u);
   EXPECT_EQ (bench.the_dialogue->statistics ().retries_exhausted, 0u);
+}
+
+TEST (
+    LumexDialogueReplyKindsTest,
+    GivenARowWithRetries_WhenEveryAttemptIsNakedWithAnotherValue_ThenTheFrameOfTheLastNakGoesWithTheError)
+{
+  bench_t bench;
+  bench.start ();
+  bench.on_request (answers (bench, { bytes ({ 0x01, 0x05, 0x01, 0x00 }),
+                                      bytes ({ 0x01, 0x05, 0x02, 0x00 }),
+                                      bytes ({ 0x01, 0x05, 0x03, 0x00 }) }));
+  outcome_ptr const refused = run_one (
+      bench, with_policy (dt::make_exchange<pump::START_t> (std::uint8_t (1)),
+                          100, 2));
+  EXPECT_EQ (refused->error, protocol_errc::nak);
+  EXPECT_EQ (bench.requests ().size (), 3u);
+  // The last NAK, not the first one the exchange saw.
+  EXPECT_EQ (refused->frame, bytes ({ 0x01, 0x05, 0x03, 0x00 }));
+}
+
+TEST (
+    LumexDialogueReplyKindsTest,
+    GivenANakAndThenSilence_WhenTheRetriesAreUsedUp_ThenTheErrorCarriesNoFrame)
+{
+  bench_t bench;
+  bench.start ();
+  bench.on_request (
+      [&bench] (bytes_t const &)
+        {
+          if (bench.requests ().size () == 1)
+            bench.reply (bytes ({ 0x01, 0x05, 0x01, 0x00 }), ms (0));
+        });
+  outcome_ptr const silent = run_one (
+      bench, with_policy (dt::make_exchange<pump::START_t> (std::uint8_t (1)),
+                          50, 1));
+  EXPECT_EQ (silent->error, protocol_errc::retries_exhausted);
+  EXPECT_EQ (bench.requests ().size (), 2u);
+  // The NAK of the first attempt is no part of an error that is not a NAK.
+  EXPECT_TRUE (silent->frame.empty ());
 }
 
 TEST (LumexDialogueReplyKindsTest,

@@ -54,13 +54,13 @@ struct tank_codec_t
 };
 
 LUMEX_PROTOCOL_LAYOUT (tank_status_t, (u8_, enum_<u8_, tank_state>, u16_le_),
-                       ("valve", "state", "level"));
+                       (valve, state, level));
 
 // The rows of every table of this file: keys in the first byte.
 // clang-format off
 #define TANK_ROWS(X, X_AS) \
   X (ACK, 0x06, "Accepted", (), (), (), ()) \
-  X (CLOCK, 0x11, "Set the clock", (u32_le_), ("seconds"), (), (idempotent)) \
+  X (CLOCK, 0x11, "Set the clock", (u32_le_), (seconds), (), (idempotent)) \
   X (STATUS, 0x12, "State", (), (), (tank_status_t), \
      (stream (100), edge_event<0, 0, 1> (), edge_event<0, 1, 0> ())) \
   X (LEVEL, 0x13, "Level", (), (), (u16_le_), (stream (500))) \
@@ -68,13 +68,13 @@ LUMEX_PROTOCOL_LAYOUT (tank_status_t, (u8_, enum_<u8_, tank_state>, u16_le_),
      (enables_stream<STATUS_t> ())) \
   X (ENABLE_LEVEL, 0x22, "Turn on the level", (), (), (u8_), \
      (enables_stream<LEVEL_t> ())) \
-  X (FILL, 0x31, "Fill", (u8_), ("amount"), (u8_), \
+  X (FILL, 0x31, "Fill", (u8_), (amount), (u8_), \
      (accepted_in (tank_state::idle))) \
-  X (DRAIN, 0x32, "Drain", (u8_), ("amount"), (u8_), \
+  X (DRAIN, 0x32, "Drain", (u8_), (amount), (u8_), \
      (accepted_in (tank_state::filling, tank_state::draining))) \
   X (QUERY, 0x33, "Query", (), (), (u8_), ()) \
   X (SLOW, 0x34, "One in 50 ms", (), (), (u8_), (min_interval (50))) \
-  X (ERASE, 0x35, "Erase", (u8_), ("block"), (u8_), (dangerous)) \
+  X (ERASE, 0x35, "Erase", (u8_), (block), (u8_), (dangerous)) \
   X (RETRIED, 0x36, "Sent again after a NAK", (), (), \
      (ack_nak<u8_, u16_le_>), (min_interval (50), retries (1))) \
   X (ORDERED, 0x37, "Answered by order", (), (), (u8_), \
@@ -86,21 +86,21 @@ LUMEX_PROTOCOL_LAYOUT (tank_status_t, (u8_, enum_<u8_, tank_state>, u16_le_),
   X (ORDERED_SLOW, 0x3B, "By order, one in 50 ms", (), (), (u8_), \
      (correlate (correlation::by_order), min_interval (50))) \
   X (CHANGED, 0x3C, "A value changed", (), (), (u8_), ()) \
-  X (SET_VALUE, 0x3D, "Answered by the change", (u8_), ("value"), (), \
+  X (SET_VALUE, 0x3D, "Answered by the change", (u8_), (value), (), \
      (reply_row<CHANGED_t> ())) \
   X (RETRIED_QUICK, 0x3E, "Sent again after a NAK, one in 10 ms", (), (), \
      (ack_nak<u8_, u16_le_>), (min_interval (10))) \
   X (NAK, 0x15, "Refused", (), (), (u8_), ()) \
   X (STOP, 0x40, "Stop, acknowledged by rows", (), (), \
      (ack_nak<ACK_t, NAK_t>), ()) \
-  X (PRIME, 0x41, "Prime, acknowledged by a row", (u16_le_), ("volume"), \
+  X (PRIME, 0x41, "Prime, acknowledged by a row", (u16_le_), (volume), \
      (two_phase<ACK_t, u16_le_>), ()) \
-  X (ECHOED, 0x42, "Set, echoed by order", (u8_), ("value"), \
+  X (ECHOED, 0x42, "Set, echoed by order", (u8_), (value), \
      (echo_set<u8_>), (correlate (correlation::by_order))) \
-  X (ZEROED, 0x43, "Set, zero refuses, by order", (u8_), ("value"), \
+  X (ZEROED, 0x43, "Set, zero refuses, by order", (u8_), (value), \
      (echo_zero_on_error<u8_>), (correlate (correlation::by_order))) \
   X (STATED, 0x44, "Set, the state instead of a refusal, by order", (u8_), \
-     ("value"), (state_instead_of_refusal<u8_>), \
+     (value), (state_instead_of_refusal<u8_>), \
      (correlate (correlation::by_order)))
 // clang-format on
 

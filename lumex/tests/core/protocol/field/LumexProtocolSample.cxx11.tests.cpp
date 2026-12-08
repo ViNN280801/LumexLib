@@ -77,11 +77,11 @@ struct two_items
 
 LUMEX_PROTOCOL_LAYOUT (stage_parts_t,
                        (bits_<u8_, 0, 4, stage>, bits_<u8_, 4, 2, narrow>),
-                       ("stage", "narrow"));
+                       (stage, narrow));
 
 LUMEX_PROTOCOL_LAYOUT (
     selected_t, (u8_, union_by_<field_<0>, case_<3, u8_>, case_<5, u16_le_>>),
-    ("selector", "item"));
+    (selector, item));
 
 // The discriminant is an enumeration: the first case whose value is no
 // enumerator cannot be sampled, the second one can.
@@ -89,7 +89,7 @@ LUMEX_PROTOCOL_LAYOUT (
     chosen_t,
     (enum_<u8_, stage>,
      union_by_<field_<0>, case_<5, u8_>, case_<3, u16_le_>>),
-    ("stage", "item"));
+    (stage, item));
 
 // The union sets field 0, which the computed count before it reads: the
 // count is right only after a second pass.
@@ -97,17 +97,17 @@ LUMEX_PROTOCOL_LAYOUT (
     two_pass_t,
     (u8_, computed_count_<u8_, count_from_<0>, 8>,
      union_by_<field_<0>, case_<5, u8_>, case_<6, u16_le_>>),
-    ("count", "items", "item"));
+    (count, items, item));
 
 // A nested message whose key is an enumeration without 0.
 LUMEX_PROTOCOL_LAYOUT (tunnel_t,
                        (u8_, nested_<inner_protocol, enum_<u8_, stage>>),
-                       ("lead", "inner"));
+                       (lead, inner));
 
 LUMEX_PROTOCOL_LAYOUT (computed_t,
                        (u8_, computed_count_<u8_, count_from_<0>, 4>,
                         computed_count_<u16_be_, two_items, 4>),
-                       ("count", "first", "second"));
+                       (count, first, second));
 
 // The first entry is read-only and the second one allows nothing below 5.
 // clang-format off
@@ -132,14 +132,14 @@ LUMEX_PROTOCOL_LAYOUT (report_t,
                        (registry::registry_key_<sample_registry, u8_>,
                         registry::registry_value_<sample_registry, 0, i16_le_,
                                                   registry::access_t::read>),
-                       ("parameter", "value"));
+                       (parameter, value));
 
 // clang-format off
 #define SAMPLE_ROWS(X, X_AS) \
   X (SET_PARAMETER, 0x01, "Write a parameter", \
      (registry_key_<sample_registry, u8_>, \
       registry_value_<sample_registry, 0, i16_le_>), \
-     ("parameter", "value"), (report_t), ())
+     (parameter, value), (report_t), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (sample_protocol, codec, header, SAMPLE_ROWS);
 } // namespace sample_tables

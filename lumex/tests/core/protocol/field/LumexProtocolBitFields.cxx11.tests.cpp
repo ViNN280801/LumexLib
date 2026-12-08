@@ -50,7 +50,7 @@ enum class lamp : std::uint8_t
 LUMEX_PROTOCOL_LAYOUT (motor_parts_t,
                        (bits_<u16_le_, 0, 12>, bits_<u16_le_, 12, 3, lamp>,
                         bits_<u16_le_, 15, 1, bool>),
-                       ("position", "lamp", "busy"));
+                       (position, lamp, busy));
 } // namespace
 
 TEST (LumexProtocolBitFieldsTest,

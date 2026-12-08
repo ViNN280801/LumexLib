@@ -59,19 +59,19 @@ struct text_header
 // FIRST and SECOND have the same fields: only the key tells them apart.
 // clang-format off
 #define DISPATCH_ROWS(X, X_AS) \
-  X (FIRST, 0x10, "First", (u8_), ("a"), (u8_), ()) \
-  X (SECOND, 0x20, "Second", (u8_), ("b"), (u16_be_), ()) \
-  X (QUIET, 0x30, "Without a reply", (u16_le_), ("c"), (), ()) \
+  X (FIRST, 0x10, "First", (u8_), (a), (u8_), ()) \
+  X (SECOND, 0x20, "Second", (u8_), (b), (u16_be_), ()) \
+  X (QUIET, 0x30, "Without a reply", (u16_le_), (c), (), ()) \
   X (ACKED, 0x40, "A reply of the dialogue", (), (), (ack_nak<u8_, u8_>), \
      ()) \
   X (BY_SESSION, 0x50, "A reply chosen by the session", (), (), \
      (union_by_context_<panel_kind, case_<1, u8_>, case_<2, u16_be_> >), ()) \
   X (PICK, 0x60, "A request chosen by the session", \
      (union_by_context_<panel_kind, case_<1, u8_>, case_<2, u16_be_> >), \
-     ("choice"), (), ())
+     (choice), (), ())
 #define PREFIX_ROWS(X, X_AS) \
-  X_AS (SHORT, "NM", "NM", "The shorter key", (u8_), ("a"), (u8_), ()) \
-  X_AS (LONG, "NMX", "NMX", "The longer key", (u8_), ("a"), (u8_), ())
+  X_AS (SHORT, "NM", "NM", "The shorter key", (u8_), (a), (u8_), ()) \
+  X_AS (LONG, "NMX", "NMX", "The longer key", (u8_), (a), (u8_), ())
 #define NO_ROWS(X, X_AS)
 // clang-format on
 

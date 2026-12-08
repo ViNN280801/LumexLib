@@ -23,7 +23,7 @@ struct header
 
 // A synthetic two-row table of an invented device.
 #define UMBRELLA_ROWS(X, X_AS)                                                \
-  X (HELLO, 0x10, "Greeting", (u8_<>), ("version"), (), (idempotent))         \
+  X (HELLO, 0x10, "Greeting", (u8_<>), (version), (), (idempotent))           \
   X_AS (BYE, "bye!", 0x11, "Farewell", (), (), (), (timeout (50)))
 
 LUMEX_PROTOCOL_DEFINE (umbrella_protocol, codec, header, UMBRELLA_ROWS);

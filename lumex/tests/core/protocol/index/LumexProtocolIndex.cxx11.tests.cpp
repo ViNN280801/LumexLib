@@ -57,7 +57,7 @@ struct second_byte_header
 
 // clang-format off
 #define OFFSET_ROWS(X, X_AS) \
-  X (FIRST, 0x0102, "First", (u8_), ("value"), (), ()) \
+  X (FIRST, 0x0102, "First", (u8_), (value), (), ()) \
   X (SECOND, 0x0A0B, "Second", (), (), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (offset_protocol, tables::codec, second_byte_header,

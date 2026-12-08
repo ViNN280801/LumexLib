@@ -149,7 +149,8 @@ struct record_assign<Record,
         = { true,
             (ok = ok
                   && ::lumex::core::protocol::field::impl_of<
-                      typename Record::template field_at<I>::type>::type::
+                      typename ::lumex::core::protocol::field::record_field_at<
+                          I, Record>::type>::type::
                       assign (::lumex::core::protocol::field::get<I> (record),
                               args))... };
     (void)results;
@@ -165,13 +166,39 @@ struct layout_of : detail::header_layout<typename P::header_type>
 {
 };
 
-/// @brief `request_of<Row>::type`: the record of the request fields of a
-/// row.
+namespace detail
+{
+// The request of a row: the member template lumex_request_value of a row that
+// names its fields (the table macros) over the record when it has a field,
+// the record itself otherwise.
+template <typename Row, typename Record,
+          bool HasFields = (Row::fields_type::count::value > 0),
+          typename = void>
+struct request_value_select
+{
+  using type = Record;
+};
+
+template <typename Row, typename Record>
+struct request_value_select<
+    Row, Record, true,
+    typename ::lumex::core::protocol::field::detail::voider<
+        typename Row::template lumex_request_value<Record>>::type>
+{
+  using type = typename Row::template lumex_request_value<Record>;
+};
+} // namespace detail
+
+/// @brief `request_of<Row>::type`: the value of the request fields of a
+/// row: their record with one accessor pair per field name when the row has
+/// fields (`request.brightness ()`; `field::get<I> (request)` is the same
+/// object).
 template <typename Row> struct request_of
 {
-  /// The record.
-  using type = typename ::lumex::core::protocol::field::record_of<
-      typename Row::fields_type>::type;
+  /// The value.
+  using type = typename detail::request_value_select<
+      Row, typename ::lumex::core::protocol::field::record_of<
+               typename Row::fields_type>::type>::type;
 };
 
 /// @brief `reply_value_of<Row>::type`: the value of the reply of a row (a
@@ -243,8 +270,10 @@ decode_result_t<typename request_of<Row>::type>
 make_request (Args const &...args)
 {
   using record_type = typename request_of<Row>::type;
-  static_assert (sizeof...(Args) == record_type::size::value,
-                 "LUMEX_PROTOCOL: give one argument per field of the row");
+  static_assert (
+      sizeof...(Args)
+          == ::lumex::core::protocol::field::record_size<record_type>::value,
+      "LUMEX_PROTOCOL: give one argument per field of the row");
   record_type record = record_type ();
   if (!detail::record_assign<
           record_type, ::lumex::core::utility::sequence::make_index_sequence<

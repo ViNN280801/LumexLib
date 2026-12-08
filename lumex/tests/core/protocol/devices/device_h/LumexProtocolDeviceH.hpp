@@ -70,53 +70,52 @@ LUMEX_PROTOCOL_LAYOUT (
     work_value_t,
     (registry::registry_key_<h_work, u8_, u8_>,
      registry::registry_value_<h_work, 0, i16_le_, registry::access_t::read>),
-    ("parameter", "value"));
+    (parameter, value));
 
-LUMEX_PROTOCOL_LAYOUT (serial_t, (i32_le_), ("serial"));
+LUMEX_PROTOCOL_LAYOUT (serial_t, (i32_le_), (serial));
 LUMEX_PROTOCOL_LAYOUT (full_info_t,
                        (u8_, u8_, u8_, u8_, u8_, u8_, u8_, u8_, u32_le_),
-                       ("model", "firmware", "revision", "hardware", "year",
-                        "month", "day", "configuration", "serial"));
+                       (model, firmware, revision, hardware, year, month, day,
+                        configuration, serial));
 LUMEX_PROTOCOL_LAYOUT (info_t, (by_length_<5, serial_t, full_info_t>),
-                       ("information"));
+                       (information));
 
 LUMEX_PROTOCOL_LAYOUT (
     h_measurement_t,
     (u32_le_<unit::millisecond>,
      i32_le_<scale<std::ratio<1, 1000>>, unit::milli_absorbance>, i32_le_,
      i32_le_),
-    ("time", "absorbance", "photo", "reference"));
+    (time, absorbance, photo, reference));
 
 LUMEX_PROTOCOL_LAYOUT (scan_t,
                        (u32_le_<unit::millisecond>,
                         i32_le_<scale<std::ratio<1, 100>>, unit::nanometer>,
                         i32_le_, i32_le_),
-                       ("time", "wavelength", "photo", "reference"));
+                       (time, wavelength, photo, reference));
 
 // The mode flags of the main unit (bits 4 to 6 are not used).
 LUMEX_PROTOCOL_LAYOUT (mode_flags_t,
                        (mask_<u8_, 0x01, bool>, mask_<u8_, 0x02, bool>,
                         mask_<u8_, 0x04, bool>, mask_<u8_, 0x08, bool>,
                         mask_<u8_, 0x80, bool>),
-                       ("external", "analysis", "self_test", "calibration",
-                        "valve"));
-LUMEX_PROTOCOL_LAYOUT (main_state_t, (split_<u8_, mode_flags_t>), ("mode"));
+                       (external, analysis, self_test, calibration, valve));
+LUMEX_PROTOCOL_LAYOUT (main_state_t, (split_<u8_, mode_flags_t>), (mode));
 LUMEX_PROTOCOL_LAYOUT (unit_state_t,
                        (union_by_<u8_, case_<0xAD /*@r04*/, main_state_t>>),
-                       ("unit"));
+                       (unit));
 
 // A packet of the internal bus: identifier, type, length, eight data bytes
 // and the time of the packet.
 LUMEX_PROTOCOL_LAYOUT (bus_packet_t,
                        (u16_le_, u8_, u8_, array_<u8_, 8>,
                         u32_le_<unit::millisecond>),
-                       ("identifier", "type", "length", "data", "time"));
+                       (identifier, type, length, data, time));
 
 // h_can: the status messages inside the data of a bus packet.
 LUMEX_PROTOCOL_LAYOUT (status_a_flags_t,
                        (bits_<u8_, 0, 6, status_a_state>,
                         bits_<u8_, 6, 1, bool>, bits_<u8_, 7, 1, bool>),
-                       ("state", "flag_1", "flag_2"));
+                       (state, flag_1, flag_2));
 
 struct status_header
 {
@@ -127,27 +126,27 @@ struct status_header
 #define DEVICE_H_CAN_ROWS(X, X_AS) \
   X (status_a, 'Q' /*@r11*/, "Status message A", \
      (split_<u8_, status_a_flags_t>, u8_, i16_le_, i16_le_), \
-     ("state", "value_1", "value_2", "value_3"), (), ()) \
+     (state, value_1, value_2, value_3), (), ()) \
   X (status_b, 'N' /*@r11*/, "Status message B", (array_<u8_, 6>), \
-     ("state"), (), ())
+     (state), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (h_can, codec, status_header, DEVICE_H_CAN_ROWS);
 
 /// The data of a status packet: a flag byte, then a message of h_can.
 LUMEX_PROTOCOL_LAYOUT (status_data_t, (u8_, nested_<h_can, char_>),
-                       ("flag", "status"));
+                       (flag, status));
 
 // clang-format off
 #define DEVICE_H_ROWS(X, X_AS) \
   X (query_ad, 0xAD /*@r04*/, "Instrument information", (), (), (info_t), \
      (idempotent, timeout (1000))) \
   X (set_65, 0x65 /*@r04*/, "Control mode", (enum_<u8_, control>), \
-     ("control"), (enum_<u8_, control>), (timeout (1000))) \
+     (control), (enum_<u8_, control>), (timeout (1000))) \
   X (param_set_3f, 0x3F /*@r04*/, "Work parameter of a unit", \
      (registry_key_<h_work, u8_, u8_>, registry_value_<h_work, 0, i16_le_>), \
-     ("parameter", "value"), (work_value_t), (timeout (1000))) \
+     (parameter, value), (work_value_t), (timeout (1000))) \
   X (param_get_d1, 0xD1 /*@r04*/, "Read a work parameter of a unit", \
-     (registry_key_<h_work, u8_, u8_>), ("parameter"), (work_value_t), \
+     (registry_key_<h_work, u8_, u8_>), (parameter), (work_value_t), \
      (idempotent, timeout (1000))) \
   X (stream_27, 0x27 /*@r04*/, "Measurement result", (), (), \
      (h_measurement_t), (stream (100))) \

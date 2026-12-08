@@ -57,14 +57,14 @@ LUMEX_PROTOCOL_REGISTRY (work, WORK_PARAMS);
 
 LUMEX_PROTOCOL_LAYOUT (info_t,
                        (u8_, i32_le_, i32_le_<unit::millisecond>, u8_, u8_),
-                       ("type", "serial", "resource", "sw", "sub"));
+                       (type, serial, resource, sw, sub));
 
-LUMEX_PROTOCOL_LAYOUT (counters_t, (array_<u16_le_, 10>), ("counters"));
+LUMEX_PROTOCOL_LAYOUT (counters_t, (array_<u16_le_, 10>), (counters));
 
 LUMEX_PROTOCOL_LAYOUT (pulse_t,
                        (f32_le_<unit::microvolt>, f32_le_<unit::microvolt>,
                         f32_le_<unit::microvolt>),
-                       ("ch_a", "ch_b", "ch_c"));
+                       (ch_a, ch_b, ch_c));
 
 /// The counts of the converter times the step of the converter are volts.
 LUMEX_PROTOCOL_LAYOUT (
@@ -73,16 +73,15 @@ LUMEX_PROTOCOL_LAYOUT (
      u32_le_<scale<std::ratio<2551021, 10000000000000>>, unit::volt>,
      u32_le_<scale<std::ratio<2551021, 10000000000000>>, unit::volt>,
      u32_le_<scale<std::ratio<2551021, 10000000000000>>, unit::volt>),
-    ("time", "ch_a", "ch_b", "ch_c"));
+    (time, ch_a, ch_b, ch_c));
 
-LUMEX_PROTOCOL_LAYOUT (fault_t, (u8_, optional_tail_<u16_le_>),
-                       ("code", "value"));
+LUMEX_PROTOCOL_LAYOUT (fault_t, (u8_, optional_tail_<u16_le_>), (code, value));
 
 LUMEX_PROTOCOL_LAYOUT (
     work_value_t,
     (registry::registry_key_<work, u8_>, u8_,
      registry::registry_value_<work, 0, u16_le_, registry::access_t::read>),
-    ("parameter", "zero", "value"));
+    (parameter, zero, value));
 
 // clang-format off
 #define DEVICE_I_ROWS(X, X_AS) \
@@ -91,27 +90,27 @@ LUMEX_PROTOCOL_LAYOUT (
   X (report_65, 0x65 /*@r04*/, "Report the link counters", (), (), (counters_t), \
      (stream (1000))) \
   X (start_3f, 0x3F /*@r04*/, "Start or stop a run", (enum_<u8_, run_state>), \
-     ("state"), (), ()) \
+     (state), (), ()) \
   X (event_72, 0x72 /*@r04*/, "Make one pulse", (), (), (pulse_t), ()) \
   X (event_27, 0x27 /*@r04*/, "Report a measurement", (), (), (counts_t), \
      (stream (250))) \
-  X (set_38, 0x38 /*@r04*/, "Enable the status messages", (u8_), ("enable"), (), ()) \
+  X (set_38, 0x38 /*@r04*/, "Enable the status messages", (u8_), (enable), (), ()) \
   X (query_4b, 0x4B /*@r04*/, "Query the status", (), (), (u16_le_), (idempotent)) \
   X (error_f8, 0xF8 /*@r04*/, "Report an error", (), (), (fault_t), ()) \
-  X (set_b2, 0xB2 /*@r04*/, "Lock the keyboard", (u8_), ("lock"), (), ()) \
+  X (set_b2, 0xB2 /*@r04*/, "Lock the keyboard", (u8_), (lock), (), ()) \
   X (query_c7, 0xC7 /*@r04*/, "Query the keyboard", (), (), (u8_), (idempotent)) \
   X (param_get_bb, 0xBB /*@r04*/, "Read a working parameter", \
-     (registry_key_<work, u8_>), ("parameter"), (work_value_t), \
+     (registry_key_<work, u8_>), (parameter), (work_value_t), \
      (idempotent)) \
   X (param_set_00, 0x00 /*@r04*/, "Write a working parameter", \
      (registry_key_<work, u8_>, u8_, registry_value_<work, 0, u16_le_>), \
-     ("parameter", "zero", "value"), (), ()) \
+     (parameter, zero, value), (), ()) \
   X (query_8b, 0x8B /*@r04*/, "Query the state of the device", (), (), (u8_), \
      (idempotent)) \
   X (debug_99, 0x99 /*@r04*/, "Report the debug word", (), (), (u32_le_), \
      (stream (600))) \
   X (switch_back_7b, 0x7B /*@r37*/, "Switch back to the other protocol", \
-     (u8_, u8_, u8_, u8_), ("m1", "m2", "m3", "m4"), (), (dangerous))
+     (u8_, u8_, u8_, u8_), (m1, m2, m3, m4), (), (dangerous))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (device_i, codec, plain_header, DEVICE_I_ROWS);
 
@@ -120,7 +119,7 @@ LUMEX_PROTOCOL_DEFINE (device_i, codec, plain_header, DEVICE_I_ROWS);
 // clang-format off
 #define ALT_I_ROWS(X, X_AS) \
   X (switch_f7, 0xF7 /*@r37*/, "Switch to the main protocol", \
-     (u8_, u8_, u8_, u8_, u8_), ("m1", "m2", "m3", "m4", "end"), (), \
+     (u8_, u8_, u8_, u8_, u8_), (m1, m2, m3, m4, end), (), \
      (dangerous))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (alt_i, codec, plain_header, ALT_I_ROWS);

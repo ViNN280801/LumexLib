@@ -58,15 +58,15 @@ LUMEX_PROTOCOL_LAYOUT (
     parameter_t,
     (registry::registry_key_<probe, u8_>,
      registry::registry_value_<probe, 0, i32_le_, registry::access_t::read>),
-    ("parameter", "value"));
+    (parameter, value));
 
 // clang-format off
 #define PROBE_ROWS(X, X_AS) \
   X (SET_PARAMETER, 0x20, "Write a parameter", \
      (registry_key_<probe, u8_>, registry_value_<probe, 0, i32_le_>), \
-     ("parameter", "value"), (), ()) \
+     (parameter, value), (), ()) \
   X (GET_PARAMETER, 0x21, "Read a parameter", \
-     (registry_key_<probe, u8_>), ("parameter"), (parameter_t), (idempotent))
+     (registry_key_<probe, u8_>), (parameter), (parameter_t), (idempotent))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (probe_hub_v1, codec, header, PROBE_ROWS);
 } // namespace probe_hub

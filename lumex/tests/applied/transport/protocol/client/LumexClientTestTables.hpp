@@ -64,17 +64,17 @@ struct mixer_header_t
 /// The session value that chooses the layout of the reply of SHAPE.
 LUMEX_PROTOCOL_CONTEXT_KEY (mixer_form);
 
-LUMEX_PROTOCOL_LAYOUT (small_t, (u8_), ("a"));
-LUMEX_PROTOCOL_LAYOUT (wide_t, (u16_le_), ("a"));
+LUMEX_PROTOCOL_LAYOUT (small_t, (u8_), (a));
+LUMEX_PROTOCOL_LAYOUT (wide_t, (u16_le_), (a));
 LUMEX_PROTOCOL_LAYOUT (
     shape_t,
     (union_by_context_<mixer_form, case_<0, small_t>, case_<1, wide_t>>),
-    ("form"));
+    (form));
 LUMEX_PROTOCOL_LAYOUT (info_t, (text_<8>, u16_le_, u8_, u8_),
-                       ("model", "firmware", "layer", "form"));
-LUMEX_PROTOCOL_LAYOUT (reject_t, (u8_, u16_le_), ("code", "detail"));
-LUMEX_PROTOCOL_LAYOUT (change_t, (u8_, u16_le_), ("parameter", "value"));
-LUMEX_PROTOCOL_LAYOUT (level_t, (u8_, u8_), ("state", "level"));
+                       (model, firmware, layer, form));
+LUMEX_PROTOCOL_LAYOUT (reject_t, (u8_, u16_le_), (code, detail));
+LUMEX_PROTOCOL_LAYOUT (change_t, (u8_, u16_le_), (parameter, value));
+LUMEX_PROTOCOL_LAYOUT (level_t, (u8_, u8_), (state, level));
 
 // clang-format off
 #define MIXER_ROWS(X, X_AS) \
@@ -87,29 +87,29 @@ LUMEX_PROTOCOL_LAYOUT (level_t, (u8_, u8_), ("state", "level"));
   X (PICK, 0x31, "Answered by what the matcher takes", (), (), (u8_), \
      (match_with (&match_seven))) \
   X (PING, 0x20, "Liveness", (), (), (u8_), (timeout (300), retries (2))) \
-  X (RATE, 0x21, "Set the rate", (u8_), ("rate"), (u8_), ()) \
-  X (PAIR, 0x22, "Two arguments", (u8_, u16_le_), ("a", "b"), (u16_le_), ()) \
+  X (RATE, 0x21, "Set the rate", (u8_), (rate), (u8_), ()) \
+  X (PAIR, 0x22, "Two arguments", (u8_, u16_le_), (a, b), (u16_le_), ()) \
   X (SHAPE, 0x23, "Depends on the session", (), (), (shape_t), ()) \
-  X (MOVE, 0x24, "Move", (u8_), ("target"), (ack_nak<u8_, reject_t>), ()) \
-  X (PRIME, 0x25, "Prime", (u16_le_), ("volume"), \
+  X (MOVE, 0x24, "Move", (u8_), (target), (ack_nak<u8_, reject_t>), ()) \
+  X (PRIME, 0x25, "Prime", (u16_le_), (volume), \
      (two_phase<ACK_t, u16_le_>), (timeout (400))) \
-  X (FLOW, 0x26, "Set the flow", (u16_le_), ("flow"), (echo_set<u16_le_>), ()) \
-  X (LIMIT, 0x27, "Set the limit", (u8_), ("limit"), \
+  X (FLOW, 0x26, "Set the flow", (u16_le_), (flow), (echo_set<u16_le_>), ()) \
+  X (LIMIT, 0x27, "Set the limit", (u8_), (limit), \
      (echo_zero_on_error<u8_>), ()) \
-  X (MODE, 0x28, "Set the mode", (u8_), ("mode"), \
+  X (MODE, 0x28, "Set the mode", (u8_), (mode), \
      (state_instead_of_refusal<u8_>), ()) \
-  X (WRITE, 0x29, "Write", (u8_, u16_le_), ("parameter", "value"), (), \
+  X (WRITE, 0x29, "Write", (u8_, u16_le_), (parameter, value), (), \
      (reply_row<CHANGE_t> ())) \
-  X (RUN, 0x2A, "Run, no reply", (u8_), ("speed"), (), ()) \
-  X (ERASE, 0x2B, "Erase", (u8_), ("block"), (u8_), (dangerous)) \
+  X (RUN, 0x2A, "Run, no reply", (u8_), (speed), (), ()) \
+  X (ERASE, 0x2B, "Erase", (u8_), (block), (u8_), (dangerous)) \
   X_AS (WIPE, "DELETE ALL", 0x2C, "Wipe", (), (), (u8_), (dangerous)) \
-  X_AS (PEEK, "PEEK-ONE", 0x2D, "Peek", (u8_), ("at"), (u8_), ()) \
+  X_AS (PEEK, "PEEK-ONE", 0x2D, "Peek", (u8_), (at), (u8_), ()) \
   X (OLD, 0x2E, "An old row", (), (), (u8_), (firmware (1, 9))) \
   X (NEW, 0x2F, "A new row", (), (), (u8_), (firmware (20, 99)))
 #define MIXER_V1_ROWS(X, X_AS) \
   X (ONLY_V1, 0x40, "Only the first layer", (), (), (u8_), ())
 #define MIXER_V2_ROWS(X, X_AS) \
-  X (ONLY_V2, 0x41, "Only the second layer", (u8_), ("a"), (u16_le_), ()) \
+  X (ONLY_V2, 0x41, "Only the second layer", (u8_), (a), (u16_le_), ()) \
   X (PING, 0x42, "Liveness, another key", (), (), (u16_le_), ())
 // clang-format on
 
@@ -195,7 +195,7 @@ struct patient_header_t
       = dialogue::options<dialogue::late_reply_window_ms<300>>;
 };
 
-LUMEX_PROTOCOL_LAYOUT (who_t, (u8_), ("layer"));
+LUMEX_PROTOCOL_LAYOUT (who_t, (u8_), (layer));
 
 // clang-format off
 #define PLAIN_ROWS(X, X_AS) \
@@ -235,7 +235,7 @@ struct paced_header_t
 
 // clang-format off
 #define PACED_ROWS(X, X_AS) \
-  X (PACED, 0x07, "Paced", (u8_), ("a"), (), (min_interval (200)))
+  X (PACED, 0x07, "Paced", (u8_), (a), (), (min_interval (200)))
 // clang-format on
 
 LUMEX_PROTOCOL_EXTEND_FRAMED (paced_a_t, plain_t, codec_t, paced_header_t,
@@ -317,7 +317,7 @@ struct lone_header_t
 #define SPEC_NAMED_ROWS(X, X_AS) \
   X (ASK, 0x01, "Ask", (), (), (u8_), ()) \
   X_AS (SHUT, "close", 0x02, "Shut", (), (), (u8_), ()) \
-  X_AS (ATTACH, "on", 0x03, "Attach", (u8_), ("what"), (u8_), ())
+  X_AS (ATTACH, "on", 0x03, "Attach", (u8_), (what), (u8_), ())
 // A row for each name client<P> declares (public and private, functions,
 // templates, types, data, the class name): no client can be made of this
 // table, the tests read the check on it.

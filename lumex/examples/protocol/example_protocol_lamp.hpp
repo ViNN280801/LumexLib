@@ -110,12 +110,12 @@ struct lamp_identity_t
   read (Reply const &who,
         lumex::applied::transport::protocol::identity_t &identity)
   {
-    if (field::get<0> (who) == 0)
+    if (who.model () == 0)
       return lumex::core::protocol::error::make_error_code (
           lumex::core::protocol::error::protocol_errc::invalid_value);
-    identity.model = "StageLamp-" + std::to_string (int (field::get<0> (who)));
-    identity.firmware = field::get<1> (who);
-    identity.serial_number = std::to_string (int (field::get<2> (who)));
+    identity.model = "StageLamp-" + std::to_string (int (who.model ()));
+    identity.firmware = who.firmware ();
+    identity.serial_number = std::to_string (int (who.serial ()));
     return std::error_code ();
   }
 };
@@ -151,25 +151,25 @@ struct binary_header : lamp_dialogue_t
 
 /// What WHO answers: the model number, the firmware and the serial number.
 LUMEX_PROTOCOL_LAYOUT (who_t, (u8_, u16_be_, u16_be_),
-                       ("model", "firmware", "serial"));
+                       (model, firmware, serial));
 
 /// What the lamp is doing: the state, the brightness and the hours lit.
 LUMEX_PROTOCOL_LAYOUT (status_t,
                        (enum_<u8_, run_state>,
                         u16_be_<scale<std::ratio<1, 10>>, unit::percent>,
                         u32_be_),
-                       ("state", "brightness", "hours"));
+                       (state, brightness, hours));
 
 /// The level the device reports by itself.
 LUMEX_PROTOCOL_LAYOUT (level_t,
                        (u16_be_<scale<std::ratio<1, 10>>, unit::percent>, u8_),
-                       ("brightness", "temperature"));
+                       (brightness, temperature));
 
 /// The parts of the reply of START: the channel that was started, or why it
 /// was not (a code and a detail). They differ in shape, so a client tells
 /// them apart.
-LUMEX_PROTOCOL_LAYOUT (started_t, (u8_), ("channel"));
-LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_be_), ("code", "detail"));
+LUMEX_PROTOCOL_LAYOUT (started_t, (u8_), (channel));
+LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_be_), (code, detail));
 
 // clang-format off
 #define LAMP_ROWS(X, X_AS) \
@@ -178,12 +178,12 @@ LUMEX_PROTOCOL_LAYOUT (refusal_t, (u8_, u16_be_), ("code", "detail"));
      (idempotent, retries (2))) \
   X (SET_LEVEL, 0x11, "Set the brightness", \
      (u16_be_<scale<std::ratio<1, 10> >, unit::percent>), \
-     ("brightness"), (status_t), (accepted_in (state::off, state::warming))) \
-  X (START, 0x12, "Start a channel", (u8_), ("channel"), \
+     (brightness), (status_t), (accepted_in (state::off, state::warming))) \
+  X (START, 0x12, "Start a channel", (u8_), (channel), \
      (ack_nak<started_t, refusal_t>), (accepted_in (state::off))) \
   X (STOP, 0x13, "Stop", (), (), (status_t), ()) \
   X (LEVEL, 0x20, "Level report", (), (), (level_t), (stream (100))) \
-  X_AS (ERASE_LOG, "DELETE", 0x7F, "Erase the log of a slot", (u8_), ("slot"), \
+  X_AS (ERASE_LOG, "DELETE", 0x7F, "Erase the log of a slot", (u8_), (slot), \
         (status_t), (dangerous))
 #define NO_ROWS(X, X_AS)
 // clang-format on
@@ -213,9 +213,9 @@ show_status (
     lumex::applied::transport::protocol::reply_of<typename P::STATUS_t> const
         &status)
 {
-  return std::string ("state ") + to_string (field::get<0> (status))
-         + ", brightness " + number (field::get<1> (status).value ()) + " %, "
-         + std::to_string (field::get<2> (status)) + " h lit";
+  return std::string ("state ") + to_string (status.state ()) + ", brightness "
+         + number (status.brightness ().value ()) + " %, "
+         + std::to_string (status.hours ()) + " h lit";
 }
 
 /// The reply of WHO that makes the simulator a lamp of this model, firmware
@@ -225,9 +225,9 @@ lumex::applied::transport::protocol::reply_of<typename P::WHO_t>
 who_reply (std::uint8_t model, std::uint16_t firmware, std::uint16_t serial)
 {
   lumex::applied::transport::protocol::reply_of<typename P::WHO_t> who;
-  field::get<0> (who) = model;
-  field::get<1> (who) = firmware;
-  field::get<2> (who) = serial;
+  who.model () = model;
+  who.firmware () = firmware;
+  who.serial () = serial;
   return who;
 }
 } // namespace lamp

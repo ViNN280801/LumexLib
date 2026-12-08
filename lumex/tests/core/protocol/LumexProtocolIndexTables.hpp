@@ -139,39 +139,38 @@ LUMEX_PROTOCOL_REGISTRY (odd, FLOAT_PARAMS);
 // clang-format on
 LUMEX_PROTOCOL_REGISTRY (clashing, CLASH_PARAMS);
 
-LUMEX_PROTOCOL_LAYOUT (state_t, (enum_<u8_, widget_mode>, u8_),
-                       ("mode", "level"));
+LUMEX_PROTOCOL_LAYOUT (state_t, (enum_<u8_, widget_mode>, u8_), (mode, level));
 
 LUMEX_PROTOCOL_LAYOUT (
     parameter_t,
     (registry::registry_key_<lamp, u8_>,
      registry::registry_value_<lamp, 0, i32_le_, registry::access_t::read>),
-    ("parameter", "value"));
+    (parameter, value));
 
 // clang-format off
 #define WIDGET_ROWS(X, X_AS) \
   X (PING, 0x01, "Liveness check", (), (), (), (idempotent)) \
   X (SET_SPEED, 0x02, "Set the speed", \
-     (u16_le_<scale<std::ratio<1, 10> >, unit::rpm>), ("speed"), (), \
+     (u16_le_<scale<std::ratio<1, 10> >, unit::rpm>), (speed), (), \
      (timeout (500), retries (2))) \
   X (STATUS, 0x03, "Read the state", (), (), (state_t), \
      (accepted_in (widget_state::idle, widget_state::running))) \
-  X (READ_TEMP, 0x04, "Read the temperature", (u8_), ("channel"), \
+  X (READ_TEMP, 0x04, "Read the temperature", (u8_), (channel), \
      (i16_be_<scale<std::ratio<1, 100> >, unit::degree_celsius>), \
      (log_level (level::info))) \
   X_AS (ERASE, "DELETE", 0x05, "Erase the log", (), (), (), (dangerous)) \
   X (TICK, 0x06, "Periodic state", (), (), (state_t), (stream (100))) \
   X (SET_PARAMETER, 0x20, "Write a parameter", \
      (registry_key_<lamp, u8_>, registry_value_<lamp, 0, i32_le_>), \
-     ("parameter", "value"), (), ()) \
+     (parameter, value), (), ()) \
   X (GET_PARAMETER, 0x21, "Read a parameter", \
-     (registry_key_<lamp, u8_>), ("parameter"), (parameter_t), ())
+     (registry_key_<lamp, u8_>), (parameter), (parameter_t), ())
 // A newer firmware: the speed has a finer scale, one new row.
 #define WIDGET_V2_ROWS(X, X_AS) \
   X (SET_SPEED, 0x02, "Set the speed", \
-     (u16_le_<scale<std::ratio<1, 100> >, unit::rpm>), ("speed"), (), \
+     (u16_le_<scale<std::ratio<1, 100> >, unit::rpm>), (speed), (), \
      (timeout (500), retries (2))) \
-  X (FLASH, 0x07, "Flash the lamp", (u8_<unit::count>), ("times"), (), \
+  X (FLASH, 0x07, "Flash the lamp", (u8_<unit::count>), (times), (), \
      (firmware (2, 9), model ("A")))
 #define NO_ROWS(X, X_AS)
 // clang-format on
@@ -184,7 +183,7 @@ LUMEX_PROTOCOL_EXTEND_FRAMED (widget_text, widget, codec, text_header,
 // Rows with a text key (a mnemonic), tokenized.
 // clang-format off
 #define MNEMONIC_ROWS(X, X_AS) \
-  X (AZ, "AZ", "Start the wash", (u8_), ("cycles"), (), ()) \
+  X (AZ, "AZ", "Start the wash", (u8_), (cycles), (), ()) \
   X (BY, "BY", "Stop", (), (), (u16_le_), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (washer, codec, text_header, MNEMONIC_ROWS);
@@ -219,7 +218,7 @@ struct pair_header
 
 // clang-format off
 #define PAIR_ROWS(X, X_AS) \
-  X (WARM, pair_key (3, 5), "Warm", (u8_), ("seconds"), (), ()) \
+  X (WARM, pair_key (3, 5), "Warm", (u8_), (seconds), (), ()) \
   X (COOL, pair_key (3, 6), "Cool", (), (), (u8_), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (pairs, codec, pair_header, PAIR_ROWS);
@@ -247,9 +246,9 @@ LUMEX_PROTOCOL_DEFINE (same_text, codec, text_header, SAME_TEXT_ROWS);
 // Texts, a scale that is not decimal, a description with several lines.
 // clang-format off
 #define NOTE_ROWS(X, X_AS) \
-  X (NOTE, 0x50, "Note", (token_), ("text"), (), ()) \
-  X (LABEL, 0x51, "Label", (text_<8>), ("text"), (), ()) \
-  X (THIRD, 0x52, "Third", (u16_le_<scale<std::ratio<1, 3> > >), ("third"), \
+  X (NOTE, 0x50, "Note", (token_), (text), (), ()) \
+  X (LABEL, 0x51, "Label", (text_<8>), (text), (), ()) \
+  X (THIRD, 0x52, "Third", (u16_le_<scale<std::ratio<1, 3> > >), (third), \
      (), ()) \
   X (MULTI, 0x53, "Title\n# Heading\n- item", (), (), (), ())
 // clang-format on
@@ -294,13 +293,13 @@ LUMEX_PROTOCOL_DEFINE (clash_name, codec, widget_header, CLASH_NAME_ROWS);
 LUMEX_PROTOCOL_LAYOUT (points_t,
                        (array_<u16_le_, 2>,
                         optional_tail_<u8_, u8_<unit::percent>>),
-                       ("pair", "tail"));
+                       (pair, tail));
 
 // clang-format off
 #define GADGET_ROWS(X, X_AS) \
   X (PING, 0x01, "Liveness check", (), (), (), (idempotent)) \
   X (SET_SPEED, 0x02, "Set the speed", \
-     (u16_le_<scale<std::ratio<1, 10> >, unit::rpm>), ("speed"), (), \
+     (u16_le_<scale<std::ratio<1, 10> >, unit::rpm>), (speed), (), \
      (timeout (500), retries (2))) \
   X (STATUS, 0x03, "Read the state | now", (), (), (state_t), \
      (accepted_in (widget_state::idle), \
@@ -362,7 +361,7 @@ struct header
 
 // clang-format off
 #define DIALOGUE_ROWS(X, X_AS) \
-  X (START, 0x01, "Start", (u8_), ("channel"), (ack_nak<u8_, u16_le_>), \
+  X (START, 0x01, "Start", (u8_), (channel), (ack_nak<u8_, u16_le_>), \
      (rate_limit (50), timeout (200))) \
   X (STOP, 0x02, "Stop", (), (), (u8_), ())
 // clang-format on
@@ -478,7 +477,7 @@ struct header_t
 
 // clang-format off
 #define HOOKED_ROWS(X, X_AS) \
-  X (ASK, 0x01, "Ask", (u8_), ("question"), (yes_no<u8_>), \
+  X (ASK, 0x01, "Ask", (u8_), (question), (yes_no<u8_>), \
      (mode (true), step<1> (), step<2> (), step<3> ())) \
   X (TELL, 0x02, "Tell", (), (), (u8_), (mode (false), step<4> ()))
 // clang-format on

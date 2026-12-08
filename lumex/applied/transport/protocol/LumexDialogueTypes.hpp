@@ -265,7 +265,7 @@ enum class reply_effect : std::uint8_t
   fail,
   /// A negative acknowledgement: the attempt is over; the request is sent
   /// again while the policy allows (as after a timeout), else the exchange
-  /// ends with `protocol_errc::nak`.
+  /// ends with `protocol_errc::nak` and the frame of the last NAK.
   nak,
   /// The first phase of `two_phase`: the exchange waits for its completion,
   /// with a fresh timeout and without retries (the device has the request).

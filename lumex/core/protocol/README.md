@@ -34,12 +34,12 @@ namespace widget
 enum class state { idle, busy };
 
 LUMEX_PROTOCOL_LAYOUT (status_t, (u8_, u16_le_<scale<std::ratio<1, 10> > >),
-                       ("mode", "temperature"));
+                       (mode, temperature));
 
 #define WIDGET_ROWS(X, X_AS)                                                  \
   X (PING, 0x01, "Проверка связи", (), (), (), (idempotent))                  \
   X (SET_RATE, 0x02, "Частота измерений",                                     \
-     (u16_le_<scale<std::ratio<1, 100> > >, u8_), ("rate", "channel"),        \
+     (u16_le_<scale<std::ratio<1, 100> > >, u8_), (rate, channel),        \
      (status_t), (timeout (500), retries (2), accepted_in (state::idle)))     \
   X_AS (ERASE_LOG, "DELETE", 0x03, "Очистка журнала", (), (), (status_t),     \
         (dangerous))
@@ -48,7 +48,25 @@ LUMEX_PROTOCOL_DEFINE (widget_v1, my_codec, my_header, WIDGET_ROWS);
 }
 ```
 
-Строка: `X (идентификатор, ключ, описание, (поля...), (имена полей...), (ответ), (опции...))`; `X_AS` принимает имя из спецификации вторым аргументом. Каждая группа заключена в скобки и может содержать сколько угодно элементов с любыми запятыми внутри (`std::ratio<1, 100>`). Группа раскрывается один раз в список аргументов шаблона, поэтому ни число полей, ни число строк не ограничено: в тестах есть список из 100 строк и раскладка из 40 полей всех видов. Каждый макрос пишется с точкой с запятой после него.
+Строка: `X (идентификатор, ключ, описание, (поля...), (имена полей...), (ответ), (опции...))`; `X_AS` принимает имя из спецификации вторым аргументом. Каждая группа заключена в скобки и может содержать сколько угодно элементов с любыми запятыми внутри (`std::ratio<1, 100>`). Группа раскрывается один раз в список аргументов шаблона, поэтому число полей и число строк не ограничено: в тестах есть список из 100 строк и раскладка из 40 полей всех видов. Исключение: группа имен полей считается препроцессором, в ней не больше 60 имен на любом компиляторе (`Scripts/CodeTools/protocol_preprocessor.py`, заголовок `dsl/LumexProtocolPreprocessor.hpp`; традиционный препроцессор cl.exe принимает 127 параметров и аргументов макроса, счет группы занимает почти все их). 61 имя дает сообщение `a names group holds at most 60 names (the layout ... has more)`; еще более длинная группа останавливается собственными ошибками препроцессора. Раскладку длиннее делят на вложенные раскладки. Каждый макрос пишется с точкой с запятой после него.
+
+### Имена полей
+
+Группа имен это идентификаторы, без кавычек: `(mode, temperature)`. Значение раскладки (`field::layout_value_t<status_t>`; оно же значение поля, ответа клиента и запроса строки с этой раскладкой) это запись ее полей с двумя методами на имя, `T &name ()` и `T const &name () const`, и `using lumex_layout = status_t;`. Метод возвращает тот же объект, что `field::get<I> (значение)`; `get<I>`, `visit_fields`, `==`, `describe` и экспорт работают с ним как с записью, а запись `field::record<...>` приводится к значению неявно:
+
+```cpp
+auto status = client.STATUS ();                   // call_result_t<STATUS_t>
+if (status)
+  std::cout << status->mode () << ' ' << status->temperature ().value () << '\n';
+status->limits ().high ();                        // вложенная раскладка тоже с именами
+field::get<1> (*status);                          // тот же объект, что status->temperature ()
+```
+
+Запрос строки (`request_of<Row>::type`, то, что получает обработчик симулятора) тоже читается по именам строки: `request.rate ()`; у строки без полей это пустая `field::record<>`. `field_names ()` возвращает прежние строки (текст идентификатора), `describe` и экспорт не меняются.
+
+Имя, которое нельзя написать идентификатором (ключевое слово C++ или имя макроса платформы: `delete`, `register`, `major`, `minor`, `small`, `IN`, `OUT`, `OPTIONAL`), пишут парой `(идентификатор, "имя из спецификации")`: метод называется идентификатором, `field_names ()` и описания дают строку. Макрос проверяет каждое имя: не ключевое слово, не имя из списка макросов платформы (раздел ниже), и группа не меняется при раскрытии макросов этой единицы трансляции (имя, которое в ней макрос, тоже пишут парой). Имя в кавычках (так таблицы писали раньше: `("mode")`) не компилируется: `the field name "mode" of the layout bad_t is in quotes: the names are identifiers, write it without them`. Пара устроена строго: два элемента, второй строка; `((major_))`, `((major_, "major", x))` и `(major_, major)` дают каждая свое сообщение. Имена, которые занимает сам тип значения (`lumex_layout`, `lumex_value`, `lumex_command`, `lumex_request_value`, `LumexRecord`), поле носить не может: `the field name lumex_layout of the layout bad_t is a name of the value type of the table itself`; пишут `(другое_имя, "lumex_layout")`. Имя, совпадающее с членом записи (`size`, `field_at`), скрывает его в значении, поэтому библиотека читает число полей через `field::record_size<T>::value` и тип поля через `field::record_field_at<I, T>::type`, а не через `T::size` и `T::field_at`. Тип без имен (раскладка, написанная вручную без макроса) остается записью. `field::get<I>` за последним полем не компилируется с сообщением `LUMEX_PROTOCOL: field::get<I>: the index is past the last field`.
+
+Последнее имя группы, если оно совпадает с функциональным макросом этой единицы трансляции (`min` и `max` из windows.h без `NOMINMAX`), останавливает сам препроцессор с сообщением о числе аргументов макроса (проба пустого элемента ставит скобки после имени): такое имя пишут парой. С традиционным препроцессором cl.exe (без `/Zc:preprocessor`) имена работают, но проверка совпадения с макросом не выполняется: она идет на препроцессорах, которые разбирают `__VA_ARGS__` по стандарту (`LUMEX_PROTOCOL_PP_TRADITIONAL` равен 0).
 
 Имена в таблице (`u8_`, `scale`, `timeout`, `dangerous`, `level::debug`) не требуют пространства имен: группы вычисляются внутри класса, производного от словаря таблицы (`dsl::vocabulary`). Типы и перечисления пространства имен таблицы (раскладки, состояния прибора) тоже видны. Слово словаря скрывает тип пользователя с тем же именем: раскладку `stream` или перечисление `level` в таблице пишут с пространством имен (`::widget::stream`); если группа полей или ответ называет слово словаря, макрос сообщает об этом своим сообщением.
 
@@ -237,7 +255,7 @@ struct lamp_header
 #define LAMP_ROWS(X, X_AS)                                                    \
   X (SET_PARAMETER, 0x20, "Запись параметра",                                 \
      (registry_key_<lamp, u8_>, registry_value_<lamp, 0, i32_le_>),           \
-     ("parameter", "value"), (), ())
+     (parameter, value), (), ())
 LUMEX_PROTOCOL_DEFINE (lamp_protocol, my_codec, lamp_header, LAMP_ROWS);
 
 layout::encode_request<lamp_protocol, lamp_protocol::SET_PARAMETER_t> (
@@ -326,9 +344,23 @@ RX widget.PING (Liveness check) [decode error: bytes after the last field of a m
 X_AS (ERASE_LOG, "DELETE", 0x03, "Очистка журнала", (), (), (), ())
 ```
 
+То же правило действует для имен полей: `(delete, level)` не компилируется, пишут `((delete_, "delete"), level)`.
+
 Список отвергает и частые слова протоколов приборов: `ECHO`, `ERROR`, `TEXT`, `IGNORE`, `MIN`, `MAX`, `IN`, `OUT`, `OPTIONAL`, `DELETE`, `TRUE`, `FALSE` и другие. Для таких команд пишут `X_AS (ECHO_TEXT, "ECHO", ...)`.
 
 Список макросов Windows пополняет скрипт `Scripts/CodeTools/protocol_platform_macros.py` (в среде разработчика Visual Studio, `--check` и `--write`): все имена без подчеркивания и все функциональные макросы SDK. `LUMEX_PROTOCOL_CHECK_IDENTIFIERS (LIST);` проверяет список отдельно, `dsl::is_platform_macro_name ("...")` и `dsl::is_cpp_keyword ("...")` отвечают для одного имени.
+
+## Ошибки таблицы
+
+Ошибка в имени поля дает сообщение библиотеки, которое называет строку или раскладку; первой в выводе компилятора стоит именно она.
+
+| Ошибка в таблице | Сообщение |
+| --- | --- |
+| имя поля: ключевое слово, имя макроса платформы, макрос этой единицы трансляции | `the field name delete of the layout bad_t is a C++ keyword: write it as (another_identifier, "delete")` |
+| `field::get<5>` у значения с тремя полями | `field::get<I>: the index is past the last field of the value` |
+| имя в кавычках, имя из `lumex_layout`, `lumex_value`, `lumex_command`, `lumex_request_value`, `LumexRecord`, пара не из двух элементов или со вторым элементом не строкой, 61 имя в группе | свое сообщение у каждой ошибки (см. "Имена полей") |
+| число имен не равно числу полей | `the row SET_LEVEL has a different number of field names than fields` |
+
 
 ## Ошибки
 

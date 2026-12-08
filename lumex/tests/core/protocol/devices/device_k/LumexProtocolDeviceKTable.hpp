@@ -55,11 +55,11 @@ struct text_header
 /// What follows the code in every frame: the error, the state and the length
 /// (the number of characters from the code up to and including the checksum).
 LUMEX_PROTOCOL_LAYOUT (head_t, (u16_be_, u16_be_, u16_be_),
-                       ("error", "state", "length"));
+                       (error, state, length));
 
 /// The two nibbles of the error byte of the zone.
 LUMEX_PROTOCOL_LAYOUT (zone_error_t, (bits_<u8_, 4, 4>, bits_<u8_, 0, 4>),
-                       ("high", "low"));
+                       (high, low));
 
 // clang-format off
 LUMEX_PROTOCOL_LAYOUT (state_t,
@@ -81,29 +81,28 @@ LUMEX_PROTOCOL_LAYOUT (state_t,
    enum_<u8_, zone_state>,
    split_<u8_, zone_error_t>,
    array_<u16_be_<scale<std::ratio<1, 10> >, unit::degree_celsius>, 2>),
-  ("head", "total", "fault", "step", "last_step", "method", "positions",
-   "valve", "slots", "cycles_left", "lines", "flags", "volume",
-   "mode", "times", "zone", "zone_error", "temperatures"));
+  (head, total, fault, step, last_step, method, positions,
+   valve, slots, cycles_left, lines, flags, volume,
+   mode, times, zone, zone_error, temperatures));
 
 LUMEX_PROTOCOL_LAYOUT (serial_reply_t, (head_t, u16_be_),
-                       ("head", "serial"));
+                       (head, serial));
 
 #define DEVICE_K_ROWS(X, X_AS) \
-  X (report_ac, 0xAC /*@r04*/, "Report the state", (head_t), ("head"), (state_t), \
+  X (report_ac, 0xAC /*@r04*/, "Report the state", (head_t), (head), (state_t), \
      (idempotent, timeout (7000))) \
   X (start_f4, 0xF4 /*@r04*/, "Run the cleaning cycle", (head_t, u8_, u16_be_), \
-     ("head", "liquid", "volume"), (head_t), ()) \
+     (head, liquid, volume), (head_t), ()) \
   X (start_64, 0x64 /*@r04*/, "Run the load cycle", \
      (head_t, u8_, u8_, array_<u8_, 3>, u8_, u8_, u8_, u8_), \
-     ("head", "method", "position", "slots", "before", "after", "sync", \
-      "zone"), \
+     (head, method, position, slots, before, after, sync, zone), \
      (head_t), ()) \
-  X (stop_35, 0x35 /*@r04*/, "Stop", (head_t), ("head"), (head_t), ()) \
+  X (stop_35, 0x35 /*@r04*/, "Stop", (head_t), (head), (head_t), ()) \
   X (param_set_c9, 0xC9 /*@r04*/, "Write the zone settings", \
      (head_t, array_<u8_, 14>, \
       u16_be_<scale<std::ratio<1, 10> >, unit::degree_celsius>, u16_be_), \
-     ("head", "block", "temperature", "reserved"), (head_t), (dangerous)) \
-  X (query_ea, 0xEA /*@r04*/, "Query the serial number", (head_t), ("head"), \
+     (head, block, temperature, reserved), (head_t), (dangerous)) \
+  X (query_ea, 0xEA /*@r04*/, "Query the serial number", (head_t), (head), \
      (serial_reply_t), (idempotent))
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (device_k, codec, text_header, DEVICE_K_ROWS);

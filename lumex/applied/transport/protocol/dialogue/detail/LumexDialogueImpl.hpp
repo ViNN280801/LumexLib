@@ -197,6 +197,9 @@ struct exchange_record_t
   /// the time it may wait for the dialogue counts from there.
   bool lost_once = false;
   timing::time_point_t first_lost_at;
+  /// The frame of the last NAK, handed to the handler with the error `nak`
+  /// when the attempts are used up.
+  link_frame_t nak_frame;
   /// An attempt waits for its reply.
   bool awaiting = false;
   /// The next attempt waits for the late-reply window to end.

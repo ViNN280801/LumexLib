@@ -71,21 +71,21 @@ LUMEX_PROTOCOL_LAYOUT (
     work_value_t,
     (registry::registry_key_<d_work, u8_, u8_>,
      registry::registry_value_<d_work, 0, i16_le_, registry::access_t::read>),
-    ("parameter", "value"));
+    (parameter, value));
 
-LUMEX_PROTOCOL_LAYOUT (serial_t, (i32_le_), ("serial"));
+LUMEX_PROTOCOL_LAYOUT (serial_t, (i32_le_), (serial));
 LUMEX_PROTOCOL_LAYOUT (full_info_t, (u8_, u8_, u8_, u8_, u8_, u8_, u8_),
-                       ("model", "software", "subversion", "hardware", "year",
-                        "month", "day"));
+                       (model, software, subversion, hardware, year, month,
+                        day));
 LUMEX_PROTOCOL_LAYOUT (info_t, (by_length_<5, serial_t, full_info_t>),
-                       ("information"));
+                       (information));
 
 LUMEX_PROTOCOL_LAYOUT (service_value_t,
                        (registry::registry_key_<d_service, text_<2>>, i32_le_),
-                       ("parameter", "value"));
+                       (parameter, value));
 
 LUMEX_PROTOCOL_LAYOUT (statistics_t, (u8_, array_<u16_le_, 10>),
-                       ("message", "counters"));
+                       (message, counters));
 
 // clang-format off
 #define DEVICE_D_ROWS(X, X_AS) \
@@ -93,24 +93,24 @@ LUMEX_PROTOCOL_LAYOUT (statistics_t, (u8_, array_<u16_le_, 10>),
      (idempotent, timeout (1000))) \
   X (param_set_3f, 0x3F /*@r04*/, "Work parameter of a unit", \
      (registry_key_<d_work, u8_, u8_>, registry_value_<d_work, 0, i16_le_>), \
-     ("parameter", "value"), (work_value_t), (timeout (1000))) \
+     (parameter, value), (work_value_t), (timeout (1000))) \
   X (param_get_d1, 0xD1 /*@r04*/, "Read a work parameter of a unit", \
-     (registry_key_<d_work, u8_, u8_>), ("parameter"), (work_value_t), \
+     (registry_key_<d_work, u8_, u8_>), (parameter), (work_value_t), \
      (idempotent, timeout (1000))) \
   X (param_set_72, 0x72 /*@r04*/, "Several values of a work parameter", \
      (registry_key_<d_work, u8_, u8_>, i16_le_, i16_le_, \
       optional_tail_<i16_le_>), \
-     ("parameter", "first", "second", "third"), (), (timeout (1000))) \
+     (parameter, first, second, third), (), (timeout (1000))) \
   X (param_get_83, 0x83 /*@r04*/, "Read a service parameter", \
-     (registry_key_<d_service, text_<2> >), ("parameter"), \
+     (registry_key_<d_service, text_<2> >), (parameter), \
      (service_value_t), (idempotent)) \
   X (param_set_cc, 0xCC /*@r04*/, "Service parameter", \
-     (registry_key_<d_service, text_<2> >, i32_le_), ("parameter", "value"), \
+     (registry_key_<d_service, text_<2> >, i32_le_), (parameter, value), \
      (service_value_t), (dangerous)) \
   X (query_b8, 0xB8 /*@r04*/, "Information of an internal node", (u8_), \
-     ("node"), (), ()) \
+     (node), (), ()) \
   X (set_64, 0x64 /*@r04*/, "Trace of the internal bus", (u8_), \
-     ("enable"), (), ())
+     (enable), (), ())
 #define DEVICE_D_SYSTEM_ROWS(X, X_AS) \
   X (keepalive_00, 0x00, "System message of the link", (), (), \
      (statistics_t), (stream (1000)))

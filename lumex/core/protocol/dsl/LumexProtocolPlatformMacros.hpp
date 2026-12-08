@@ -3686,6 +3686,107 @@ same_text (char const *left, char const *right) LUMEX_NOEXCEPT
 {
   return detail::compare_names (left, right) == 0;
 }
+
+/**
+ * @brief Whether `name` is one of the names the value types of a layout and
+ * of a row make for themselves (the template parameter of the record, the
+ * type names, the aliases); a field of that name would collide with them.
+ * Usable in `static_assert`.
+ */
+LUMEX_CONSTEXPR inline bool
+is_reserved_member_name (char const *name) LUMEX_NOEXCEPT
+{
+  return same_text (name, "lumex_layout") || same_text (name, "lumex_value")
+         || same_text (name, "lumex_command")
+         || same_text (name, "lumex_request_value")
+         || same_text (name, "LumexRecord");
+}
+
+/**
+ * @brief Whether the stringized form of a name starts with a quote (the name
+ * was written as a string, not as an identifier); usable in `static_assert`.
+ */
+LUMEX_CONSTEXPR inline bool
+is_quoted_text (char const *text) LUMEX_NOEXCEPT
+{
+  return text[0] == '"';
+}
+
+namespace detail
+{
+// What two texts must share to be the same text but for their blanks: the
+// number of their characters other than a blank, the sum of the characters,
+// and the sum of the characters weighted by their position. Joined by
+// halves, so that the depth of the constant expression is the logarithm of
+// the length (a loop over a long group would pass the limit of the compiler).
+struct text_sum_t
+{
+  std::size_t count;
+  unsigned long long plain;
+  unsigned long long weighted;
+};
+
+LUMEX_CONSTEXPR inline text_sum_t
+join_sums (text_sum_t const &left, text_sum_t const &right) LUMEX_NOEXCEPT
+{
+  return text_sum_t{ left.count + right.count, left.plain + right.plain,
+                     left.weighted + right.weighted
+                         + static_cast<unsigned long long> (left.count)
+                               * right.plain };
+}
+
+LUMEX_CONSTEXPR inline text_sum_t
+sum_of_character (char character) LUMEX_NOEXCEPT
+{
+  return character == ' '
+             ? text_sum_t{ 0, 0, 0 }
+             : text_sum_t{ 1,
+                           static_cast<unsigned long long> (
+                               static_cast<unsigned char> (character)),
+                           static_cast<unsigned long long> (
+                               static_cast<unsigned char> (character)) };
+}
+
+LUMEX_CONSTEXPR inline bool
+equal_sums (text_sum_t const &left, text_sum_t const &right) LUMEX_NOEXCEPT
+{
+  return left.count == right.count && left.plain == right.plain
+         && left.weighted == right.weighted;
+}
+
+template <std::size_t N>
+LUMEX_CONSTEXPR text_sum_t
+sum_of_text (char const (&text)[N], std::size_t first,
+             std::size_t last) LUMEX_NOEXCEPT
+{
+  return last == first
+             ? text_sum_t{ 0, 0, 0 }
+             : (last - first == 1
+                    ? sum_of_character (text[first])
+                    : join_sums (sum_of_text (text, first,
+                                              first + (last - first) / 2),
+                                 sum_of_text (text, first + (last - first) / 2,
+                                              last)));
+}
+} // namespace detail
+
+/**
+ * @brief Whether two texts are the same but for their blanks; usable in
+ * `static_assert`. A table macro compares the text of a names group as it
+ * was written with the text after macro expansion: they differ when a name
+ * is a macro of the translation unit.
+ * @details The comparison is exact on the count of the characters and on two
+ * sums over them; it is not a proof for texts that differ in the order of
+ * characters only, which a macro expansion of a names group does not do.
+ */
+template <std::size_t N, std::size_t M>
+LUMEX_CONSTEXPR bool
+same_text_but_blanks (char const (&left)[N],
+                      char const (&right)[M]) LUMEX_NOEXCEPT
+{
+  return detail::equal_sums (detail::sum_of_text (left, 0, N - 1),
+                             detail::sum_of_text (right, 0, M - 1));
+}
 } // namespace dsl
 } // namespace protocol
 } // namespace core

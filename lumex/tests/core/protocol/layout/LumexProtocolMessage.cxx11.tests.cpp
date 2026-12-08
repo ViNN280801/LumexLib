@@ -155,14 +155,14 @@ struct pair_header
 
 // clang-format off
 #define MESSAGE_ROWS(X, X_AS) \
-  X (SET, 0x21, "Set a value", (u16_be_, u8_), ("value", "channel"), (u8_), \
+  X (SET, 0x21, "Set a value", (u16_be_, u8_), (value, channel), (u8_), \
      ()) \
   X (PING, 0x05, "Liveness", (), (), (), ()) \
-  X (LAMP, 0x07, "Lamp", (enum_<u8_, lamp>), ("lamp"), (enum_<u8_, lamp>), \
+  X (LAMP, 0x07, "Lamp", (enum_<u8_, lamp>), (lamp), (enum_<u8_, lamp>), \
      ()) \
-  X (NAME, 0x09, "Name", (text_<4>, u8_), ("name", "slot"), (), ())
+  X (NAME, 0x09, "Name", (text_<4>, u8_), (name, slot), (), ())
 #define PAIR_ROWS(X, X_AS) \
-  X (READ, pair_key (3, 4), "Read", (u16_be_, u8_), ("value", "channel"), \
+  X (READ, pair_key (3, 4), "Read", (u16_be_, u8_), (value, channel), \
      (u8_), ()) \
   X (WRITE, pair_key (6, 4), "Write", (), (), (), ())
 #define NO_ROWS(X, X_AS)
@@ -197,11 +197,11 @@ struct narrow_reader_header
 
 // clang-format off
 #define NEGATIVE_ROWS(X, X_AS) \
-  X (MINUS_ONE, -1, "Minus one", (u8_), ("a"), (u8_), ()) \
-  X (PLAIN, 0x7E, "Plain", (u8_), ("a"), (u8_), ())
+  X (MINUS_ONE, -1, "Minus one", (u8_), (a), (u8_), ()) \
+  X (PLAIN, 0x7E, "Plain", (u8_), (a), (u8_), ())
 #define NARROW_ROWS(X, X_AS) \
   X (SMALL, 0x0012, "Fits the reader", (), (), (), ()) \
-  X (BIG, 0x1234, "Wider than the reader", (u8_), ("a"), (), ())
+  X (BIG, 0x1234, "Wider than the reader", (u8_), (a), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (negative, codec, negative_header, NEGATIVE_ROWS);
 LUMEX_PROTOCOL_DEFINE (narrow, codec, narrow_reader_header, NARROW_ROWS);

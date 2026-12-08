@@ -67,7 +67,7 @@ struct text_header
 
 // clang-format off
 #define ALLOC_ROWS(X, X_AS) \
-  X (SET, 0x0121, "Set", (u16_be_, u8_, u32_le_), ("a", "b", "c"), (u32_be_), \
+  X (SET, 0x0121, "Set", (u16_be_, u8_, u32_le_), (a, b, c), (u32_be_), \
      ())
 #define NO_ROWS(X, X_AS)
 // clang-format on

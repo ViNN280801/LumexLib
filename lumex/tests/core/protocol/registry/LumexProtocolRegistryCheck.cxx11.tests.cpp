@@ -43,22 +43,22 @@ LUMEX_PROTOCOL_LAYOUT (report_t,
                        (registry::registry_key_<check_registry, u8_>,
                         registry::registry_value_<check_registry, 0, i16_le_,
                                                   registry::access_t::read>),
-                       ("parameter", "value"));
+                       (parameter, value));
 
 // A write inside a nested layout.
 LUMEX_PROTOCOL_LAYOUT (setting_t,
                        (registry::registry_key_<check_registry, u8_>,
                         registry::registry_value_<check_registry, 0, i16_le_>),
-                       ("parameter", "value"));
+                       (parameter, value));
 
 // clang-format off
 #define CHECK_ROWS(X, X_AS) \
   X (SET_PARAMETER, 0x01, "Write a parameter", \
      (registry_key_<check_registry, u8_>, \
       registry_value_<check_registry, 0, i16_le_>), \
-     ("parameter", "value"), (report_t), ()) \
+     (parameter, value), (report_t), ()) \
   X (SET_SLOT, 0x02, "Write a parameter of a slot", (u8_, setting_t), \
-     ("slot", "setting"), (), ())
+     (slot, setting), (), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (check_protocol, codec, header, CHECK_ROWS);
 } // namespace check_tables

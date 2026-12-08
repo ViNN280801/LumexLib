@@ -535,9 +535,10 @@ template <typename Row> struct row_traits_t
       = std::integral_constant<bool, (dsl::flags_of (Row::options ())
                                       & dsl::row_flags::idempotent)
                                          != 0>;
-  using no_fields
-      = std::integral_constant<bool, layout::request_of<Row>::type::size::value
-                                         == 0>;
+  using no_fields = std::integral_constant<
+      bool, ::lumex::core::protocol::field::record_size<
+                typename layout::request_of<Row>::type>::value
+                == 0>;
 };
 
 /// A query: a reply of a field or a layout, no stream.
@@ -1376,10 +1377,10 @@ start_call (bench_t<P, W> &bench)
   std::shared_ptr<call_state_t> const state
       = std::make_shared<call_state_t> ();
   call_done_t done = { state };
-  sample_call_t<
-      P, Row, row_traits_t<Row>::dangerous::value,
-      sequence::make_index_sequence<record::size::value>>::run (*bench.client,
-                                                                request, done);
+  sample_call_t<P, Row, row_traits_t<Row>::dangerous::value,
+                sequence::make_index_sequence<
+                    ::lumex::core::protocol::field::record_size<
+                        record>::value>>::run (*bench.client, request, done);
   return state;
 }
 

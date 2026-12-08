@@ -33,21 +33,20 @@ template <std::size_t Offset> struct aligned_at
   };
 };
 
-LUMEX_PROTOCOL_LAYOUT (words_t, (u16_le_, u16_le_, u32_le_), ("a", "b", "c"));
-LUMEX_PROTOCOL_LAYOUT (odd_t, (u8_, u16_le_), ("a", "b"));
-LUMEX_PROTOCOL_LAYOUT (odd_array_t, (u8_, array_<u16_le_, 2>), ("a", "b"));
+LUMEX_PROTOCOL_LAYOUT (words_t, (u16_le_, u16_le_, u32_le_), (a, b, c));
+LUMEX_PROTOCOL_LAYOUT (odd_t, (u8_, u16_le_), (a, b));
+LUMEX_PROTOCOL_LAYOUT (odd_array_t, (u8_, array_<u16_le_, 2>), (a, b));
 LUMEX_PROTOCOL_LAYOUT (nested_odd_t, (u16_le_, tables::point_t, u32_le_),
-                       ("a", "point", "c"));
+                       (a, point, c));
 LUMEX_PROTOCOL_LAYOUT (after_variable_t, (u8_, counted_<u8_, u8_, 4>, u32_le_),
-                       ("a", "b", "c"));
+                       (a, b, c));
 LUMEX_PROTOCOL_LAYOUT (bytes_and_24_t, (u8_, u24_le_, u8_, text_<3>),
-                       ("a", "b", "c", "d"));
+                       (a, b, c, d));
 LUMEX_PROTOCOL_LAYOUT (wide_t, (u32_le_, u64_be_, f64_le_, u16_be_, u16_be_),
-                       ("a", "b", "c", "d", "e"));
-LUMEX_PROTOCOL_LAYOUT (three_t, (u8_, u16_be_, u32_be_), ("a", "b", "c"));
+                       (a, b, c, d, e));
+LUMEX_PROTOCOL_LAYOUT (three_t, (u8_, u16_be_, u32_be_), (a, b, c));
 // Aligned after a 2-byte header: offsets 2, 4, 8.
-LUMEX_PROTOCOL_LAYOUT (after_header_t, (u16_le_, u32_le_, u16_le_),
-                       ("a", "b", "c"));
+LUMEX_PROTOCOL_LAYOUT (after_header_t, (u16_le_, u32_le_, u16_le_), (a, b, c));
 
 struct aligned_header
 {
@@ -60,10 +59,10 @@ struct codec
 
 // clang-format off
 #define ALIGNED_ROWS(X, X_AS) \
-  X (GET, 0x10, "Get", (u16_le_, u32_le_), ("a", "b"), (after_header_t), ()) \
-  X (SET, 0x11, "Set", (u16_be_), ("a"), (), ())
+  X (GET, 0x10, "Get", (u16_le_, u32_le_), (a, b), (after_header_t), ()) \
+  X (SET, 0x11, "Set", (u16_be_), (a), (), ())
 #define MISALIGNED_ROWS(X, X_AS) \
-  X (BAD, 0x12, "Bad", (u8_), ("a"), (odd_t), ())
+  X (BAD, 0x12, "Bad", (u8_), (a), (odd_t), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (aligned_protocol, codec, aligned_header, ALIGNED_ROWS);
 LUMEX_PROTOCOL_EXTEND (misaligned_protocol, aligned_protocol, MISALIGNED_ROWS);

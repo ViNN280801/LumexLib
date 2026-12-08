@@ -60,6 +60,35 @@
 #  54 a scenario branching on a row of another protocol
 #  55 a scenario branching on a reply kind of the dialogue
 #  56 a scenario waiting for a state that is no integer or enumerator
+#  57 a field name that is a C++ keyword (a layout)
+#  58 a field name that is a platform macro name (a row)
+#  59 field::get<I> past the last field of a value
+#  60 a field name that is a macro of the translation unit (conforming
+#     preprocessors)
+#  68 an escaped field name whose identifier is a C++ keyword
+#  69 a misplaced 2-byte field inside a named layout, natural_alignment
+#  70 a name written in quotes (a layout)
+#  71 a name written in quotes (a row)
+#  72 a field named lumex_layout (a layout)
+#  73 a field named lumex_command (a row)
+#  74 a field named lumex_value (a layout)
+#  75 a field named LumexRecord (a layout)
+#  76 a field named lumex_request_value (a row)
+#  77 an escaped name of one element
+#  78 an escaped name of three elements
+#  79 an escaped name whose second element is not a string
+#  80 a layout of 61 names
+#  81 a row of 61 names
+#  82 a field name that is a macro of the translation unit (a row; conforming
+#     preprocessors)
+# The cases 57 to 60, 68 and 70 to 82 must fail first with the message of the
+# library: the first error line of the output (the first line with `error:` or
+# `error C<n>:`, not the echoed command line) matches the regex of the case;
+# the cases 80 and 81 have no other error.
+# The check of the names group against its expansion (60 and 82)
+# run on conforming preprocessors only: with MSVC they are not run, because
+# the fixture does not pass /Zc:preprocessor (the traditional preprocessor
+# keeps today's behaviour: no check).
 # The compiler's messages are matched in English. Everything runs at
 # configure time (try_compile), at C++11 (MSVC: C++14, its lowest) and C++20.
 
@@ -156,6 +185,34 @@ _lumex_case(54 "branch_on_reply<Row>: Row is a row of the protocol of the scenar
 _lumex_case(55 "branch_on_reply<Row>: the reply of Row is a field or a layout")
 _lumex_case(56 "wait_state \\(state\\): the state is an integer or an enumerator")
 
+_lumex_case(57 "the field name delete of the layout keyword_layout is a C\\+\\+ keyword")
+_lumex_case(58 "the field name major of the row SET is the name of a platform macro")
+_lumex_case(59 "field::get<I>: the index is past the last field")
+_lumex_case(60 "a field name of the layout macro_layout is a macro of this translation unit")
+_lumex_case(68 "the field name delete of the layout escaped_keyword_layout is a C\\+\\+ keyword")
+_lumex_case(69 "a 2-byte field is not at an even offset")
+_lumex_case(70 "the field name .mode. of the layout quoted_layout is in quotes")
+_lumex_case(71 "the field name .mode. of the row SET is in quotes")
+_lumex_case(72 "the field name lumex_layout of the layout reserved_layout is a name of the value type")
+_lumex_case(73 "the field name lumex_command of the row SET is a name of the value type")
+_lumex_case(74 "the field name lumex_value of the layout reserved_layout is a name of the value type")
+_lumex_case(75 "the field name LumexRecord of the layout reserved_layout is a name of the value type")
+_lumex_case(76 "the field name lumex_request_value of the row SET is a name of the value type")
+_lumex_case(77 "the field name \\(major_\\) of the layout escape_layout is not \\(identifier")
+_lumex_case(78 "the field name \\(major_, .major., level\\) of the layout escape_layout is not \\(identifier")
+_lumex_case(79 "the second element of the field name \\(major_, major\\) of the layout escape_layout is not a string")
+_lumex_case(80 "a names group holds at most 60 names \\(the layout long_layout has more\\)")
+_lumex_case(81 "a names group holds at most 60 names \\(the row SET has more\\)")
+_lumex_case(82 "a field name of the row SET is a macro of this translation unit")
+
+# What must fail first with the library's own message, and what needs a
+# conforming preprocessor.
+set(_first_error_cases 57 58 59 60 68 70 71 72 73 74 75 76 77 78 79 80 81 82)
+set(_conforming_only_cases 60 82)
+# The cases whose message is the only error: a group of 61 names is read like
+# any other, so the compiler has nothing to add.
+set(_single_error_cases 80 81)
+
 function(_lumex_protocol_try result_var tag standard)
     try_compile(_ok "${CMAKE_BINARY_DIR}/try_${tag}"
         SOURCES "${_source}"
@@ -179,6 +236,9 @@ foreach(_std IN LISTS _all_standards)
     endif()
 
     foreach(_case IN LISTS _cases)
+        if(MSVC AND _case IN_LIST _conforming_only_cases)
+            continue()
+        endif()
         _lumex_protocol_try(_bad bad_${_case}_${_tag} ${_std}
                             -DLUMEX_PROTOCOL_BAD_CASE=${_case})
         if(_bad)
@@ -192,6 +252,29 @@ foreach(_std IN LISTS _all_standards)
             message(FATAL_ERROR
                 "LUMEX_PROTOCOL_BAD_CASE=${_case} (${_tag}) failed, but "
                 "not with /${_case_regex_${_case}}/\n${_bad_OUTPUT}")
+        endif()
+        # The first error is the library's message, not a cascade of the
+        # compiler: the first line that holds `error:` (or `error C<n>:`) must
+        # match the regex of the case. The echoed command line holds the
+        # names of the macros, so a looser pattern would match it.
+        if(_case IN_LIST _first_error_cases)
+            string(REGEX MATCH "[^\n]*(error:|error C[0-9]+:)[^\n]*" _first
+                "${_bad_OUTPUT}")
+            if(NOT _first MATCHES "${_case_regex_${_case}}")
+                message(FATAL_ERROR
+                    "LUMEX_PROTOCOL_BAD_CASE=${_case} (${_tag}): the first "
+                    "error is not /${_case_regex_${_case}}/: ${_first}")
+            endif()
+        endif()
+        if(_case IN_LIST _single_error_cases)
+            string(REGEX MATCHALL "error:|error C[0-9]+:" _all_errors
+                "${_bad_OUTPUT}")
+            list(LENGTH _all_errors _error_count)
+            if(NOT _error_count EQUAL 1)
+                message(FATAL_ERROR
+                    "LUMEX_PROTOCOL_BAD_CASE=${_case} (${_tag}): ${_error_count} "
+                    "errors, expected the one of the library\n${_bad_OUTPUT}")
+            endif()
         endif()
         math(EXPR _checked "${_checked} + 1")
     endforeach()

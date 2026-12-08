@@ -42,15 +42,15 @@ LUMEX_PROTOCOL_LAYOUT (read_reply_t,
                         u16_be_, u16_be_, u16_be_, u16_be_, u16_be_, u16_be_,
                         u16_be_, u16_be_, array_<u16_be_, 4>, u32_be_,
                         u32_be_),
-                       ("bytes", "work", "process", "error", "unused", "io",
-                        "valve_1", "valve_2", "unused_2", "tray_state",
-                        "tray_target", "tray_current", "tray_ready",
-                        "solvents", "switches_1", "switches_2"));
+                       (bytes, work, process, error, unused, io, valve_1,
+                        valve_2, unused_2, tray_state, tray_target,
+                        tray_current, tray_ready, solvents, switches_1,
+                        switches_2));
 
 // clang-format off
 #define MATRIX_L_READ_ROWS(X, X_AS) \
   X (query_03, 0x03, "Read registers", \
-     (registry_key_<l_registers, u16_be_>, u16_be_), ("first", "count"), \
+     (registry_key_<l_registers, u16_be_>, u16_be_), (first, count), \
      (read_reply_t), \
      (idempotent, timeout (1000), correlate (correlation::by_order)))
 // clang-format on
