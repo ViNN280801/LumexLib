@@ -1,0 +1,375 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The XSD of the protocol description of lumex_protocol_gen.py, schema version 1
+  (the same model as lumex-protocol-1.schema.json, one element per object,
+  attributes for scalars, space-separated attributes for short lists). It is for
+  the editor: the generator makes its own checks and reports positions and
+  suggestions that a schema cannot.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="unqualified">
+
+  <xs:simpleType name="identifier">
+    <xs:restriction base="xs:string"><xs:pattern value="[A-Za-z_][A-Za-z0-9_]*"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="integer_text">
+    <xs:restriction base="xs:string"><xs:pattern value="[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="integer_list">
+    <xs:list itemType="integer_text"/>
+  </xs:simpleType>
+  <xs:simpleType name="byte_text">
+    <xs:restriction base="xs:string"><xs:pattern value="0[xX][0-9A-Fa-f]{1,2}|25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2}"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="byte_list">
+    <xs:restriction>
+      <xs:simpleType><xs:list itemType="byte_text"/></xs:simpleType>
+      <xs:maxLength value="16"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="byte_list_not_empty">
+    <xs:restriction base="byte_list"><xs:minLength value="1"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="identifier_list">
+    <xs:list itemType="identifier"/>
+  </xs:simpleType>
+  <xs:simpleType name="name_list">
+    <xs:list itemType="xs:token"/>
+  </xs:simpleType>
+  <xs:simpleType name="scale_text">
+    <xs:restriction base="xs:string"><xs:pattern value="[0-9]+/[0-9]+"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="unit_name">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="counts_per_second"/>
+      <xs:enumeration value="percent"/>
+      <xs:enumeration value="volt"/>
+      <xs:enumeration value="millivolt"/>
+      <xs:enumeration value="microvolt"/>
+      <xs:enumeration value="ampere"/>
+      <xs:enumeration value="milliampere"/>
+      <xs:enumeration value="second"/>
+      <xs:enumeration value="millisecond"/>
+      <xs:enumeration value="minute"/>
+      <xs:enumeration value="hertz"/>
+      <xs:enumeration value="kilohertz"/>
+      <xs:enumeration value="degree_celsius"/>
+      <xs:enumeration value="kelvin"/>
+      <xs:enumeration value="millimeter"/>
+      <xs:enumeration value="micrometer"/>
+      <xs:enumeration value="nanometer"/>
+      <xs:enumeration value="milliliter"/>
+      <xs:enumeration value="microliter"/>
+      <xs:enumeration value="milliliter_per_minute"/>
+      <xs:enumeration value="microliter_per_minute"/>
+      <xs:enumeration value="bar"/>
+      <xs:enumeration value="kilopascal"/>
+      <xs:enumeration value="megapascal"/>
+      <xs:enumeration value="psi"/>
+      <xs:enumeration value="rpm"/>
+      <xs:enumeration value="absorbance"/>
+      <xs:enumeration value="milli_absorbance"/>
+      <xs:enumeration value="riu"/>
+      <xs:enumeration value="micro_riu"/>
+      <xs:enumeration value="count"/>
+      <xs:enumeration value="step"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- A field of a layout or a request (name), or of a reply part (no name). -->
+  <xs:attributeGroup name="field_attributes">
+    <xs:attribute name="type" type="identifier"/>
+    <xs:attribute name="cpp" type="xs:string"/>
+    <xs:attribute name="scale" type="scale_text"/>
+    <xs:attribute name="unit" type="unit_name"/>
+    <xs:attribute name="enum" type="identifier"/>
+    <xs:attribute name="size" type="integer_text"/>
+    <xs:attribute name="width" type="integer_text"/>
+    <xs:attribute name="int_digits" type="integer_text"/>
+    <xs:attribute name="frac_digits" type="integer_text"/>
+    <xs:attribute name="of" type="identifier"/>
+    <xs:attribute name="count" type="integer_text"/>
+  </xs:attributeGroup>
+  <xs:complexType name="field_type">
+    <xs:attribute name="name" type="identifier" use="required"/>
+    <xs:attributeGroup ref="field_attributes"/>
+  </xs:complexType>
+
+  <xs:complexType name="enum_type">
+    <xs:sequence>
+      <xs:element name="value" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="name" type="identifier" use="required"/>
+          <xs:attribute name="value" type="integer_text" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="name" type="identifier" use="required"/>
+    <xs:attribute name="type" use="optional">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="u8"/><xs:enumeration value="u16"/><xs:enumeration value="u32"/>
+        <xs:enumeration value="u64"/><xs:enumeration value="i8"/><xs:enumeration value="i16"/>
+        <xs:enumeration value="i32"/><xs:enumeration value="i64"/><xs:enumeration value="int"/>
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="reflected" type="xs:boolean"/>
+  </xs:complexType>
+
+  <xs:complexType name="layout_type">
+    <xs:sequence><xs:element name="field" type="field_type" minOccurs="1" maxOccurs="60"/></xs:sequence>
+    <xs:attribute name="name" type="identifier" use="required"/>
+  </xs:complexType>
+
+  <xs:complexType name="state_from_type">
+    <xs:attribute name="row" type="identifier" use="required"/>
+    <xs:attribute name="field" type="identifier" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="keepalive_type">
+    <xs:attribute name="row" type="identifier" use="required"/>
+    <xs:attribute name="period_ms" type="integer_text" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="dialogue_type">
+    <xs:sequence>
+      <xs:element name="state_from" type="state_from_type" minOccurs="0"/>
+      <xs:element name="keepalive" type="keepalive_type" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="identify_with" type="identifier"/>
+    <xs:attribute name="state_enum" type="identifier"/>
+    <xs:attribute name="default_timeout_ms" type="integer_text"/>
+    <xs:attribute name="default_retries" type="integer_text"/>
+    <xs:attribute name="watchdog_ms" type="integer_text"/>
+    <xs:attribute name="min_interval_ms" type="integer_text"/>
+    <xs:attribute name="late_reply_window_ms" type="integer_text"/>
+    <xs:attribute name="max_in_flight" type="integer_text"/>
+    <xs:attribute name="layer_set" type="identifier_list"/>
+  </xs:complexType>
+
+  <!-- The reply of a row: the attribute reply (a layout or scalar), or one of these. -->
+  <xs:complexType name="part_type">
+    <xs:attributeGroup ref="field_attributes"/>
+  </xs:complexType>
+  <xs:complexType name="reply_parts_type">
+    <!-- A part is the name of a type (an attribute), or a field of its own (a child element
+         of the same name that has the attributes of a field, for example <nak cpp="my::refusal"/>). -->
+    <xs:all>
+      <xs:element name="ack" type="part_type" minOccurs="0"/>
+      <xs:element name="nak" type="part_type" minOccurs="0"/>
+      <xs:element name="completion" type="part_type" minOccurs="0"/>
+      <xs:element name="type" type="part_type" minOccurs="0"/>
+    </xs:all>
+    <xs:attribute name="ack" type="identifier"/>
+    <xs:attribute name="nak" type="identifier"/>
+    <xs:attribute name="completion" type="identifier"/>
+    <xs:attribute name="type" type="identifier"/>
+  </xs:complexType>
+  <xs:complexType name="reply_type">
+    <xs:choice minOccurs="0">
+      <xs:element name="ack_nak" type="reply_parts_type"/>
+      <xs:element name="two_phase" type="reply_parts_type"/>
+      <xs:element name="echo_set" type="reply_parts_type"/>
+      <xs:element name="echo_zero_on_error" type="reply_parts_type"/>
+      <xs:element name="state_instead_of_refusal" type="reply_parts_type"/>
+    </xs:choice>
+    <xs:attributeGroup ref="field_attributes"/>
+  </xs:complexType>
+
+  <xs:complexType name="options_type">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="cpp" type="xs:string"/>
+      <xs:element name="model" type="xs:string"/>
+    </xs:choice>
+    <xs:attribute name="idempotent" type="xs:boolean"/>
+    <xs:attribute name="dangerous" type="xs:boolean"/>
+    <xs:attribute name="deprecated" type="xs:boolean"/>
+    <xs:attribute name="retries" type="integer_text"/>
+    <xs:attribute name="timeout" type="integer_text"/>
+    <xs:attribute name="stream" type="integer_text"/>
+    <xs:attribute name="min_interval" type="integer_text"/>
+    <xs:attribute name="log_level">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="trace"/><xs:enumeration value="debug"/><xs:enumeration value="info"/>
+        <xs:enumeration value="warning"/><xs:enumeration value="error"/><xs:enumeration value="off"/>
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="firmware" type="integer_list"/>
+    <xs:attribute name="models" type="name_list"/>
+    <xs:attribute name="accepted_in" type="identifier_list"/>
+    <xs:attribute name="correlate">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="by_key"/><xs:enumeration value="by_order"/>
+        <xs:enumeration value="by_reply_key"/><xs:enumeration value="custom"/>
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="reply_row" type="identifier"/>
+    <xs:attribute name="enables_stream" type="identifier"/>
+  </xs:complexType>
+
+  <xs:complexType name="row_type">
+    <xs:sequence>
+      <xs:element name="request" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence><xs:element name="field" type="field_type" maxOccurs="60"/></xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="reply" type="reply_type" minOccurs="0"/>
+      <xs:element name="options" type="options_type" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="identifier" use="required"/>
+    <xs:attribute name="name" type="xs:string"/>
+    <xs:attribute name="key" type="integer_text"/>
+    <xs:attribute name="key_text" type="xs:string"/>
+    <xs:attribute name="description" type="xs:string"/>
+    <xs:attribute name="reply" type="identifier"/>
+  </xs:complexType>
+
+  <xs:complexType name="identity_type">
+    <xs:all>
+      <xs:element name="refuse_when" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="field" type="identifier" use="required"/>
+          <xs:attribute name="equals" type="integer_text" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="cpp" type="xs:string" minOccurs="0"/>
+    </xs:all>
+    <xs:attribute name="row" type="identifier"/>
+    <xs:attribute name="model" type="xs:string"/>
+    <xs:attribute name="firmware" type="xs:string"/>
+    <xs:attribute name="serial_number" type="xs:string"/>
+    <xs:attribute name="layer" type="xs:string"/>
+    <xs:attribute name="cpp" type="xs:string"/>
+  </xs:complexType>
+
+  <xs:complexType name="stage_options_type">
+    <xs:attribute name="rx_delimiter" type="byte_list_not_empty"/>
+    <xs:attribute name="tx_suffix" type="byte_list_not_empty"/>
+    <xs:attribute name="rx_start" type="byte_list"/>
+    <xs:attribute name="max_frame_size" type="integer_text"/>
+  </xs:complexType>
+  <xs:complexType name="checksum_type">
+    <xs:attribute name="algorithm" use="required">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="xor8"/><xs:enumeration value="sum8"/>
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="render">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="binary"/><xs:enumeration value="ascii_hex"/>
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="policy">
+      <xs:simpleType><xs:restriction base="xs:string">
+        <xs:enumeration value="required"/><xs:enumeration value="optional"/>
+      </xs:restriction></xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+  <xs:complexType name="wire_type">
+    <xs:choice>
+      <xs:element name="pipeline">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="delimiter" type="stage_options_type"/>
+            <xs:choice minOccurs="1" maxOccurs="unbounded">
+              <xs:element name="prefix_char"><xs:complexType><xs:attribute name="value" type="xs:string" use="required"/></xs:complexType></xs:element>
+              <xs:element name="checksum" type="checksum_type"/>
+              <xs:element name="ascii_hex"><xs:complexType/></xs:element>
+            </xs:choice>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="length_prefix">
+        <xs:complexType>
+          <xs:attribute name="width" type="integer_text"/>
+          <xs:attribute name="order"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="big"/><xs:enumeration value="little"/></xs:restriction></xs:simpleType></xs:attribute>
+          <xs:attribute name="length_includes_prefix" type="xs:boolean"/>
+          <xs:attribute name="max_frame_size" type="integer_text"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="slip">
+        <xs:complexType>
+          <xs:attribute name="lenient_escape" type="xs:boolean"/>
+          <xs:attribute name="max_frame_size" type="integer_text"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="cobs">
+        <xs:complexType>
+          <xs:attribute name="delimiter" type="integer_text"/>
+          <xs:attribute name="leading_delimiter" type="xs:boolean"/>
+          <xs:attribute name="max_frame_size" type="integer_text"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="modbus_rtu">
+        <xs:complexType><xs:attribute name="max_frame_size" type="integer_text"/></xs:complexType>
+      </xs:element>
+      <xs:element name="delimiter" type="stage_options_type"/>
+      <xs:element name="cpp">
+        <xs:complexType>
+          <xs:attribute name="codec_type" type="xs:string" use="required"/>
+          <xs:attribute name="make_codec" type="xs:string"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:choice>
+    <xs:attribute name="report_id" type="integer_text"/>
+  </xs:complexType>
+
+  <xs:complexType name="header_type">
+    <xs:sequence>
+      <xs:element name="layout" minOccurs="0">
+        <xs:complexType>
+          <xs:choice minOccurs="0">
+            <xs:element name="binary"><xs:complexType/></xs:element>
+            <xs:element name="tokenized_text">
+              <xs:complexType>
+                <xs:attribute name="separator" type="xs:string"/>
+                <xs:attribute name="key_separator" type="xs:string"/>
+                <xs:attribute name="radix" type="integer_text"/>
+                <xs:attribute name="trim" type="xs:boolean"/>
+              </xs:complexType>
+            </xs:element>
+          </xs:choice>
+          <xs:attribute name="fixed_width_text" type="integer_text"/>
+          <xs:attribute name="cpp" type="xs:string"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="key" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="at" type="integer_list"/>
+          <xs:attribute name="at_digits" type="integer_list"/>
+          <xs:attribute name="cpp" type="xs:string"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="key_width" type="integer_text"/>
+  </xs:complexType>
+
+  <xs:complexType name="layer_type">
+    <xs:sequence>
+      <xs:element name="header" type="header_type" minOccurs="0"/>
+      <xs:element name="wire" type="wire_type" minOccurs="0"/>
+      <xs:element name="row" type="row_type" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="name" type="identifier" use="required"/>
+    <xs:attribute name="extends" type="identifier"/>
+  </xs:complexType>
+
+  <xs:element name="protocol">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="enum" type="enum_type"/>
+        <xs:element name="layout" type="layout_type"/>
+        <xs:element name="dialogue" type="dialogue_type"/>
+        <xs:element name="row" type="row_type"/>
+        <xs:element name="identity" type="identity_type"/>
+        <xs:element name="layer" type="layer_type"/>
+      </xs:choice>
+      <xs:attribute name="lumex_protocol" use="required">
+        <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="1"/></xs:restriction></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="namespace" use="required">
+        <xs:simpleType><xs:restriction base="xs:string">
+          <xs:pattern value="[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*"/>
+        </xs:restriction></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="description" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

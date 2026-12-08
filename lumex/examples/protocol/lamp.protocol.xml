@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol lumex_protocol="1" namespace="lamp_xml"
+          description="An invented stage lamp (the device of the other protocol examples), described in XML instead of written in the DSL.">
+  <enum name="run_state" type="u8" reflected="true">
+    <value name="off" value="0"/><value name="warming" value="1"/>
+    <value name="on" value="2"/><value name="fault" value="3"/>
+  </enum>
+  <enum name="state" type="int">
+    <value name="off" value="0"/><value name="warming" value="1"/>
+    <value name="on" value="2"/><value name="fault" value="3"/>
+  </enum>
+  <layout name="who_t">
+    <field name="model" type="u8"/>
+    <field name="firmware" type="u16_be"/>
+    <field name="serial" type="u16_be"/>
+  </layout>
+  <layout name="status_t">
+    <field name="state" type="u8" enum="run_state"/>
+    <field name="brightness" type="u16_be" scale="1/10" unit="percent"/>
+    <field name="hours" type="u32_be"/>
+  </layout>
+  <layout name="level_t">
+    <field name="brightness" type="u16_be" scale="1/10" unit="percent"/>
+    <field name="temperature" type="u8"/>
+  </layout>
+  <layout name="started_t"><field name="channel" type="u8"/></layout>
+  <layout name="refusal_t">
+    <field name="code" type="u8"/>
+    <field name="detail" type="u16_be"/>
+  </layout>
+  <dialogue identify_with="WHO" default_timeout_ms="150">
+    <state_from row="STATUS" field="state"/>
+  </dialogue>
+  <row id="WHO" key="0x01" description="Identify" reply="who_t">
+    <options idempotent="true"/>
+  </row>
+  <row id="STATUS" key="0x10" description="Read the status" reply="status_t">
+    <options idempotent="true" retries="2"/>
+  </row>
+  <row id="SET_LEVEL" key="0x11" description="Set the brightness" reply="status_t">
+    <request><field name="brightness" type="u16_be" scale="1/10" unit="percent"/></request>
+    <options accepted_in="off warming"/>
+  </row>
+  <row id="START" key="0x12" description="Start a channel">
+    <request><field name="channel" type="u8"/></request>
+    <reply><ack_nak ack="started_t" nak="refusal_t"/></reply>
+    <options accepted_in="off"/>
+  </row>
+  <row id="STOP" key="0x13" description="Stop" reply="status_t"/>
+  <row id="LEVEL" key="0x20" description="Level report" reply="level_t">
+    <options stream="100"/>
+  </row>
+  <row id="ERASE_LOG" name="DELETE" key="0x7F" description="Erase the log of a slot" reply="status_t">
+    <request><field name="slot" type="u8"/></request>
+    <options dangerous="true"/>
+  </row>
+  <identity row="WHO" model="StageLamp-{model}" firmware="firmware" serial_number="{serial}">
+    <refuse_when field="model" equals="0"/>
+  </identity>
+  <layer name="lamp_text">
+    <header key_width="1"><layout fixed_width_text="16"/><key at_digits="0 2 16"/></header>
+    <wire>
+      <pipeline><delimiter/><prefix_char value="#"/><checksum algorithm="xor8" render="ascii_hex"/></pipeline>
+    </wire>
+  </layer>
+  <layer name="lamp_binary" extends="lamp_text">
+    <header key_width="1"><key at="0 1"/></header>
+    <wire report_id="1"><length_prefix width="1" max_frame_size="64"/></wire>
+  </layer>
+</protocol>

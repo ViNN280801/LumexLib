@@ -1,0 +1,1503 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/vladislavsemykin/LumexLib/lumex-protocol-1.schema.json",
+  "title": "LumexLib protocol description, schema version 1",
+  "description": "The input of lumex_protocol_gen.py. The generator makes its own checks (names, keys, states, the limit of 60 names per group) and reports positions and suggestions this schema cannot; the schema is for the editor.",
+  "type": "object",
+  "required": [
+    "lumex_protocol",
+    "namespace",
+    "layers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "lumex_protocol": {
+      "enum": [
+        1,
+        "1"
+      ]
+    },
+    "namespace": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "enums": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "values"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "type": {
+            "enum": [
+              "u8",
+              "u16",
+              "u32",
+              "u64",
+              "i8",
+              "i16",
+              "i32",
+              "i64",
+              "int"
+            ]
+          },
+          "reflected": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "enum": [
+                  "true",
+                  "false"
+                ]
+              }
+            ]
+          },
+          "values": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "layouts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/field"
+            },
+            "minItems": 1,
+            "maxItems": 60
+          }
+        }
+      }
+    },
+    "dialogue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identify_with": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "state_enum": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "state_from": {
+          "type": "object",
+          "required": [
+            "row",
+            "field"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "row": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        "default_timeout_ms": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "default_retries": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "watchdog_ms": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "min_interval_ms": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "late_reply_window_ms": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "max_in_flight": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "keepalive": {
+          "type": "object",
+          "required": [
+            "row",
+            "period_ms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "row": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "period_ms": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        },
+        "layer_set": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        }
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/row"
+      },
+      "minItems": 1
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "row": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "model": {
+          "type": "string"
+        },
+        "firmware": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "A field of the reply (plain integer), or a number."
+        },
+        "serial_number": {
+          "type": "string"
+        },
+        "layer": {
+          "type": "string"
+        },
+        "cpp": {
+          "type": "string"
+        },
+        "refuse_when": {
+          "type": "object",
+          "required": [
+            "field",
+            "equals"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "equals": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "extends": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "header": {
+            "$ref": "#/definitions/header"
+          },
+          "wire": {
+            "$ref": "#/definitions/wire"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/row"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "field": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "description": "A scalar of the vocabulary (u8, u16_be, f32_le, char, token, ...), text, ascii_hex, dec_text, array, or the name of a layout declared above.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "cpp": {
+          "type": "string",
+          "description": "A field type as the C++ table spells it (the escape for what the schema does not cover)."
+        },
+        "scale": {
+          "type": "string",
+          "pattern": "^[0-9]+/[0-9]+$",
+          "description": "numerator/denominator of the engineering value, '1/10'."
+        },
+        "unit": {
+          "enum": [
+            "counts_per_second",
+            "percent",
+            "volt",
+            "millivolt",
+            "microvolt",
+            "ampere",
+            "milliampere",
+            "second",
+            "millisecond",
+            "minute",
+            "hertz",
+            "kilohertz",
+            "degree_celsius",
+            "kelvin",
+            "millimeter",
+            "micrometer",
+            "nanometer",
+            "milliliter",
+            "microliter",
+            "milliliter_per_minute",
+            "microliter_per_minute",
+            "bar",
+            "kilopascal",
+            "megapascal",
+            "psi",
+            "rpm",
+            "absorbance",
+            "milli_absorbance",
+            "riu",
+            "micro_riu",
+            "count",
+            "step"
+          ]
+        },
+        "enum": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "size": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "width": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "int_digits": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "frac_digits": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "of": {
+          "type": "string"
+        },
+        "count": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "required": [
+            "cpp"
+          ]
+        }
+      ],
+      "required": [
+        "name"
+      ],
+      "not": {
+        "required": [
+          "cpp",
+          "type"
+        ]
+      }
+    },
+    "part_field": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "A scalar of the vocabulary (u8, u16_be, f32_le, char, token, ...), text, ascii_hex, dec_text, array, or the name of a layout declared above.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "cpp": {
+          "type": "string",
+          "description": "A field type as the C++ table spells it (the escape for what the schema does not cover)."
+        },
+        "scale": {
+          "type": "string",
+          "pattern": "^[0-9]+/[0-9]+$",
+          "description": "numerator/denominator of the engineering value, '1/10'."
+        },
+        "unit": {
+          "enum": [
+            "counts_per_second",
+            "percent",
+            "volt",
+            "millivolt",
+            "microvolt",
+            "ampere",
+            "milliampere",
+            "second",
+            "millisecond",
+            "minute",
+            "hertz",
+            "kilohertz",
+            "degree_celsius",
+            "kelvin",
+            "millimeter",
+            "micrometer",
+            "nanometer",
+            "milliliter",
+            "microliter",
+            "milliliter_per_minute",
+            "microliter_per_minute",
+            "bar",
+            "kilopascal",
+            "megapascal",
+            "psi",
+            "rpm",
+            "absorbance",
+            "milli_absorbance",
+            "riu",
+            "micro_riu",
+            "count",
+            "step"
+          ]
+        },
+        "enum": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "size": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "width": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "int_digits": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "frac_digits": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "of": {
+          "type": "string"
+        },
+        "count": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "required": [
+            "cpp"
+          ]
+        }
+      ]
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "key_text": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "request": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/field"
+          },
+          "maxItems": 60
+        },
+        "reply": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/part_field"
+            },
+            {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "ack_nak": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "$ref": "#/definitions/part_field"
+                          }
+                        ]
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ack": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        },
+                        "nak": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ack",
+                        "nak"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "two_phase": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "$ref": "#/definitions/part_field"
+                          }
+                        ]
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ack": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        },
+                        "completion": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ack",
+                        "completion"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "echo_set": {
+                  "oneOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/part_field"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "echo_zero_on_error": {
+                  "oneOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/part_field"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "state_instead_of_refusal": {
+                  "oneOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/part_field"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/definitions/part_field"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "options": {
+          "$ref": "#/definitions/options"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "key"
+          ]
+        },
+        {
+          "required": [
+            "key_text"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "key",
+          "key_text"
+        ]
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotent": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ]
+        },
+        "dangerous": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ]
+        },
+        "deprecated": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          ]
+        },
+        "retries": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "timeout": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "stream": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "min_interval": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "log_level": {
+          "enum": [
+            "trace",
+            "debug",
+            "info",
+            "warning",
+            "error",
+            "off"
+          ]
+        },
+        "firmware": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "accepted_in": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "minItems": 1
+        },
+        "correlate": {
+          "enum": [
+            "by_key",
+            "by_order",
+            "by_reply_key",
+            "custom"
+          ]
+        },
+        "reply_row": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "enables_stream": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "cpp": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "binary": {
+              "type": "object"
+            },
+            "fixed_width_text": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            },
+            "tokenized_text": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "separator": {
+                  "type": "string"
+                },
+                "key_separator": {
+                  "type": "string"
+                },
+                "radix": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                    }
+                  ]
+                },
+                "trim": {
+                  "oneOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "enum": [
+                        "true",
+                        "false"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "cpp": {
+              "type": "string"
+            }
+          }
+        },
+        "key": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                  }
+                ]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "at_digits": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                  }
+                ]
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "cpp": {
+              "type": "string"
+            }
+          }
+        },
+        "key_width": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        }
+      }
+    },
+    "wire": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "report_id": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+            }
+          ]
+        },
+        "length_prefix": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": {
+              "enum": [
+                1,
+                2,
+                4,
+                "1",
+                "2",
+                "4"
+              ]
+            },
+            "order": {
+              "enum": [
+                "big",
+                "little"
+              ]
+            },
+            "length_includes_prefix": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ]
+            },
+            "max_frame_size": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        },
+        "slip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lenient_escape": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ]
+            },
+            "max_frame_size": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        },
+        "cobs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "delimiter": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            },
+            "leading_delimiter": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ]
+            },
+            "max_frame_size": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        },
+        "modbus_rtu": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_frame_size": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        },
+        "delimiter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rx_delimiter": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "minItems": 1,
+              "maxItems": 16
+            },
+            "tx_suffix": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "minItems": 1,
+              "maxItems": 16
+            },
+            "rx_start": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 16
+            },
+            "max_frame_size": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                }
+              ]
+            }
+          }
+        },
+        "pipeline": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "delimiter": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "rx_delimiter": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "minItems": 1,
+                    "maxItems": 16
+                  },
+                  "tx_suffix": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "minItems": 1,
+                    "maxItems": 16
+                  },
+                  "rx_start": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "maxItems": 16
+                  },
+                  "max_frame_size": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[+-]?(0[xX][0-9A-Fa-f]+|[0-9]+)$"
+                      }
+                    ]
+                  }
+                }
+              },
+              "prefix_char": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1
+              },
+              "ascii_hex": {
+                "type": "object"
+              },
+              "checksum": {
+                "type": "object",
+                "required": [
+                  "algorithm"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "algorithm": {
+                    "enum": [
+                      "xor8",
+                      "sum8"
+                    ]
+                  },
+                  "render": {
+                    "enum": [
+                      "binary",
+                      "ascii_hex"
+                    ]
+                  },
+                  "policy": {
+                    "enum": [
+                      "required",
+                      "optional"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "cpp": {
+          "type": "object",
+          "required": [
+            "codec_type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "codec_type": {
+              "type": "string"
+            },
+            "make_codec": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "length_prefix"
+          ]
+        },
+        {
+          "required": [
+            "slip"
+          ]
+        },
+        {
+          "required": [
+            "cobs"
+          ]
+        },
+        {
+          "required": [
+            "modbus_rtu"
+          ]
+        },
+        {
+          "required": [
+            "delimiter"
+          ]
+        },
+        {
+          "required": [
+            "pipeline"
+          ]
+        },
+        {
+          "required": [
+            "cpp"
+          ]
+        }
+      ]
+    }
+  }
+}

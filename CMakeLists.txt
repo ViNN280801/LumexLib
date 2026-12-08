@@ -108,6 +108,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 include(cmake/LumexOptions.cmake)
 include(cmake/LumexModules.cmake)
 include(cmake/LumexInstallSources.cmake)
+# lumex_protocol_generate: the C++ table of a protocol from a JSON or XML
+# description (Scripts/ProtocolTools); available to this project, to the ones
+# that embed it, and (installed) through find_package (LumexLib).
+set(LUMEX_PROTOCOL_TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/ProtocolTools")
+set(LUMEX_PROTOCOL_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+include(cmake/LumexProtocolGenerate.cmake)
 include(cmake/LumexNlohmannJson.cmake)
 # Third-party code of the transport layer: the files only define
 # lumex_setup_asio / lumex_setup_boost_context / lumex_setup_hidapi; no target
@@ -338,10 +344,29 @@ if(LUMEX_INSTALL)
         COMPATIBILITY AnyNewerVersion
     )
 
+    # The generator of the protocol tables (Scripts/ProtocolTools) and the CMake
+    # function that runs it, lumex_protocol_generate, which the package config
+    # includes; the config knows where the script and the headers are.
+    set(LUMEX_PROTOCOL_INSTALL_TOOLS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/lumex/tools")
+    set(LUMEX_PROTOCOL_INSTALL_INCLUDE_DIR "${CMAKE_INSTALL_PREFIX}/include")
     configure_package_config_file(
         "cmake/LumexLibConfig.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/LumexLibConfig.cmake"
         INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/LumexLib"
+        PATH_VARS LUMEX_PROTOCOL_INSTALL_TOOLS_DIR LUMEX_PROTOCOL_INSTALL_INCLUDE_DIR
+    )
+    install(
+        FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/ProtocolTools/lumex_protocol_gen.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/ProtocolTools/lumex-protocol-1.schema.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/ProtocolTools/lumex-protocol-1.xsd"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/lumex/tools
+        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE
+                    WORLD_READ WORLD_EXECUTE
+    )
+    install(
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/LumexProtocolGenerate.cmake"
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LumexLib
     )
 
     install(

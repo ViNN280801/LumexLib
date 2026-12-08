@@ -105,6 +105,7 @@ lumex_add_cmake_test(wiring_max_standard_compliance)
 lumex_add_cmake_test(wiring_werror)
 lumex_add_cmake_test(wiring_install_dirs_order)
 lumex_add_cmake_test(wiring_install_share_layout)
+lumex_add_cmake_test(wiring_protocol_generate)
 lumex_add_cmake_test(wiring_examples_standalone)
 lumex_add_cmake_test(wiring_package_config_target_order)
 lumex_add_cmake_test(wiring_benchmark_std23_guard)
@@ -729,6 +730,24 @@ lumex_add_consumer_test(consumer_protocol_warnings protocol_warnings)
 # Without LUMEX_PROTOCOL_WITH_JSON the module works without JSON, the macro is
 # not defined, and the JSON header refuses to compile with its own message.
 lumex_add_consumer_test(consumer_protocol_without_json protocol_without_json)
+# lumex_protocol_generate writes the table of a protocol from a JSON or XML
+# description at build time (Scripts/ProtocolTools): a consumer with the library
+# as a subdirectory generates, builds and runs one; the second case installs the
+# package, moves the prefix and drives a consumer of the installed package
+# through a build, a second build that changes nothing, an edited and a broken
+# description, CHECK_IN and a missing file (label install: it is a nested
+# install of the library).
+find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    lumex_add_consumer_test(consumer_protocol_generate protocol_generate
+        -DPython3_EXECUTABLE=${Python3_EXECUTABLE})
+    lumex_add_consumer_test(install_protocol_generate install_protocol_generate
+        -DPython3_EXECUTABLE=${Python3_EXECUTABLE})
+    lumex_test_name(_ctest_name install_protocol_generate)
+    set_property(TEST ${_ctest_name} APPEND PROPERTY LABELS install)
+else()
+    message(STATUS "Skipping consumer_protocol_generate: no Python 3.8 interpreter")
+endif()
 # A protocol table compiles after <windows.h> (Windows) or the usual POSIX
 # headers, with every platform macro they define still defined.
 lumex_add_consumer_test(consumer_protocol_platform_macros

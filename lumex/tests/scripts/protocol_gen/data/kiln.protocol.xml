@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol lumex_protocol="1" namespace="kiln" description="An invented pottery kiln controller: text keys, tokens, two layers, escaped names.">
+  <enum name="stage" type="u8" reflected="true">
+    <value name="idle" value="0"/>
+    <value name="ramp" value="1"/>
+    <value name="soak" value="2"/>
+    <value name="cool" value="3"/>
+  </enum>
+  <enum name="stage_code" type="int">
+    <value name="idle" value="0"/>
+    <value name="ramp" value="1"/>
+    <value name="soak" value="2"/>
+    <value name="cool" value="3"/>
+  </enum>
+  <layout name="status_t">
+    <field name="stage" type="u8" enum="stage"/>
+    <field name="temperature" type="i16_be" scale="1/10" unit="degree_celsius"/>
+    <field name="delete" type="u8"/>
+    <field name="ERROR" type="u16_be"/>
+  </layout>
+  <layout name="program_t">
+    <field name="label" type="text" size="8"/>
+    <field name="steps" type="array" of="u16_be" count="3"/>
+    <field name="rate" type="dec_text" int_digits="3" frac_digits="1"/>
+    <field name="mask" type="ascii_hex" width="4"/>
+  </layout>
+  <layout name="limits_t">
+    <field name="low" type="u16_le"/>
+    <field name="high" type="u16_le" unit="degree_celsius"/>
+    <field name="inner" type="status_t"/>
+  </layout>
+  <dialogue identify_with="ABOUT" state_enum="stage_code" default_timeout_ms="200" default_retries="1" watchdog_ms="5000" min_interval_ms="5" max_in_flight="1" layer_set="kiln_text kiln_cobs">
+    <state_from row="STATUS" field="stage"/>
+    <keepalive row="STATUS" period_ms="1000"/>
+  </dialogue>
+  <row id="ABOUT" key_text="AB" description="What the kiln is" reply="limits_t">
+    <options idempotent="true" log_level="debug"/>
+  </row>
+  <row id="STATUS" key_text="ST" description="Read the status" reply="status_t">
+    <options idempotent="true" retries="3" firmware="1 9" models="K1 K2"/>
+  </row>
+  <row id="FIRE" key_text="FI" description="Start a program">
+    <request>
+      <field name="program" type="u8"/>
+      <field name="delay" type="u16_be" unit="minute"/>
+    </request>
+    <reply><two_phase ack="u8" completion="status_t"/></reply>
+    <options accepted_in="idle" timeout="1000" min_interval="50"/>
+  </row>
+  <row id="SET_RATE" key_text="SR" description="Set the ramp rate">
+    <request>
+      <field name="rate" type="u16_be" scale="1/100" unit="hertz"/>
+    </request>
+    <reply><echo_set type="u16_be"/></reply>
+  </row>
+  <row id="RATE_CHANGED" key_text="RC" description="The rate changed">
+    <reply type="u16_be"/>
+    <options stream="2000"/>
+  </row>
+  <row id="SET_RATE_CHECKED" key_text="SC" description="Set the rate and wait for the report">
+    <request>
+      <field name="rate" type="u16_be"/>
+    </request>
+    <options reply_row="RATE_CHANGED" correlate="by_reply_key"/>
+  </row>
+  <row id="STOP" key_text="SP" description="Stop at once">
+    <reply><state_instead_of_refusal type="status_t"/></reply>
+    <options dangerous="true"/>
+  </row>
+  <row id="WIPE" name="DELETE" key_text="DL" description="Forget the programs">
+    <reply><echo_zero_on_error type="u8"/></reply>
+    <options dangerous="true" deprecated="true"/>
+  </row>
+  <row id="PROGRAM" key_text="PR" description="Read a program" reply="program_t">
+    <request>
+      <field name="index" type="u8"/>
+      <field name="size" type="u8"/>
+    </request>
+  </row>
+  <identity row="ABOUT" model="Kiln-{low}" firmware="3" serial_number="{low}">
+    <refuse_when field="low" equals="0"/>
+  </identity>
+  <layer name="kiln_text">
+    <header>
+      <layout><tokenized_text separator="," radix="10"/></layout>
+    </header>
+    <wire>
+      <pipeline>
+        <delimiter rx_delimiter="13 10" tx_suffix="13 10"/>
+        <prefix_char value="$"/>
+        <checksum algorithm="sum8" render="ascii_hex" policy="optional"/>
+      </pipeline>
+    </wire>
+  </layer>
+  <layer name="kiln_cobs" extends="kiln_text">
+    <header>
+      <layout><tokenized_text separator=";" key_separator=":"/></layout>
+    </header>
+    <wire report_id="2">
+      <cobs leading_delimiter="true" max_frame_size="128"/>
+    </wire>
+    <row id="BEEP" key_text="BP" description="Sound the buzzer">
+      <request>
+        <field name="seconds" type="u8"/>
+      </request>
+    </row>
+  </layer>
+</protocol>

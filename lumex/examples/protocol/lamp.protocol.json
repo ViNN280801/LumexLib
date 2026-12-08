@@ -1,0 +1,68 @@
+{
+  "lumex_protocol": 1,
+  "namespace": "lamp_json",
+  "description": "An invented stage lamp (the device of the other protocol examples), described in JSON instead of written in the DSL.",
+  "enums": [
+    { "name": "run_state", "type": "u8", "reflected": true,
+      "values": { "off": 0, "warming": 1, "on": 2, "fault": 3 } },
+    { "name": "state", "type": "int",
+      "values": { "off": 0, "warming": 1, "on": 2, "fault": 3 } }
+  ],
+  "layouts": [
+    { "name": "who_t", "fields": [
+        { "name": "model", "type": "u8" },
+        { "name": "firmware", "type": "u16_be" },
+        { "name": "serial", "type": "u16_be" } ] },
+    { "name": "status_t", "fields": [
+        { "name": "state", "type": "u8", "enum": "run_state" },
+        { "name": "brightness", "type": "u16_be", "scale": "1/10", "unit": "percent" },
+        { "name": "hours", "type": "u32_be" } ] },
+    { "name": "level_t", "fields": [
+        { "name": "brightness", "type": "u16_be", "scale": "1/10", "unit": "percent" },
+        { "name": "temperature", "type": "u8" } ] },
+    { "name": "started_t", "fields": [ { "name": "channel", "type": "u8" } ] },
+    { "name": "refusal_t", "fields": [
+        { "name": "code", "type": "u8" },
+        { "name": "detail", "type": "u16_be" } ] }
+  ],
+  "dialogue": {
+    "identify_with": "WHO",
+    "state_from": { "row": "STATUS", "field": "state" },
+    "default_timeout_ms": 150
+  },
+  "rows": [
+    { "id": "WHO", "key": "0x01", "description": "Identify", "reply": "who_t",
+      "options": { "idempotent": true } },
+    { "id": "STATUS", "key": "0x10", "description": "Read the status", "reply": "status_t",
+      "options": { "idempotent": true, "retries": 2 } },
+    { "id": "SET_LEVEL", "key": "0x11", "description": "Set the brightness",
+      "request": [ { "name": "brightness", "type": "u16_be", "scale": "1/10", "unit": "percent" } ],
+      "reply": "status_t", "options": { "accepted_in": [ "off", "warming" ] } },
+    { "id": "START", "key": "0x12", "description": "Start a channel",
+      "request": [ { "name": "channel", "type": "u8" } ],
+      "reply": { "ack_nak": [ "started_t", "refusal_t" ] },
+      "options": { "accepted_in": [ "off" ] } },
+    { "id": "STOP", "key": "0x13", "description": "Stop", "reply": "status_t" },
+    { "id": "LEVEL", "key": "0x20", "description": "Level report", "reply": "level_t",
+      "options": { "stream": 100 } },
+    { "id": "ERASE_LOG", "name": "DELETE", "key": "0x7F", "description": "Erase the log of a slot",
+      "request": [ { "name": "slot", "type": "u8" } ], "reply": "status_t",
+      "options": { "dangerous": true } }
+  ],
+  "identity": {
+    "row": "WHO",
+    "refuse_when": { "field": "model", "equals": 0 },
+    "model": "StageLamp-{model}",
+    "firmware": "firmware",
+    "serial_number": "{serial}"
+  },
+  "layers": [
+    { "name": "lamp_text",
+      "header": { "layout": { "fixed_width_text": 16 }, "key": { "at_digits": [ 0, 2, 16 ] }, "key_width": 1 },
+      "wire": { "pipeline": [ { "delimiter": {} }, { "prefix_char": "#" },
+                              { "checksum": { "algorithm": "xor8", "render": "ascii_hex" } } ] } },
+    { "name": "lamp_binary", "extends": "lamp_text",
+      "header": { "key": { "at": [ 0, 1 ] }, "key_width": 1 },
+      "wire": { "length_prefix": { "width": 1, "max_frame_size": 64 }, "report_id": 1 } }
+  ]
+}

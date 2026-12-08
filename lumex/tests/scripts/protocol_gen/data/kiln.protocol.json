@@ -1,0 +1,84 @@
+{
+  "lumex_protocol": 1,
+  "namespace": "kiln",
+  "description": "An invented pottery kiln controller: text keys, tokens, two layers, escaped names.",
+  "enums": [
+    { "name": "stage", "type": "u8", "reflected": true,
+      "values": { "idle": 0, "ramp": 1, "soak": 2, "cool": 3 } },
+    { "name": "stage_code", "type": "int",
+      "values": { "idle": 0, "ramp": 1, "soak": 2, "cool": 3 } }
+  ],
+  "layouts": [
+    { "name": "status_t", "fields": [
+        { "name": "stage", "type": "u8", "enum": "stage" },
+        { "name": "temperature", "type": "i16_be", "scale": "1/10", "unit": "degree_celsius" },
+        { "name": "delete", "type": "u8" },
+        { "name": "ERROR", "type": "u16_be" } ] },
+    { "name": "program_t", "fields": [
+        { "name": "label", "type": "text", "size": 8 },
+        { "name": "steps", "type": "array", "of": "u16_be", "count": 3 },
+        { "name": "rate", "type": "dec_text", "int_digits": 3, "frac_digits": 1 },
+        { "name": "mask", "type": "ascii_hex", "width": 4 } ] },
+    { "name": "limits_t", "fields": [
+        { "name": "low", "type": "u16_le" },
+        { "name": "high", "type": "u16_le", "unit": "degree_celsius" },
+        { "name": "inner", "type": "status_t" } ] }
+  ],
+  "dialogue": {
+    "identify_with": "ABOUT",
+    "state_from": { "row": "STATUS", "field": "stage" },
+    "state_enum": "stage_code",
+    "default_timeout_ms": 200,
+    "default_retries": 1,
+    "watchdog_ms": 5000,
+    "min_interval_ms": 5,
+    "max_in_flight": 1,
+    "keepalive": { "row": "STATUS", "period_ms": 1000 },
+    "layer_set": [ "kiln_text", "kiln_cobs" ]
+  },
+  "rows": [
+    { "id": "ABOUT", "key_text": "AB", "description": "What the kiln is", "reply": "limits_t",
+      "options": { "idempotent": true, "log_level": "debug" } },
+    { "id": "STATUS", "key_text": "ST", "description": "Read the status", "reply": "status_t",
+      "options": { "idempotent": true, "retries": 3, "firmware": [ 1, 9 ], "models": [ "K1", "K2" ] } },
+    { "id": "FIRE", "key_text": "FI", "description": "Start a program",
+      "request": [ { "name": "program", "type": "u8" }, { "name": "delay", "type": "u16_be", "unit": "minute" } ],
+      "reply": { "two_phase": [ "u8", "status_t" ] },
+      "options": { "accepted_in": [ "idle" ], "timeout": 1000, "min_interval": 50 } },
+    { "id": "SET_RATE", "key_text": "SR", "description": "Set the ramp rate",
+      "request": [ { "name": "rate", "type": "u16_be", "scale": "1/100", "unit": "hertz" } ],
+      "reply": { "echo_set": "u16_be" } },
+    { "id": "RATE_CHANGED", "key_text": "RC", "description": "The rate changed",
+      "reply": { "type": "u16_be" }, "options": { "stream": 2000 } },
+    { "id": "SET_RATE_CHECKED", "key_text": "SC", "description": "Set the rate and wait for the report",
+      "request": [ { "name": "rate", "type": "u16_be" } ],
+      "options": { "reply_row": "RATE_CHANGED", "correlate": "by_reply_key" } },
+    { "id": "STOP", "key_text": "SP", "description": "Stop at once",
+      "reply": { "state_instead_of_refusal": "status_t" }, "options": { "dangerous": true } },
+    { "id": "WIPE", "name": "DELETE", "key_text": "DL", "description": "Forget the programs",
+      "reply": { "echo_zero_on_error": "u8" }, "options": { "dangerous": true, "deprecated": true } },
+    { "id": "PROGRAM", "key_text": "PR", "description": "Read a program",
+      "request": [ { "name": "index", "type": "u8" }, { "name": "size", "type": "u8" } ],
+      "reply": "program_t" }
+  ],
+  "identity": {
+    "row": "ABOUT",
+    "refuse_when": { "field": "low", "equals": 0 },
+    "model": "Kiln-{low}",
+    "firmware": 3,
+    "serial_number": "{low}"
+  },
+  "layers": [
+    { "name": "kiln_text",
+      "header": { "layout": { "tokenized_text": { "separator": ",", "radix": 10 } } },
+      "wire": { "pipeline": [ { "delimiter": { "rx_delimiter": [13, 10], "tx_suffix": [13, 10] } },
+                              { "prefix_char": "$" },
+                              { "checksum": { "algorithm": "sum8", "render": "ascii_hex", "policy": "optional" } } ] } },
+    { "name": "kiln_cobs", "extends": "kiln_text",
+      "header": { "layout": { "tokenized_text": { "separator": ";", "key_separator": ":" } } },
+      "wire": { "cobs": { "leading_delimiter": true, "max_frame_size": 128 }, "report_id": 2 },
+      "rows": [
+        { "id": "BEEP", "key_text": "BP", "description": "Sound the buzzer",
+          "request": [ { "name": "seconds", "type": "u8" } ] } ] }
+  ]
+}

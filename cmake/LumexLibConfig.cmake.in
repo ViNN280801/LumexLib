@@ -8,6 +8,12 @@ include(CMakeFindDependencyMacro)
 # glibc 2.34).
 find_dependency(Threads)
 
+# lumex_protocol_generate (a protocol table from a JSON or XML description):
+# the script lives in share/lumex/tools of the package, the headers in include/.
+set(LUMEX_PROTOCOL_TOOLS_DIR "@PACKAGE_LUMEX_PROTOCOL_INSTALL_TOOLS_DIR@")
+set(LUMEX_PROTOCOL_INCLUDE_DIR "@PACKAGE_LUMEX_PROTOCOL_INSTALL_INCLUDE_DIR@")
+include("${CMAKE_CURRENT_LIST_DIR}/LumexProtocolGenerate.cmake")
+
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/LumexCoreTargets.cmake")
     include("${CMAKE_CURRENT_LIST_DIR}/LumexCoreTargets.cmake")
     if(TARGET lumex::LumexCore_atomic AND NOT TARGET lumex::atomic)

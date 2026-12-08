@@ -1,0 +1,20 @@
+{
+  "lumex_protocol": 1,
+  "namespace": "gauge",
+  "description": "An invented harbour water level gauge: two rows, one layer, no dialogue.",
+  "layouts": [
+    { "name": "reading_t", "fields": [
+        { "name": "level", "type": "u16_be", "scale": "1/100", "unit": "millimeter" },
+        { "name": "tide", "type": "u8" },
+        { "name": "delete", "type": "u8" } ] }
+  ],
+  "rows": [
+    { "id": "LEVEL", "key": "0x31", "description": "Read the water level", "reply": "reading_t",
+      "options": { "idempotent": true, "retries": 2 } },
+    { "id": "ZERO", "key": "0x32", "description": "Set the zero of the scale",
+      "request": [ { "name": "offset", "type": "i16_be" } ] }
+  ],
+  "layers": [
+    { "name": "gauge_v1", "header": { "key": { "at": [ 0, 1 ] } } }
+  ]
+}

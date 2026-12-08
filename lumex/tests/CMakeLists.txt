@@ -4,6 +4,9 @@
 # library group is OFF so -DLUMEX_BUILD_TESTS=ON still has a suite.
 add_subdirectory(cmake)
 
+# The scripts of the package (Scripts/ProtocolTools): Python tests.
+add_subdirectory(scripts)
+
 # Include order of every source under lumex/ (quality-gates section 7). The
 # checker runs on Python 3.7 and later; without an interpreter the test is
 # not registered.
