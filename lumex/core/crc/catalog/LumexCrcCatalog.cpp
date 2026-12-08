@@ -516,18 +516,30 @@ namespace parametric
   X (crc64_xz_spec_t)
 // clang-format on
 
+// Before C++17 a use of a spec constant that binds a reference (EXPECT_EQ,
+// std::min) needs these definitions. MinGW links a DLL only against what it
+// exports, so they are exported there; cl.exe and the ELF targets do not need
+// it.
+#if defined(__MINGW32__)
+#define LUMEX_CRC_SPEC_STORAGE_API LUMEX_PUBLIC_API
+#else
+#define LUMEX_CRC_SPEC_STORAGE_API
+#endif
+
 #define LUMEX_CRC_DEFINE_SPEC_STORAGE(Spec)                                   \
-  decltype (Spec::kWidth) Spec::kWidth;                                       \
-  decltype (Spec::kPoly) Spec::kPoly;                                         \
-  decltype (Spec::kInit) Spec::kInit;                                         \
-  decltype (Spec::kRefIn) Spec::kRefIn;                                       \
-  decltype (Spec::kRefOut) Spec::kRefOut;                                     \
-  decltype (Spec::kXorOut) Spec::kXorOut;                                     \
-  decltype (Spec::kCatalogCheck) Spec::kCatalogCheck;
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kWidth) Spec::kWidth;            \
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kPoly) Spec::kPoly;              \
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kInit) Spec::kInit;              \
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kRefIn) Spec::kRefIn;            \
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kRefOut) Spec::kRefOut;          \
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kXorOut) Spec::kXorOut;          \
+  LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kCatalogCheck)                   \
+      Spec::kCatalogCheck;
 
 LUMEX_CRC_SPEC_LIST (LUMEX_CRC_DEFINE_SPEC_STORAGE)
 
 #undef LUMEX_CRC_DEFINE_SPEC_STORAGE
+#undef LUMEX_CRC_SPEC_STORAGE_API
 #undef LUMEX_CRC_SPEC_LIST
 } // namespace parametric
 } // namespace crc

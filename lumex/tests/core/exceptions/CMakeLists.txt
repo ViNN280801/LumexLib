@@ -22,13 +22,14 @@ set(LUMEX_EXCEPTIONS_TEST_LINK
     lumex::utility
 )
 
-# The options every exceptions suite gets: debug symbols, and on Linux the
-# symbols exported so that backtrace_symbols can name the frames.
+# The options every exceptions suite gets: debug symbols (cl and clang-cl only:
+# /Zi and /DEBUG are not options of MinGW g++), and on Linux the symbols
+# exported so that backtrace_symbols can name the frames.
 # lumex_exceptions_test_options (<target>...) is called by each directory with
 # the suites it built.
 function(lumex_exceptions_test_options)
     foreach(_suite IN LISTS ARGN)
-        if(WIN32)
+        if(MSVC)
             target_compile_options(${_suite} PRIVATE
 
                 # Generate program database (PDB) debug information for source files

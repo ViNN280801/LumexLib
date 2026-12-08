@@ -48,8 +48,10 @@
  * minidump and terminates the process with the exception code. MSVC expects
  * the code that installs a translator to be compiled with `/EHa` (warning
  * C4535 otherwise). `LUMEX_EXCEPTION_HANDLE_BEGIN` of `LumexException.hpp`
- * expands to this macro. On other platforms the macro is empty and the
- * function is not declared.
+ * expands to this macro. MinGW has no `_set_se_translator` (it is a function
+ * of the MSVC runtime): there the function is declared and defined but the
+ * macro is empty. On other platforms the macro is empty and the function is
+ * not declared.
  */
 #ifndef LUMEX_CORE_EXCEPTIONS_CRASH_WINDOWS_SEH_TRANSLATOR_HPP
 #define LUMEX_CORE_EXCEPTIONS_CRASH_WINDOWS_SEH_TRANSLATOR_HPP
@@ -75,7 +77,7 @@ LUMEX_PUBLIC_API
 void seh_translator (unsigned int code, _EXCEPTION_POINTERS *info);
 #endif
 
-#if defined(LUMEX_OS_WINDOWS)
+#if defined(LUMEX_OS_WINDOWS) && !defined(__MINGW32__)
 #define SET_SEH_TRANSLATOR _set_se_translator (seh_translator);
 #else
 #define SET_SEH_TRANSLATOR

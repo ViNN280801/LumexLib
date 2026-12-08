@@ -6,6 +6,9 @@
 # it the same way, so a consumer whose SET_SEH_TRANSLATOR takes its address
 # from another translation unit links.
 #
+# MinGW has no _set_se_translator: SET_SEH_TRANSLATOR stays empty there and
+# the function stays declared.
+#
 # Other platforms: SET_SEH_TRANSLATOR stays empty and the function stays
 # undeclared (the declaration sits inside the Windows guard).
 
@@ -46,7 +49,7 @@ endif()
 
 # string(CONCAT) keeps the `;` that a list built by set() would split on.
 string(CONCAT _macro_branches
-    "#if defined(LUMEX_OS_WINDOWS)\n"
+    "#if defined(LUMEX_OS_WINDOWS) && !defined(__MINGW32__)\n"
     "#define SET_SEH_TRANSLATOR _set_se_translator (seh_translator);\n"
     "#else\n"
     "#define SET_SEH_TRANSLATOR\n"
@@ -55,7 +58,7 @@ set(_expected_block "")
 string(FIND "${_header}" "${_macro_branches}" _at)
 if(_at EQUAL -1)
     list(APPEND _errors
-        "SET_SEH_TRANSLATOR is no longer the Windows call with an empty "
+        "SET_SEH_TRANSLATOR is no longer the MSVC runtime call with an empty "
         "macro elsewhere")
     set(_expected_block "\nexpected:\n${_macro_branches}")
 endif()
