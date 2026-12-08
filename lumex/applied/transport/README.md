@@ -237,6 +237,7 @@ framed::frame_result_t reply = link.read_frame (tr::deadline_t (500));
 | `protocol/client` | `client<P>`: метод на каждую строку таблицы, `identify ()`, слои, `on_reconnect`; `connect<P>`: от адреса к клиенту одним вызовом | "Сгенерированный клиент", "Подключение одной строкой" |
 | `session` | `as_byte_stream ()` и `as_message_transport ()`: сессия, которая подключается сама, как транспорт под клиентом | "Переподключение" |
 | `protocol/discovery` | `async_discover`: поиск приборов таблицы среди портов, HID и адресов (`endpoint_t`) | "Поиск приборов" |
+| `Scripts/ProtocolTools` | `lumex_protocol_generate`: таблица из описания в JSON или XML при сборке | "Описание протокола в JSON и XML" |
 | `testing` | заглушки, `virtual_clock`, поведения, `device_simulator<P>`: прибор из таблицы без прибора | "Тестовые заглушки" |
 
 Таблица называет проводную форму своих слоев (аргумент `framing_` макросов `LUMEX_PROTOCOL_DEFINE` и `LUMEX_PROTOCOL_EXTEND_FRAMED`, раздел "Провод в таблице"), поэтому программе остается сказать, где прибор. Один протокол в двух проводных формах это два слоя одних строк (`LUMEX_PROTOCOL_EXTEND_FRAMED` с другим заголовком и другим проводом), и один шаблон кода работает с клиентом любого из них:
@@ -279,6 +280,8 @@ tr::testing::run_until (context, clock, [&finished] { return finished; }, std::c
 - `example_protocol_simulator.cpp`: `device_simulator` на заглушках и виртуальных часах без единой реальной секунды: ответы по умолчанию (пробные значения), `set_reply` и обработчик строки, состояние и отказы, поток, который прибор шлет сам, восемь поведений плохого прибора с классом исхода, который ждет матрица библиотеки (`expected_outcome`), та же таблица на транспорте датаграмм, счетчики симулятора.
 - `example_protocol_reconnect.cpp`: `connect<P>` с `options.reconnect = true` ставит клиента на сессию, которую клиент сам держит: прибор сбрасывает соединение, пока запрос в полете (обработчик строки сам разрывает связь); сессия подключается снова, клиент сначала повторяет опознание, `on_reconnect` сообщает модель прибора. Запрос `START` заканчивается `link_lost` и не посылается снова, запрос `STATUS` (`idempotent`) уходит на новое соединение еще раз, и прибор видит его дважды; пример проверяет и то, и другое. Затем `async_discover` с проводом таблицы по пяти адресам loopback: прибор, другой прибор, устройство, которое ответило, но не прибор таблицы (`wrong_device`), молчащее (`no_response`) и закрытый порт.
 
+- `example_protocol_json.cpp` и `example_protocol_xml.cpp`: тот же светильник, описанный файлами `lamp.protocol.json` и `lamp.protocol.xml` вместо C++ (раздел "Описание протокола в JSON и XML"): `lumex_protocol_generate` пишет заголовок при сборке, программа печатает экспорт таблицы в Markdown, подключается к симулятору по loopback TCP (`connect ()`, опознание читателем из описания), читает ответ по именам полей, получает отрицательное подтверждение и вызывает опасную строку с `confirm`; каждое напечатанное утверждение проверяется. Общий ход в `example_protocol_described.hpp`; без Python 3.8 оба примера пропускаются с сообщением.
+
 Руководство по полям, раскладкам и реестрам таблицы: `example_protocol_fields.cpp` и `example_protocol_registry.cpp` (раздел "Примеры" в `lumex/core/protocol/README.md`).
 
 ### Провод в таблице
@@ -298,6 +301,82 @@ LUMEX_PROTOCOL_EXTEND_FRAMED (lamp_binary, lamp_text, binary_wire_t, binary_head
 ```
 
 `LUMEX_PROTOCOL_EXTEND` берет провод базы, `LUMEX_PROTOCOL_EXTEND_FRAMED` называет свой. Любой другой тип (метка, как раньше) провода не называет: `connect<P>` и `async_discover<P>` без явного `Wire` тогда не компилируются, с сообщением, а `has_wire_t<P>::value` равно `false`. `wire_of_t<P>` дает `codec_type`, `make_codec ()`, `report_id ()` (0 без него), `link (endpoint, stream)` и `link (endpoint, messages)` (оба необязательно с `framed_options_t` после транспорта) и, если структура провода его имеет, `out_of_band (endpoint)`. Слой, который говорит на двух проводах по двум транспортам, передает свой `Wire` в `connect<P, Wire>` и `async_discover<P, Wire>`. Модуль `core/protocol` кодек не читает, он хранит аргумент как `framing_type`.
+
+### Описание протокола в JSON и XML
+
+Таблицу можно не писать на C++: прибор описывается файлом JSON или XML, а заголовок с таблицей (`LUMEX_PROTOCOL_LAYOUT`, `LUMEX_PROTOCOL_DEFINE`, провод слоя, читатель опознания, опции диалога) пишет скрипт `Scripts/ProtocolTools/lumex_protocol_gen.py` при сборке. Описание это второй источник таблицы, не замена: сгенерированный заголовок это обычный DSL, и все, что работает с написанной таблицей (`client<P>`, `connect<P>`, `async_discover<P>`, симулятор, экспорт), работает с ним так же. Версия схемы одна, `"lumex_protocol": 1`. Скрипт на Python 3.8 и новее, только стандартная библиотека; INI и YAML добавятся, когда в библиотеке появятся их модули (каждый формат это один читатель).
+
+```cmake
+find_package(LumexLib REQUIRED)                    # или add_subdirectory (LumexLib)
+add_executable(lamp_app main.cpp)
+target_link_libraries(lamp_app PRIVATE lumex::transport lumex::protocol)
+lumex_protocol_generate(TARGET lamp_app DESCRIPTION lamp.protocol.json)   # lamp.protocol.json.hpp в каталоге сборки
+```
+
+```cpp
+#include "lamp.protocol.json.hpp"                  // namespace из описания: lamp_json::lamp_binary и т. д.
+auto lamp = pr::connect<lamp_json::lamp_binary> (runner, pr::tcp ("127.0.0.1", 5000));
+auto status = lamp->STATUS ();                     // status->brightness (), status->state ()
+```
+
+`lumex_protocol_generate (TARGET <цель> DESCRIPTION <файл> [OUTPUT <заголовок>] [CHECK_IN <заголовок>] [SCOPE PRIVATE|PUBLIC|INTERFACE] [PYTHON <интерпретатор>] [GENERATOR_TARGET <переменная>] [UPDATE_TARGET <переменная>])` работает и в дереве (проект с `add_subdirectory`), и из установленного пакета (`find_package (LumexLib)`, скрипт лежит в `share/lumex/tools`, пакет можно перенести). Заголовок делается командой сборки, цель зависит от него (`add_dependencies`), каталог заголовка попадает в пути включения цели; заголовок пишется заново только когда меняется описание (или скрипт), а когда текст тот же, время файла не меняется и ничего не пересобирается. По умолчанию заголовок лежит в `<каталог сборки>/lumex_generated/<цель>/<имя описания>.hpp` и в репозиторий не попадает. `CHECK_IN <заголовок>` кладет его в дерево исходников (для команд, которые читают сгенерированный код, или собирают без Python): сборка только сверяет заголовок с описанием (`--check`) и не проходит, если он устарел или его нет; цель обновления пишет его (не входит в `ALL`). Ее имя `lumex_protocol_<id>_update`, где `<id>` это `<цель>_<имя файла описания>`, записанное как C-идентификатор (каждый знак, кроме букв и цифр, становится `_`): для цели `lamp_app` и `lamp.protocol.json` это `lumex_protocol_lamp_app_lamp_protocol_json_update`. Имена целей дают и сами аргументы: `GENERATOR_TARGET <переменная>` получает имя цели, которая делает или сверяет заголовок, `UPDATE_TARGET <переменная>` имя цели обновления (пусто без `CHECK_IN`). Без Python сверка пропускается с предупреждением, а без `CHECK_IN` настройка останавливается сообщением функции (то же для `PYTHON`, указывающего в никуда). Одной цели годится одно описание с данным именем файла: два описания с одним именем в разных каталогах функция отвергает сообщением `... already has a description named ...`, а не ошибкой CMake о повторе цели. Первая строка заголовка: `// Generated by lumex_protocol_gen.py from lamp.protocol.json: do not edit.` (только имя файла).
+
+Без CMake: `python3 lumex_protocol_gen.py lamp.protocol.json -o lamp.hpp [--check] [--lumex-include <каталог с lumex/>]`.
+
+**Ошибки описания** скрипт находит сам, все сразу, в виде строк компилятора (файл, строка, столбец, путь, что не так и подсказка), и ничего не пишет, код возврата 1. Все, что перечислено ниже, находит скрипт, и до компилятора C++ такая ошибка не доходит; о том, что остается компилятору, сказано после списка. Скрипт не заканчивается трассировкой Python ни на каком входе: непредвиденная ошибка самого скрипта это одна строка `файл: error: internal error (...)` и код 1, ошибка записи заголовка тоже одна строка:
+
+```
+lamp.protocol.json:19:36: error: layouts[1].fields[2].type: unknown type 'u32be' (did you mean 'u32_be'?)
+lamp.protocol.json:37:49: error: rows[1].options: unknown member 'retry' (did you mean 'retries'?)
+lamp.protocol.json:40:56: error: rows[2].options.accepted_in: 'warm' is no value of enum state
+lamp.protocol.xml:32:5: error: dialogue.state_from.field: 'status' is no field of the reply of STATUS
+```
+
+В XML позиция это позиция элемента (парсер не дает позиций атрибутов). Скрипт проверяет то, что иначе отказал бы C++: неизвестные имена и опечатки, повторы идентификаторов и ключей строк, ключ шире `key_width` заголовка, состояние вне перечисления, строку опознания и состояния, которой нет, слой, расширяющий несуществующий или более поздний, идентификаторы, которые ключевые слова C++ или имена макросов платформы (поле с таким именем получает `(имя_, "имя")` само, у строки и значения перечисления это ошибка с советом), и не больше 60 имен в одной группе (предел традиционного препроцессора cl.exe; ошибка называет файл и раскладку). Отвергаются имена, которые таблица или библиотека берет себе: начинающиеся с `LUMEX_` и `lumex_` и `LumexRecord` (поля, раскладки, перечисления и их значения, слои, строки, части пространства имен), двойное подчеркивание в любом месте, имена макросов платформы в именах перечислений, раскладок, слоев и частей пространства имен, пространства имен `std` и `lumex`. Параметры макроса строк в заголовке называются `LUMEX_ROW_` и `LUMEX_ROW_AS_`, поэтому поле или строка с именем `X` допустимы. Все числа ограничены (таблица ниже), число из больше чем 40 цифр это ошибка, а не зависание, а описание, вложенное глубже 64 уровней, ошибка с позицией. Строка JSON `\ud83d\ude00` читается как один знак, одинокий суррогат это ошибка с позицией. В XML отвергаются `DOCTYPE` и объявления сущностей (короткий файл не вырастает в гигабайты). Каждый знак `?` в строках C++ пишется как `\?` (триграфы `??/` и `??=` не образуются), а описание верхнего уровня, которое кончается обратной косой чертой (или `??/`), теряет ее в заголовке: иначе она склеила бы следующую строку с комментарием. Защита заголовка называется `LUMEX_GENERATED_<длина><часть>_..._HPP` (длина каждой части пространства имен стоит перед ней): `a::b_c` и `a_b::c`, `lamp` и `Lamp` дают разные защиты.
+
+**Что остается компилятору C++.** Все, что написано как `cpp` (тип поля, раскладка, ключ, читатель опознания, провод, опции строки): скрипт копирует текст и не разбирает его. Идентификатор строки, совпадающий с членом `client<P>` (например `identify`): метод клиента получает то же имя, и сообщение о повторе дает компилятор. Собственные `static_assert` библиотеки (например предел имен группы, 60, который скрипт проверяет раньше, и формы таблицы, которые проверяет макрос `LUMEX_PROTOCOL_DEFINE`): скрипт повторяет предел, но не все проверки. Все остальное, что здесь названо, скрипт останавливает сам.
+
+**Схема, версия 1** (JSON; в XML то же самое: элемент на объект, атрибуты для скаляров, повторяющиеся элементы для списков, значения через пробел для коротких списков, `accepted_in="off warming"`; числа и булевы значения в обоих форматах можно писать строкой). Для редактора лежат `lumex-protocol-1.schema.json` и `lumex-protocol-1.xsd` (в пакете `share/lumex/tools`); они проще проверок скрипта. Имя модели с пробелом в XML пишется элементами (`<options><model>Stage Kiln 1</model><model>K2</model></options>`; атрибут `models="K1 K2"` остается для имен без пробелов), часть вида ответа, которая не имя типа, пишется дочерним элементом с атрибутами поля (`<ack_nak><ack type="u16_be" scale="1/10"/><nak cpp="my::refusal_t"/></ack_nak>`), читатель опознания на C++ элементом `<identity><cpp>...</cpp></identity>`. Обе схемы согласованы со скриптом в тестах: принимают и отвергают одно и то же в проверенных случаях (два вида провода, `key` и `key_text`, `cpp` и `type`, версия `1` и `"1"`, байты разделителей, части ответа). JSON Schema написана в диалекте draft-07 из средств, которые есть и в draft 4, и тесты проверяют ее валидатором `jsonschema` 2.6.0 (draft 4): валидатора draft-07 в тестовой среде нет.
+
+| Ключ | Что это |
+| --- | --- |
+| `lumex_protocol` | версия схемы, `1` |
+| `namespace` | пространство имен заголовка (`a::b` можно) |
+| `enums[]` | `name`, `type` (`u8`...`i64`, `int`), `reflected` (`LUMEX_DEFINE_REFLECTED_ENUM`), `values` (имя: число) |
+| `layouts[]` | `name`, `fields[]` (в порядке зависимости: раскладка пишется выше той, что ее использует) |
+| поле | `name`; `type`: скаляр словаря (`u8`, `u16_be`, `i32_le`, `f32_be`, `char`, `token`...), `text` (`size`), `ascii_hex` (`width`), `dec_text` (`int_digits`, `frac_digits`), `array` (`of`, `count`) или имя раскладки; `scale` (`"1/10"`), `unit` (`percent`...), `enum`; или `cpp`: поле так, как его пишет таблица |
+| `dialogue` | `identify_with` (строка), `state_from` (`row`, `field`), `state_enum` (перечисление состояний для `accepted_in`; по умолчанию `state` или единственное), `default_timeout_ms`, `default_retries`, `watchdog_ms`, `min_interval_ms`, `late_reply_window_ms`, `max_in_flight`, `keepalive` (`row`, `period_ms`), `layer_set` |
+| `rows[]` | `id` (идентификатор метода), `name` (имя по спецификации: `X_AS`), `key` (число или `"0x10"`) или `key_text`, `description`, `request[]`, `reply`, `options` |
+| `reply` | имя раскладки или скаляра, поле, `{"ack_nak": [A, N]}`, `two_phase`, `echo_set`, `echo_zero_on_error`, `state_instead_of_refusal` |
+| `options` | `idempotent`, `dangerous`, `deprecated`, `retries`, `timeout`, `stream`, `min_interval`, `log_level`, `firmware` (`[от, до]`), `models`, `accepted_in` (значения перечисления состояний), `correlate`, `reply_row`, `enables_stream`, `cpp` (список опций так, как их пишет таблица) |
+| `identity` | `row`, `refuse_when` (`field`, `equals`), `model`, `serial_number`, `layer` (шаблоны со значениями полей `{поле}` целых полей ответа), `firmware` (поле или число); или `cpp`: ваш читатель |
+| `layers[]` | `name`, `extends` (более ранний слой), `header` (`layout`: `binary`, `fixed_width_text`, `tokenized_text`; `key`: `at`, `at_digits`; `key_width`), `wire` (`pipeline`, `length_prefix`, `slip`, `cobs`, `delimiter`, `modbus_rtu` или `cpp`, плюс `report_id`), `rows[]` (строки слоя; строки первого слоя это `rows` описания) |
+
+**Пределы** (скрипт отвергает значение вне предела с позицией; пределы держат число в том, что принимает C++-сторона):
+
+| Что | Предел |
+| --- | --- |
+| `text`: `size`; `array`: `count` | 1 до 65536 |
+| `ascii_hex`: `width` | 1 до 16 |
+| `dec_text`: `int_digits` + `frac_digits` | каждое 1 и больше, вместе не больше 18 |
+| `scale`: числитель и знаменатель | от 1 до 10^18 |
+| `max_frame_size` кодека | 1 до 1048576 |
+| `key.at`: смещение, ширина; `key_width` | смещение 0 до 65535, ширина 1 до 8 |
+| `key.at_digits`: смещение, число цифр, основание | 0 до 65535, 1 до 16, 10 или 16 |
+| основание `fixed_width_text`, `tokenized_text` | 10 или 16 |
+| значение перечисления, `refuse_when.equals`, число | в пределах типа (перечисление), в пределах ширины поля (`equals`), 64 бита |
+| байты `rx_delimiter`, `tx_suffix`, `rx_start` | список чисел 0 до 255, не больше 16 (`rx_delimiter` и `tx_suffix` не пусты) |
+| вложенность описания; цифр в числе | 64 уровня; 40 цифр |
+
+Байты разделителей пишутся числами в обоих форматах: в JSON список `"rx_delimiter": [13, 10]`, в XML значения через пробел `rx_delimiter="13 10"` (`0x0D` тоже можно). Текстовой записи нет: байт 0x80 до 0xFF не превращается молча в два байта UTF-8, а управляющий байт (STX, ETX) можно написать и в XML.
+
+Слой, который расширяет другой и называет в `header` только часть (`layout`, `key`, `key_width`), берет остальное у расширяемого слоя: читатель ключа, его ширину и раскладку. Свой `key` без `key_width` отбрасывает старую ширину (она принадлежала старому читателю), а ключи строк слоя проверяются по унаследованной ширине.
+
+`cpp` везде означает "как это пишет C++-таблица" и остается на совести компилятора и его сообщений. Что схема версии 1 не покрывает (счетчики, объединения, необязательные хвосты, реестры, провод `header`), пишется этим выходом, а когда такое поле станет частым, получит свой ключ.
+
+Круг в обратную сторону не замкнут: экспорт индекса (`export_markdown`, `export_json`) описывает виды, размеры, масштабы и единицы, но не написание типа C++ и не кодек, поэтому из написанной таблицы описание не получить. Проверяется, что экспорт сгенерированной таблицы равен экспорту написанной (тесты `transport.protocol.dsl.Described*`). Настоящее описание чужого прибора в библиотеку не попадает: примеры и тесты используют светильник и придуманные приборы.
+
+Примеры: `example_protocol_json.cpp` с `lamp.protocol.json` и `example_protocol_xml.cpp` с `lamp.protocol.xml` в `lumex/examples/protocol/` (оба описывают светильник из `example_protocol_lamp.hpp`; программа печатает экспорт таблицы, подключается к симулятору по loopback TCP, читает ответы по именам полей, получает отрицательное подтверждение и вызывает опасную строку с `confirm`); тесты скрипта `scripts.protocol_gen.*`, сборка потребителя `cmake.consumer_protocol_generate` и из пакета `cmake.install_protocol_generate`.
 
 ## Словарь диалога
 
@@ -664,7 +743,7 @@ watcher.watch (selector, [] (ss::hid_device_event_t const &event) { /* arrived /
 - `example_transport_errors.cpp`: значения `transport_errc` и их сравнение со стандартными условиями, `is_transport_error`, системная ошибка и `format_system_error`, отсутствующий порт, `permission_denied` для узла без доступа (временный файл с режимом 0; для root пропускается) с советом из записи лога, то, что приложение говорит пользователю на POSIX и в Windows (занятый порт), список портов с `serial_port_state::denied`, отказ в соединении TCP. Правила udev, которые чинят `permission_denied` насовсем: [`lumex/examples/transport/udev/README.md`](../../examples/transport/udev/README.md).
 - `example_transport_workflow.cpp`: клиент прибора, как его пишут в приложении: `stream_session` по TCP, построчный кодек `delimiter_codec` из `core/framing`, счетчики, лог транспорта; прибор сбрасывает соединение, клиент ждет переподключения и представляется заново (сессия ничего не отправляет повторно). Кодек клиент подает сам, чтобы показать, что делает адаптер; адаптер на `as_byte_stream ()` делает то же (см. `example_transport_session.cpp`).
 
-Примеры диалога лежат рядом с примерами протокола (`lumex/examples/protocol/`, в CTest `examples.protocol.*`; раздел "Протокол обмена" описывает каждый): `example_protocol_client.cpp`, `example_protocol_simulator.cpp`, `example_protocol_reconnect.cpp`, а таблицы и поля показывают `example_protocol_fields.cpp` и `example_protocol_registry.cpp`.
+Примеры диалога лежат рядом с примерами протокола (`lumex/examples/protocol/`, в CTest `examples.protocol.*`; раздел "Протокол обмена" описывает каждый): `example_protocol_client.cpp`, `example_protocol_simulator.cpp`, `example_protocol_reconnect.cpp`, таблицу из описания в JSON и в XML показывают `example_protocol_json.cpp` и `example_protocol_xml.cpp`, а таблицы и поля показывают `example_protocol_fields.cpp` и `example_protocol_registry.cpp`.
 
 Примеры, которым нужны заглушки (`LUMEX_TRANSPORT_WITH_TESTING`), модуль `framing` (`LUMEX_TRANSPORT_WITH_FRAMING`) или `logger` (`LUMEX_TRANSPORT_WITH_LOGGER`), без них показывают сообщение и завершаются с 0 или пропускают соответствующий раздел.
 

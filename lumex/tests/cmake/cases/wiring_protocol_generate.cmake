@@ -3,7 +3,8 @@
 # file for the checkout and for the projects that embed LumexLib, installs the
 # generator, the schemas and the CMake file, and gives the package config the
 # places of the script and of the headers; the config includes the file. The
-# generator's tests are registered.
+# examples of the descriptions call the function, and the generator's tests
+# are registered.
 
 foreach(_file
         cmake/LumexProtocolGenerate.cmake
@@ -43,6 +44,17 @@ _require_text("${_config}" "LumexProtocolGenerate.cmake" "LumexLibConfig.cmake.i
 file(READ "${LUMEX_SOURCE_DIR}/cmake/LumexProtocolGenerate.cmake" _function)
 _require_text("${_function}" "function(lumex_protocol_generate)" "LumexProtocolGenerate.cmake")
 
-# The tests are registered: the scripts directory from the tests root.
+# The function is called by the examples of both formats.
+file(READ "${LUMEX_SOURCE_DIR}/lumex/examples/protocol/CMakeLists.txt" _examples)
+_require_text("${_examples}" "lumex_protocol_generate(TARGET LumexProtocolExampleJson" "examples/protocol")
+_require_text("${_examples}" "lumex_protocol_generate(TARGET LumexProtocolExampleXml" "examples/protocol")
+_require_text("${_examples}" "lamp.protocol.json" "examples/protocol")
+_require_text("${_examples}" "lamp.protocol.xml" "examples/protocol")
+
+# The tests are registered: the scripts directory from the tests root, the
+# round trip with the dsl tests of the transport protocol.
 file(READ "${LUMEX_SOURCE_DIR}/lumex/tests/CMakeLists.txt" _tests)
 _require_text("${_tests}" "add_subdirectory(scripts)" "lumex/tests/CMakeLists.txt")
+file(READ "${LUMEX_SOURCE_DIR}/lumex/tests/applied/transport/protocol/dsl/CMakeLists.txt" _dsl_tests)
+_require_text("${_dsl_tests}" "lumex_protocol_generate(TARGET" "tests/applied/transport/protocol/dsl")
+_require_text("${_dsl_tests}" "kiln.protocol.json" "tests/applied/transport/protocol/dsl")

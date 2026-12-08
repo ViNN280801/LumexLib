@@ -824,7 +824,8 @@ lumex_add_consumer_test(install_header_only_without_utility
 lumex_add_consumer_test(install_share_layout_header_only install_share_layout
     -DLUMEX_INSTALL_CASE_PROFILE=header_only)
 lumex_add_consumer_test(install_share_layout_all_modules install_share_layout
-    -DLUMEX_INSTALL_CASE_PROFILE=all_modules)
+    -DLUMEX_INSTALL_CASE_PROFILE=all_modules
+    -DPython3_EXECUTABLE=${Python3_EXECUTABLE})
 foreach(_install_case install_share_layout_header_only install_share_layout_all_modules)
     lumex_test_name(_ctest_name ${_install_case})
     set_property(TEST ${_ctest_name} APPEND PROPERTY LABELS install)

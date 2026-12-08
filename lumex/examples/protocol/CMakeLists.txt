@@ -9,9 +9,11 @@
 # same name reaches the example through lumex::protocol), and needs the header
 # only then.
 #
-# The examples of the dialogue (client, simulator, reconnect) also need
-# lumex::transport, with its protocol, framing and testing parts, and are built
-# when that target exists: standalone, when the installed package has it.
+# The examples of the dialogue (client, simulator, reconnect, and the two of a
+# table described in JSON and in XML) also need lumex::transport, with its
+# protocol, framing and testing parts, and are built when that target exists:
+# standalone, when the installed package has it. The last two also need a
+# Python 3.8 interpreter for lumex_protocol_generate.
 #
 # In-tree: gated by lumex/examples/CMakeLists.txt via LUMEX_BUILD_* options;
 # the vendored 3rdparty/nlohmann copy is used.
@@ -129,4 +131,41 @@ if(TARGET lumex::transport)
     CXX_STANDARD 11
     TEST_TIMEOUT 60
   )
+
+  # The same stage lamp described in a file instead of written in C++, one
+  # example per format: lumex_protocol_generate (a function of the package,
+  # also standalone after find_package) runs Python 3.8 or later at build time
+  # and writes lamp.protocol.json.hpp and lamp.protocol.xml.hpp into the build
+  # directory; a mistake in a description is a line of the build output with
+  # the file, the line and the column. The package carries the descriptions
+  # (share/examples/protocol) and the generator (share/lumex/tools). Without a
+  # Python 3.8 interpreter (pass -DPython3_EXECUTABLE=<python>) the two are
+  # skipped, with a message.
+  find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    lumex_example_executable(
+      NAME LumexProtocolExampleJson
+      SOURCE example_protocol_json.cpp
+      LINK lumex::protocol lumex::transport Threads::Threads
+      REQUIRE_TARGET lumex::transport
+      CXX_STANDARD 11
+      TEST_TIMEOUT 60
+    )
+    lumex_protocol_generate(TARGET LumexProtocolExampleJson
+      DESCRIPTION ${CMAKE_CURRENT_LIST_DIR}/lamp.protocol.json)
+    lumex_example_executable(
+      NAME LumexProtocolExampleXml
+      SOURCE example_protocol_xml.cpp
+      LINK lumex::protocol lumex::transport Threads::Threads
+      REQUIRE_TARGET lumex::transport
+      CXX_STANDARD 11
+      TEST_TIMEOUT 60
+    )
+    lumex_protocol_generate(TARGET LumexProtocolExampleXml
+      DESCRIPTION ${CMAKE_CURRENT_LIST_DIR}/lamp.protocol.xml)
+  else()
+    message(STATUS
+      "LumexProtocolExampleJson and LumexProtocolExampleXml skipped: no Python "
+      "3.8 interpreter for lumex_protocol_generate")
+  endif()
 endif()

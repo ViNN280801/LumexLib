@@ -252,7 +252,8 @@ if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
     # where the permission hint of the transport names them.
     foreach(_header example_protocol_beacon.hpp example_protocol_check.hpp
             example_protocol_lamp.hpp
-            example_protocol_loopback.hpp)
+            example_protocol_loopback.hpp example_protocol_described.hpp
+            lamp.protocol.json lamp.protocol.xml)
         _lumex_require_path("${_lumex_prefix}/share/examples/protocol/${_header}"
             "the helper header of the protocol examples")
     endforeach()
@@ -311,6 +312,10 @@ set(_standalone_common
     "-DCMAKE_CXX_FLAGS=${_standalone_flags}"
     "-DLumexLib_DIR=${_lumex_dir}"
     "-DCMAKE_PREFIX_PATH=${_nlohmann_dir}")
+# The protocol examples of the descriptions run the generator (Python 3.8).
+if(Python3_EXECUTABLE)
+    list(APPEND _standalone_common "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}")
+endif()
 
 # _lumex_standalone(<kind> <directory> <build>): configures share/<kind>/<directory>
 # as a project; with <build> TRUE builds it (and runs the examples of the

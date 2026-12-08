@@ -37,6 +37,11 @@ Some directories need a package of the consumer:
   `find_package (nlohmann_json 3)`. Without it the export example is skipped
   with a message and `json` stops at the configure.
 - `reflection`: the field reflection example builds when nlohmann/json is found.
+- `protocol`: the two examples of a table described in a file
+  (`example_protocol_json.cpp`, `example_protocol_xml.cpp`) run Python 3.8 or
+  later at build time (`lumex_protocol_generate`, a function of the package);
+  pass `-DPython3_EXECUTABLE=<python>` when the default one is older; without
+  a Python 3.8 interpreter the two examples are skipped, with a message.
 
 The compiler of the consumer must be the one of the package (its name carries
 the compiler and the C++ standard), as for any use of the libraries.
