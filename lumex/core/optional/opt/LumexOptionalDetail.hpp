@@ -89,6 +89,12 @@
 #pragma clang diagnostic ignored "-Wexit-time-destructors"
 #pragma clang diagnostic ignored "-Wundefined-func-template"
 #pragma clang diagnostic ignored "-Wfloat-equal"
+// Suggestions to add [[clang::lifetimebound]] to a parameter or to `this`
+// that the function returns: the accessors return the stored value
+// or a reference to it by design.
+#if __has_warning("-Wlifetime-safety-intra-tu-suggestions")
+#pragma clang diagnostic ignored "-Wlifetime-safety-intra-tu-suggestions"
+#endif
 #endif
 
 #include <exception>        // For std::terminate (no exceptions)

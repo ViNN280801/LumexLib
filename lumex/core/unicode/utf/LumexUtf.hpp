@@ -65,6 +65,12 @@
 #endif
 #pragma clang diagnostic ignored "-Wcovered-switch-default"
 #pragma clang diagnostic ignored "-Wswitch-enum"
+// Suggestions to add [[clang::lifetimebound]] to a parameter or to `this`
+// that the function returns: the writers return the advanced output pointer by
+// design.
+#if __has_warning("-Wlifetime-safety-intra-tu-suggestions")
+#pragma clang diagnostic ignored "-Wlifetime-safety-intra-tu-suggestions"
+#endif
 #endif
 
 #include <cstddef>

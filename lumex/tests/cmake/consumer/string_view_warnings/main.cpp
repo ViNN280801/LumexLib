@@ -122,7 +122,8 @@ main ()
         {
           char buffer[2] = { 0, 0 };
           return view.copy (buffer, 1, 12)
-                 + static_cast<std::size_t> (copied[0]);
+                 + static_cast<std::size_t> (
+                     static_cast<unsigned char> (copied[0]));
         }));
 
   if (failures != 0)
