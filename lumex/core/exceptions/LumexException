@@ -50,7 +50,9 @@
  * includes the crash handler with its default paths and the Windows SEH
  * translator (`crash/`), `exception/LumexException.hpp`, the stack trace
  * classes (`stacktrace/`) and `LumexExceptionWrapper.hpp` (`LUMEX_SAFE_CALL`
- * and its variants).
+ * and its variants). On MinGW there is no SEH translator (`_set_se_translator`
+ * belongs to the MSVC runtime): `SET_SEH_TRANSLATOR` does nothing there, so
+ * hardware exceptions are not turned into C++ exceptions.
  */
 #include "crash/DefaultPaths.hpp"
 #include "crash/LumexCrashHandler.hpp"

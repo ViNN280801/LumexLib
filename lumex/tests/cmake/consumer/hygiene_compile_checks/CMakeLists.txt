@@ -114,8 +114,18 @@ else()
         -Wshadow -Wold-style-cast)
     set(_deprecated -Wdeprecated-declarations)
     set(_float_equal -Wall -Wextra -Wfloat-equal)
-    set(_char8_off -fno-char8_t)
-    set(_char8_on -fchar8_t)
+    # -fno-char8_t and -fchar8_t exist from GCC 9 (clang 8): older compilers
+    # have no switch for it, and the two char8_t checks below are skipped.
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag(-fno-char8_t _lumex_has_fno_char8_t)
+    check_cxx_compiler_flag(-fchar8_t _lumex_has_fchar8_t)
+    if(_lumex_has_fno_char8_t AND _lumex_has_fchar8_t)
+        set(_char8_off -fno-char8_t)
+        set(_char8_on -fchar8_t)
+    else()
+        set(_char8_off "")
+        set(_char8_on "")
+    endif()
 endif()
 
 # One translation unit of this directory at one standard; the result and the
@@ -229,13 +239,18 @@ endforeach()
 # char8_t follows the compiler's feature macro, not the standard: C++20 without
 # it and C++17 with it (the traits listed char8_t only from C++20 and failed
 # one of the two).
-_lumex_hygiene_expect_ok("the numeric traits at C++20 without char8_t"
-    numeric_char_types.cpp 20 ${_strictest} ${_char8_off}
-    -DLUMEX_HYGIENE_EXPECT_NO_CHAR8)
-_lumex_hygiene_expect_ok("the numeric traits at C++17 with char8_t"
-    numeric_char_types.cpp 17 ${_strictest} ${_char8_on}
-    -DLUMEX_HYGIENE_EXPECT_CHAR8)
-math(EXPR _compiled "${_compiled} + 2")
+if(MSVC OR (_char8_off AND _char8_on))
+    _lumex_hygiene_expect_ok("the numeric traits at C++20 without char8_t"
+        numeric_char_types.cpp 20 ${_strictest} ${_char8_off}
+        -DLUMEX_HYGIENE_EXPECT_NO_CHAR8)
+    _lumex_hygiene_expect_ok("the numeric traits at C++17 with char8_t"
+        numeric_char_types.cpp 17 ${_strictest} ${_char8_on}
+        -DLUMEX_HYGIENE_EXPECT_CHAR8)
+    math(EXPR _compiled "${_compiled} + 2")
+else()
+    message(STATUS "hygiene compile checks: this compiler has no char8_t "
+                   "switch, the two char8_t checks are skipped")
+endif()
 if(MSVC)  # cl.exe and clang-cl
     # wchar_t is unsigned short here; unsigned short stays numeric.
     foreach(_std IN LISTS _standards)

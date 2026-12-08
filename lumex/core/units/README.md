@@ -1,6 +1,6 @@
 # LumexUnits: a catalog of units of measurement {#lumex_units}
 
-`lumex::core::units` (target `lumex::units`, header-only, from C++11) is a table of units of measurement with their symbols in two scripts, the 24 SI prefixes, exact conversion factors, the lookup of a symbol and the conversion of a `double`. It is a catalog and not a library of typed quantities: there is no `quantity<unit, double>` and no compound-unit grammar (`mg/dm3`); the callers compose compound units themselves.
+`lumex::core::units` (target `lumex::units`, header-only, from C++11; link `lumex::units`, not a bare `-I`: `value ()` and `error ()` of `expected` call `LUMEX_ASSERT`, whose handler is in the compiled `lumex::utility`, which the target brings) is a table of units of measurement with their symbols in two scripts, the 24 SI prefixes, exact conversion factors, the lookup of a symbol and the conversion of a `double`. It is a catalog and not a library of typed quantities: there is no `quantity<unit, double>` and no compound-unit grammar (`mg/dm3`); the callers compose compound units themselves.
 
 ```cpp
 // lumex/examples/units/example_units.cpp (shortened)
