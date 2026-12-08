@@ -72,6 +72,14 @@ good_sixty_read ()
   value.n59 () = 3;
   return value.n0 () + value.n59 ();
 }
+// The text of a row keeps its commas, brackets and quotes in strings and
+// character literals: the shape of the row and its names group are read right.
+// clang-format off
+#define TRICKY_ROWS(X, X_AS)                                                  \
+  X (QUOTE, ',', "Set, (the \"level\"", (u8_<>), (level), (), ())             \
+  X_AS (BRACKET, "A(B", 0x05, "One (", (u8_<>, u8_<>), (low, high), (), ())
+// clang-format on
+LUMEX_PROTOCOL_DEFINE (tricky_protocol, codec, header, TRICKY_ROWS);
 inline int
 good_named_read ()
 {
@@ -649,8 +657,8 @@ use_scenario ()
   (void)bad_scenario::make ();
 }
 #elif defined(LUMEX_PROTOCOL_BAD_CASE) && LUMEX_PROTOCOL_BAD_CASE >= 57
-// 57 to 82: the names of the fields and the limit of a names group.
-// Every message is the library's and the first error of the case.
+// 57 to 93: the names of the fields, the shape of a row, the numbers of the
+// options. Every message is the library's and the first error of the case.
 #if LUMEX_PROTOCOL_BAD_CASE == 57
 // 57: a field name that is a C++ keyword, in a layout.
 LUMEX_PROTOCOL_LAYOUT (keyword_layout, (u8_<>, u8_<>), (delete, level));
@@ -673,6 +681,36 @@ past_the_last ()
 // 60: a field name that is a macro of the translation unit.
 #define LEVEL_MACRO 5
 LUMEX_PROTOCOL_LAYOUT (macro_layout, (u8_<>), (LEVEL_MACRO));
+#elif LUMEX_PROTOCOL_BAD_CASE == 61
+// 61: a row of six parts (the options are missing).
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (), (), (state_t))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 62
+// 62: a row of eight parts (two fields, none of them in parentheses).
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x02, "Set", u8_<>, u16_le_<>, (level, channel), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 63
+// 63: an X_AS row of seven parts.
+#define BAD_ROWS(X, X_AS) X_AS (SET, "SET-ONE", 0x02, "Set", (), (), (state_t))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 64
+// 64: a names group without parentheses.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (u8_<>), level, (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 65
+// 65: a field group without parentheses.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", u8_<>, (level), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 66
+// 66: a negative timeout.
+#define BAD_ROWS(X, X_AS) X (PING, 0x01, "Ping", (), (), (), (timeout (-5)))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 67
+// 67: a negative number of retries.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (PING, 0x01, "Ping", (), (), (), (retries (-1), timeout (20)))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 #elif LUMEX_PROTOCOL_BAD_CASE == 69
 // 69: a named layout with a misplaced 2-byte field, in a row of an aligned
 // binary layout (the layout is walked field by field, not taken as one word).
@@ -772,6 +810,56 @@ LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 #define ROW_LEVEL_MACRO 5
 #define BAD_ROWS(X, X_AS)                                                     \
   X (SET, 0x02, "Set", (u8_<>), (ROW_LEVEL_MACRO), (), ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 83
+// 83: a reply group without parentheses.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (u8_<>), (level), u8_<>, ())
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 84
+// 84: an options group without parentheses.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, 0x02, "Set", (u8_<>), (level), (), idempotent)
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 85
+// 85: a timeout over 32 bits.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (PING, 0x01, "Ping", (), (), (), (timeout (4294967296)))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 86
+// 86: a negative stream interval.
+#define BAD_ROWS(X, X_AS) X (PING, 0x01, "Ping", (), (), (), (stream (-1)))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 87
+// 87: a number of retries over 32 bits.
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (PING, 0x01, "Ping", (), (), (), (retries (4294967296)))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 88
+// 88: a row of five parts (the reply and the options are missing).
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (u8_<>), (level))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 89
+// 89: a row of four parts.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02, "Set", (u8_<>))
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 90
+// 90: a row of two parts.
+#define BAD_ROWS(X, X_AS) X (SET, 0x02)
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 91
+// 91: a row of one part.
+#define BAD_ROWS(X, X_AS) X (SET)
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 92
+// 92: an X_AS row of three parts.
+#define BAD_ROWS(X, X_AS) X_AS (SET, "SET-ONE", 0x02)
+LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
+#elif LUMEX_PROTOCOL_BAD_CASE == 93
+// 93: a row of seven parts holds a names group of macros, with commas in the
+// text of the other parts: the guard still finds the names group.
+#define ROW_LEVEL_MACRO 5
+#define BAD_ROWS(X, X_AS)                                                     \
+  X (SET, ',', "Set, (the \"level\"", (u8_<>), (ROW_LEVEL_MACRO), (), ())
 LUMEX_PROTOCOL_DEFINE (bad_protocol, codec, header, BAD_ROWS);
 #endif
 #elif !defined(LUMEX_PROTOCOL_BAD_CASE)

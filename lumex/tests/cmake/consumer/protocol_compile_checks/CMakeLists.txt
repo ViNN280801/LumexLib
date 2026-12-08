@@ -65,6 +65,13 @@
 #  59 field::get<I> past the last field of a value
 #  60 a field name that is a macro of the translation unit (conforming
 #     preprocessors)
+#  61 a row of six parts (conforming preprocessors)
+#  62 a row of eight parts (conforming preprocessors)
+#  63 an X_AS row of seven parts (conforming preprocessors)
+#  64 a names group without parentheses (conforming preprocessors)
+#  65 a field group without parentheses (conforming preprocessors)
+#  66 a negative timeout
+#  67 a negative number of retries
 #  68 an escaped field name whose identifier is a C++ keyword
 #  69 a misplaced 2-byte field inside a named layout, natural_alignment
 #  70 a name written in quotes (a layout)
@@ -81,11 +88,23 @@
 #  81 a row of 61 names
 #  82 a field name that is a macro of the translation unit (a row; conforming
 #     preprocessors)
-# The cases 57 to 60, 68 and 70 to 82 must fail first with the message of the
+#  83 a reply group without parentheses (conforming preprocessors)
+#  84 an options group without parentheses (conforming preprocessors)
+#  85 a timeout over 32 bits
+#  86 a negative stream interval
+#  87 a number of retries over 32 bits
+#  88 a row of five parts (conforming preprocessors)
+#  89 a row of four parts (conforming preprocessors)
+#  90 a row of two parts (conforming preprocessors)
+#  91 a row of one part (conforming preprocessors)
+#  92 an X_AS row of three parts (conforming preprocessors)
+#  93 a names group of macros in a row whose other parts hold commas, quotes
+#     and brackets (conforming preprocessors)
+# The cases 57 to 68 and 70 to 93 must fail first with the message of the
 # library: the first error line of the output (the first line with `error:` or
 # `error C<n>:`, not the echoed command line) matches the regex of the case;
 # the cases 80 and 81 have no other error.
-# The check of the names group against its expansion (60 and 82)
+# The shape checks (60 to 65, 82 to 84 and 88 to 93)
 # run on conforming preprocessors only: with MSVC they are not run, because
 # the fixture does not pass /Zc:preprocessor (the traditional preprocessor
 # keeps today's behaviour: no check).
@@ -189,6 +208,13 @@ _lumex_case(57 "the field name delete of the layout keyword_layout is a C\\+\\+ 
 _lumex_case(58 "the field name major of the row SET is the name of a platform macro")
 _lumex_case(59 "field::get<I>: the index is past the last field")
 _lumex_case(60 "a field name of the layout macro_layout is a macro of this translation unit")
+_lumex_case(61 "the row SET has 6 part\\(s\\); a row is X \\(id, key")
+_lumex_case(62 "the row SET has 8 part\\(s\\); a row is X \\(id, key")
+_lumex_case(63 "the row SET has 7 part\\(s\\); a row is X_AS \\(id")
+_lumex_case(64 "the row SET: the field name group is not in parentheses")
+_lumex_case(65 "the row SET: the field group is not in parentheses")
+_lumex_case(66 "the row PING: timeout, retries and stream take a value from 0")
+_lumex_case(67 "the row PING: timeout, retries and stream take a value from 0")
 _lumex_case(68 "the field name delete of the layout escaped_keyword_layout is a C\\+\\+ keyword")
 _lumex_case(69 "a 2-byte field is not at an even offset")
 _lumex_case(70 "the field name .mode. of the layout quoted_layout is in quotes")
@@ -204,11 +230,22 @@ _lumex_case(79 "the second element of the field name \\(major_, major\\) of the 
 _lumex_case(80 "a names group holds at most 60 names \\(the layout long_layout has more\\)")
 _lumex_case(81 "a names group holds at most 60 names \\(the row SET has more\\)")
 _lumex_case(82 "a field name of the row SET is a macro of this translation unit")
+_lumex_case(83 "the row SET: the reply group is not in parentheses")
+_lumex_case(84 "the row SET: the option group is not in parentheses")
+_lumex_case(85 "the row PING: timeout, retries and stream take a value from 0")
+_lumex_case(86 "the row PING: timeout, retries and stream take a value from 0")
+_lumex_case(87 "the row PING: timeout, retries and stream take a value from 0")
+_lumex_case(88 "the row SET has 5 part\\(s\\); a row is X \\(id, key")
+_lumex_case(89 "the row SET has 4 part\\(s\\); a row is X \\(id, key")
+_lumex_case(90 "the row SET has 2 part\\(s\\); a row is X \\(id, key")
+_lumex_case(91 "the row SET has 1 part\\(s\\); a row is X \\(id, key")
+_lumex_case(92 "the row SET has 3 part\\(s\\); a row is X_AS \\(id")
+_lumex_case(93 "a field name of the row SET is a macro of this translation unit")
 
 # What must fail first with the library's own message, and what needs a
 # conforming preprocessor.
-set(_first_error_cases 57 58 59 60 68 70 71 72 73 74 75 76 77 78 79 80 81 82)
-set(_conforming_only_cases 60 82)
+set(_first_error_cases 57 58 59 60 61 62 63 64 65 66 67 68 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93)
+set(_conforming_only_cases 60 61 62 63 64 65 82 83 84 88 89 90 91 92 93)
 # The cases whose message is the only error: a group of 61 names is read like
 # any other, so the compiler has nothing to add.
 set(_single_error_cases 80 81)

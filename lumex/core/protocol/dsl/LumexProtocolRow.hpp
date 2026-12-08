@@ -198,6 +198,17 @@ template <typename... F> struct canonical_fields
       typename ::lumex::core::protocol::field::resolve<F>::type...>;
 };
 
+/// @brief `canonical_of_list<type_list<F...>>::type`: `canonical_fields<F...>`
+/// of a list the table macro wrote once (a group is expanded once in a row, so
+/// that one mistake in it is one error).
+template <typename List> struct canonical_of_list;
+
+/// @copydoc canonical_of_list
+template <typename... F>
+struct canonical_of_list<type_list<F...>> : canonical_fields<F...>
+{
+};
+
 /// @brief The tag a reply kind of another layer (the dialogue's
 /// `ack_nak<...>`, `two_phase<...>`) names as `lumex_protocol_reply`.
 struct reply_tag
@@ -242,6 +253,15 @@ template <typename T> struct reply_of<T>
 {
   /// The reply.
   using type = typename ::lumex::core::protocol::field::resolve<T>::type;
+};
+
+/// @brief `reply_of_list<type_list<T...>>::type`: `reply_of<T...>::type` of a
+/// list the table macro wrote once.
+template <typename List> struct reply_of_list;
+
+/// @copydoc reply_of_list
+template <typename... T> struct reply_of_list<type_list<T...>> : reply_of<T...>
+{
 };
 
 namespace detail

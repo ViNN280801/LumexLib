@@ -121,3 +121,115 @@ TEST (LumexProtocolPlatformMacrosTest,
   static_assert (!dsl::same_text_but_blanks ("(5)", "(LEVEL)"), "expanded");
   SUCCEED ();
 }
+
+// The text of a row as the preprocessor stringizes it before any macro in it
+// is expanded, and the part of it the guard of the names compares: found by
+// the commas outside brackets, strings and character literals.
+// The part of the raw text, `Parts` of them, is clean (the text has the shape)
+// and is `expected` but for blanks. An unclean part is taken as the same by
+// same_text_but_blanks, so the shape is asserted on its own.
+#define LUMEX_TEST_PART(index, parts, raw, expected, what)                    \
+  static_assert (dsl::raw_part<index, parts> (raw).clean, what ": clean");    \
+  static_assert (dsl::same_text_but_blanks (                                  \
+                     dsl::raw_part<index, parts> (raw), expected),            \
+                 what ": text")
+#define LUMEX_TEST_REPEAT_10(x) x x x x x x x x x x
+#define LUMEX_TEST_REPEAT_100(x)                                              \
+  LUMEX_TEST_REPEAT_10 (LUMEX_TEST_REPEAT_10 (x))
+
+TEST (
+    LumexProtocolPlatformMacrosTest,
+    GivenTheRawTextOfARow_WhenThePartOfTheNamesIsAsked_ThenItIsTheGroupAtItsIndex)
+{
+  LUMEX_TEST_PART (3, 6, "0x01, \"Set\", (u8_<>), (a, b), (), ()", "(a, b)",
+                   "plain");
+  LUMEX_TEST_PART (4, 7, "\"SPEC\", 0x01, \"x\", (u8_<>), (c, d), (), ()",
+                   "(c,d)", "X_AS");
+  LUMEX_TEST_PART (0, 6, "(k), \"Set\", (u8_<>), (a, b), (), ()", "(k)",
+                   "the first part");
+  LUMEX_TEST_PART (5, 6, "(k), \"Set\", (u8_<>), (a, b), (), (idempotent)",
+                   "(idempotent)", "the last part");
+  SUCCEED ();
+}
+
+TEST (
+    LumexProtocolPlatformMacrosTest,
+    GivenCommasInStringsCharactersAndBrackets_WhenThePartIsAsked_ThenTheyDoNotSplit)
+{
+  // A comma and a bracket in the description.
+  LUMEX_TEST_PART (3, 6, "0x01, \"Set, (the\", (u8_<>), (a, b), (), ()",
+                   "(a, b)", "string");
+  // An escaped quote and a backslash in it.
+  LUMEX_TEST_PART (3, 6, "0x01, \"a \\\" , (\", (u8_<>), (a), (), ()", "(a)",
+                   "escaped quote");
+  LUMEX_TEST_PART (3, 6, "0x01, \"a\\\\\", (u8_<>), (a), (), ()", "(a)",
+                   "escaped backslash");
+  // A character literal that is a comma or a quote.
+  LUMEX_TEST_PART (3, 6, "',', \"x\", (u8_<>), (a), (), ()", "(a)",
+                   "comma literal");
+  LUMEX_TEST_PART (3, 6, "'\\'', \"x\", (u8_<>), (a), (), ()", "(a)",
+                   "quote literal");
+  LUMEX_TEST_PART (3, 6, "'\"', \"x\", (u8_<>), (a), (), ()", "(a)",
+                   "double quote literal");
+  // A digit separator is no literal.
+  LUMEX_TEST_PART (3, 6, "0x1'00, \"x\", (u8_<>), (a), (), ()", "(a)",
+                   "digit separator");
+  // Commas and brackets of any kind in the groups.
+  LUMEX_TEST_PART (3, 6,
+                   "0x01, \"x\", (std::pair<int, int>, u8_<>), "
+                   "((major_, \"major\"), [b]), (), ()",
+                   "((major_, \"major\"), [b])", "nested");
+  SUCCEED ();
+}
+
+TEST (LumexProtocolPlatformMacrosTest,
+      GivenARowThatIsNotOfTheShape_WhenThePartIsAsked_ThenItIsNotClean)
+{
+  // Too few and too many parts.
+  static_assert (!dsl::raw_part<3, 6> ("0x01, \"x\", (u8_<>), (a), ()").clean,
+                 "five");
+  static_assert (
+      !dsl::raw_part<3, 6> ("0x01, \"x\", (u8_<>), (a), (), (), ()").clean,
+      "seven");
+  // The part is no group.
+  static_assert (
+      !dsl::raw_part<3, 6> ("0x01, \"x\", (u8_<>), a, (), ()").clean,
+      "no parentheses");
+  // A bracket or a string that is not closed.
+  static_assert (
+      !dsl::raw_part<3, 6> ("0x01, \"x\", (u8_<>), (a, (), ()").clean,
+      "open bracket");
+  static_assert (
+      !dsl::raw_part<3, 6> ("0x01, \"x, (u8_<>), (a), (), ()").clean,
+      "open string");
+  // Nothing at all.
+  static_assert (!dsl::raw_part<3, 6> ("").clean, "empty");
+  // An unclean part is taken as the same (the shape check reports the row).
+  static_assert (
+      dsl::same_text_but_blanks (dsl::raw_part<3, 6> ("0x01, 5"), "(other)"),
+      "unclean is not compared");
+  // A clean part that differs is not the same.
+  static_assert (
+      !dsl::same_text_but_blanks (
+          dsl::raw_part<3, 6> ("0x01, \"x\", (u8_<>), (a, b), (), ()"),
+          "(a, 5)"),
+      "differs");
+  SUCCEED ();
+}
+
+TEST (LumexProtocolPlatformMacrosTest,
+      GivenALongRow_WhenThePartIsAsked_ThenTheConstantExpressionDoesNotRunOut)
+{
+  // About 1200 and 6000 characters before the names group.
+  LUMEX_TEST_PART (
+      3, 6,
+      "0x01, \"x\", (" LUMEX_TEST_REPEAT_100 ("u8_<>, ") "u8_<>), "
+                                                         "(a, b), (), ()",
+      "(a, b)", "long");
+  LUMEX_TEST_PART (
+      3, 6,
+      "0x01, \"x\", (" LUMEX_TEST_REPEAT_100 (
+          LUMEX_TEST_REPEAT_10 ("u8_<>, ")) "u8_<>), (a, b), (), ()",
+      "(a, b)", "very long");
+  SUCCEED ();
+}

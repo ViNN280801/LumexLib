@@ -3754,19 +3754,160 @@ equal_sums (text_sum_t const &left, text_sum_t const &right) LUMEX_NOEXCEPT
          && left.weighted == right.weighted;
 }
 
-template <std::size_t N>
-LUMEX_CONSTEXPR text_sum_t
-sum_of_text (char const (&text)[N], std::size_t first,
-             std::size_t last) LUMEX_NOEXCEPT
+LUMEX_CONSTEXPR inline text_sum_t
+sum_of_chars (char const *text, std::size_t first,
+              std::size_t last) LUMEX_NOEXCEPT
 {
   return last == first
              ? text_sum_t{ 0, 0, 0 }
              : (last - first == 1
                     ? sum_of_character (text[first])
-                    : join_sums (sum_of_text (text, first,
-                                              first + (last - first) / 2),
-                                 sum_of_text (text, first + (last - first) / 2,
-                                              last)));
+                    : join_sums (sum_of_chars (text, first,
+                                               first + (last - first) / 2),
+                                 sum_of_chars (
+                                     text, first + (last - first) / 2, last)));
+}
+
+template <std::size_t N>
+LUMEX_CONSTEXPR text_sum_t
+sum_of_text (char const (&text)[N], std::size_t first,
+             std::size_t last) LUMEX_NOEXCEPT
+{
+  return sum_of_chars (text, first, last);
+}
+
+// The state of one pass over the raw text of the parts of a row: where it
+// is, how deep in brackets, whether in a string or a character literal (and
+// after a backslash there), how many commas outside brackets and literals it
+// passed, and where the part it looks for begins and ends.
+struct part_scan_t
+{
+  std::size_t position;
+  std::size_t nesting;
+  unsigned mode;
+  std::size_t commas;
+  std::size_t begin;
+  std::size_t end;
+};
+
+LUMEX_CONSTEXPR inline std::size_t
+no_position () LUMEX_NOEXCEPT
+{
+  return static_cast<std::size_t> (-1);
+}
+
+LUMEX_CONSTEXPR inline bool
+is_word_character (char character) LUMEX_NOEXCEPT
+{
+  return (character >= '0' && character <= '9')
+         || (character >= 'a' && character <= 'z')
+         || (character >= 'A' && character <= 'Z') || character == '_';
+}
+
+// The literal state after a character: 0 outside, 1 in a string, 2 in a
+// character literal, 3 and 4 after a backslash in them. A quote after a
+// letter or a digit is a digit separator (0x1'00), not a literal.
+LUMEX_CONSTEXPR inline unsigned
+scan_mode_after (unsigned mode, char character, char before) LUMEX_NOEXCEPT
+{
+  return mode == 0
+             ? (character == '"'
+                    ? 1u
+                    : (character == '\'' && !is_word_character (before) ? 2u
+                                                                        : 0u))
+             : (mode == 1
+                    ? (character == '\\' ? 3u : (character == '"' ? 0u : 1u))
+                    : (mode == 2 ? (character == '\\'
+                                        ? 4u
+                                        : (character == '\'' ? 0u : 2u))
+                                 : (mode == 3 ? 1u : 2u)));
+}
+
+LUMEX_CONSTEXPR inline std::size_t
+scan_nesting_after (unsigned mode, std::size_t nesting,
+                    char character) LUMEX_NOEXCEPT
+{
+  return mode != 0
+             ? nesting
+             : ((character == '(' || character == '[' || character == '{')
+                    ? nesting + 1
+                    : (((character == ')' || character == ']'
+                         || character == '}')
+                        && nesting > 0)
+                           ? nesting - 1
+                           : nesting));
+}
+
+// One character of the pass; `wanted` is the index of the part to find.
+LUMEX_CONSTEXPR inline part_scan_t
+scan_step (part_scan_t const &state, char const *text, std::size_t size,
+           std::size_t wanted) LUMEX_NOEXCEPT
+{
+  return state.position >= size
+             ? state
+             : part_scan_t{
+                 state.position + 1,
+                 scan_nesting_after (state.mode, state.nesting,
+                                     text[state.position]),
+                 scan_mode_after (
+                     state.mode, text[state.position],
+                     state.position == 0 ? ' ' : text[state.position - 1]),
+                 state.commas
+                     + ((state.mode == 0 && state.nesting == 0
+                         && text[state.position] == ',')
+                            ? 1u
+                            : 0u),
+                 (state.mode == 0 && state.nesting == 0
+                  && text[state.position] == ',' && state.commas + 1 == wanted)
+                     ? state.position + 1
+                     : state.begin,
+                 (state.mode == 0 && state.nesting == 0
+                  && text[state.position] == ',' && state.commas == wanted)
+                     ? state.position
+                     : state.end
+               };
+}
+
+// Four characters at once, then sixteen, then sixty-four: the depth of the
+// constant expression is the length of the text divided by sixty-four (a
+// step per character would pass the limit of the compiler at about 500
+// characters, and a row can be longer).
+LUMEX_CONSTEXPR inline part_scan_t
+scan_four (part_scan_t const &state, char const *text, std::size_t size,
+           std::size_t wanted) LUMEX_NOEXCEPT
+{
+  return scan_step (
+      scan_step (scan_step (scan_step (state, text, size, wanted), text, size,
+                            wanted),
+                 text, size, wanted),
+      text, size, wanted);
+}
+
+LUMEX_CONSTEXPR inline part_scan_t
+scan_sixteen (part_scan_t const &state, char const *text, std::size_t size,
+              std::size_t wanted) LUMEX_NOEXCEPT
+{
+  return scan_four (
+      scan_four (scan_four (scan_four (state, text, size, wanted), text, size,
+                            wanted),
+                 text, size, wanted),
+      text, size, wanted);
+}
+
+LUMEX_CONSTEXPR inline part_scan_t
+scan_text (part_scan_t const &state, char const *text, std::size_t size,
+           std::size_t wanted) LUMEX_NOEXCEPT
+{
+  return state.position >= size
+             ? state
+             : scan_text (
+                   scan_sixteen (
+                       scan_sixteen (scan_sixteen (scan_sixteen (state, text,
+                                                                 size, wanted),
+                                                   text, size, wanted),
+                                     text, size, wanted),
+                       text, size, wanted),
+                   text, size, wanted);
 }
 } // namespace detail
 
@@ -3786,6 +3927,78 @@ same_text_but_blanks (char const (&left)[N],
 {
   return detail::equal_sums (detail::sum_of_text (left, 0, N - 1),
                              detail::sum_of_text (right, 0, M - 1));
+}
+
+/// @brief A part of a raw text: where it starts, its length, and whether the
+/// text was found to be what it was meant to be (the number of parts, the
+/// part a group in parentheses).
+struct text_part_t
+{
+  char const *data;
+  std::size_t size;
+  bool clean;
+};
+
+namespace detail
+{
+LUMEX_CONSTEXPR inline bool
+starts_with_group (char const *text, std::size_t first,
+                   std::size_t end) LUMEX_NOEXCEPT
+{
+  return first < end
+         && (text[first] == '('
+             || (text[first] == ' ' && first + 1 < end
+                 && text[first + 1] == '('));
+}
+
+// The part the scan found, and whether the text is as it was meant to be.
+LUMEX_CONSTEXPR inline text_part_t
+part_of (part_scan_t const &scan, char const *text, std::size_t size,
+         std::size_t parts) LUMEX_NOEXCEPT
+{
+  return text_part_t{
+    text + scan.begin,
+    (scan.end == no_position () ? size : scan.end) > scan.begin
+        ? (scan.end == no_position () ? size : scan.end) - scan.begin
+        : 0,
+    scan.commas + 1 == parts && scan.mode == 0 && scan.nesting == 0
+        && starts_with_group (text, scan.begin,
+                              scan.end == no_position () ? size : scan.end)
+  };
+}
+} // namespace detail
+
+/**
+ * @brief The part `Index` (from 0) of a raw text of `Parts` parts separated
+ * by commas outside brackets, strings and character literals: the text of
+ * the parts of a row after its identifier, as the preprocessor stringizes it
+ * (`#__VA_ARGS__`, before any macro in it is expanded). The part is `clean`
+ * only when the text has `Parts` parts and the part starts with `(`.
+ */
+template <std::size_t Index, std::size_t Parts, std::size_t N>
+LUMEX_CONSTEXPR text_part_t
+raw_part (char const (&text)[N]) LUMEX_NOEXCEPT
+{
+  return detail::part_of (
+      detail::scan_text (
+          detail::part_scan_t{ 0, 0, 0, 0, 0, detail::no_position () }, text,
+          N - 1, Index),
+      text, N - 1, Parts);
+}
+
+/**
+ * @brief Whether a raw part is the same text but for its blanks as `right`
+ * (the same text after macro expansion); a part that is not `clean` is taken
+ * as the same (the shape check reports a row that is not of the shape).
+ */
+template <std::size_t M>
+LUMEX_CONSTEXPR bool
+same_text_but_blanks (text_part_t const &left,
+                      char const (&right)[M]) LUMEX_NOEXCEPT
+{
+  return !left.clean
+         || detail::equal_sums (detail::sum_of_chars (left.data, 0, left.size),
+                                detail::sum_of_text (right, 0, M - 1));
 }
 } // namespace dsl
 } // namespace protocol
@@ -3820,12 +4033,10 @@ same_text_but_blanks (char const (&left)[N],
       "LUMEX_PROTOCOL: the row identifier " id_text                           \
       " is the name of a platform macro (windows.h, POSIX): write the row "   \
       "as X_AS (another_identifier, \"" id_text "\", ...)")
-#define LUMEX_PROTOCOL_DETAIL_CHECK(id_, key_, desc_, fields_, names_,        \
-                                    reply_, options_)                         \
+#define LUMEX_PROTOCOL_DETAIL_CHECK(id_, ...)                                 \
   LUMEX_PROTOCOL_DETAIL_CHECK_TEXT (#id_,                                     \
                                     LUMEX_PROTOCOL_DETAIL_EXPANDED (id_));
-#define LUMEX_PROTOCOL_DETAIL_CHECK_AS(id_, spec_, key_, desc_, fields_,      \
-                                       names_, reply_, options_)              \
+#define LUMEX_PROTOCOL_DETAIL_CHECK_AS(id_, ...)                              \
   LUMEX_PROTOCOL_DETAIL_CHECK_TEXT (#id_,                                     \
                                     LUMEX_PROTOCOL_DETAIL_EXPANDED (id_));
 /// @endcond

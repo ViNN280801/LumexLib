@@ -138,6 +138,23 @@ struct none
 };
 } // namespace kind
 
+namespace detail
+{
+// Whether a value of an option of a count fits 32 bits and is not negative.
+LUMEX_CONSTEXPR inline bool
+fits_u32 (std::int64_t value) LUMEX_NOEXCEPT
+{
+  return value >= 0 && value <= static_cast<std::int64_t> (0xFFFFFFFFu);
+}
+
+// The value, or 0 when it does not fit (the row says so with a message).
+LUMEX_CONSTEXPR inline std::uint32_t
+clamp_u32 (std::int64_t value) LUMEX_NOEXCEPT
+{
+  return fits_u32 (value) ? static_cast<std::uint32_t> (value) : 0u;
+}
+} // namespace detail
+
 /// @brief `timeout (ms)`: the reply must come within this many milliseconds.
 struct timeout_t
 {
@@ -147,10 +164,14 @@ struct timeout_t
   using lumex_vocabulary_word = vocabulary_word_tag;
   /// Milliseconds.
   std::uint32_t milliseconds;
+  /// False when the value was negative or over 32 bits (the table does not
+  /// compile).
+  bool fits;
 
   /// @brief `timeout (ms)`.
-  LUMEX_CONSTEXPR_CTOR explicit timeout_t (std::uint32_t ms) LUMEX_NOEXCEPT
-      : milliseconds (ms)
+  LUMEX_CONSTEXPR_CTOR explicit timeout_t (std::int64_t ms) LUMEX_NOEXCEPT
+      : milliseconds (detail::clamp_u32 (ms)),
+        fits (detail::fits_u32 (ms))
   {
   }
 };
@@ -165,10 +186,14 @@ struct retries_t
   using lumex_vocabulary_word = vocabulary_word_tag;
   /// Additional attempts.
   std::uint32_t count;
+  /// False when the value was negative or over 32 bits (the table does not
+  /// compile).
+  bool fits;
 
   /// @brief `retries (n)`.
-  LUMEX_CONSTEXPR_CTOR explicit retries_t (std::uint32_t n) LUMEX_NOEXCEPT
-      : count (n)
+  LUMEX_CONSTEXPR_CTOR explicit retries_t (std::int64_t n) LUMEX_NOEXCEPT
+      : count (detail::clamp_u32 (n)),
+        fits (detail::fits_u32 (n))
   {
   }
 };
@@ -183,10 +208,14 @@ struct stream_t
   using lumex_vocabulary_word = vocabulary_word_tag;
   /// The expected interval between two messages, milliseconds.
   std::uint32_t interval_ms;
+  /// False when the value was negative or over 32 bits (the table does not
+  /// compile).
+  bool fits;
 
   /// @brief `stream (interval_ms)`.
-  LUMEX_CONSTEXPR_CTOR explicit stream_t (std::uint32_t interval)
-      LUMEX_NOEXCEPT : interval_ms (interval)
+  LUMEX_CONSTEXPR_CTOR explicit stream_t (std::int64_t interval) LUMEX_NOEXCEPT
+      : interval_ms (detail::clamp_u32 (interval)),
+        fits (detail::fits_u32 (interval))
   {
   }
 };
@@ -399,6 +428,66 @@ or_all (unsigned first, Rest... rest) LUMEX_NOEXCEPT
   return first | or_all (rest...);
 }
 
+// Whether the numeric options of a row fit (timeout, retries, stream).
+template <typename T> struct option_fits
+{
+  static LUMEX_CONSTEXPR bool
+  get (T const &) LUMEX_NOEXCEPT
+  {
+    return true;
+  }
+};
+
+template <> struct option_fits<timeout_t>
+{
+  static LUMEX_CONSTEXPR bool
+  get (timeout_t const &option) LUMEX_NOEXCEPT
+  {
+    return option.fits;
+  }
+};
+
+template <> struct option_fits<retries_t>
+{
+  static LUMEX_CONSTEXPR bool
+  get (retries_t const &option) LUMEX_NOEXCEPT
+  {
+    return option.fits;
+  }
+};
+
+template <> struct option_fits<stream_t>
+{
+  static LUMEX_CONSTEXPR bool
+  get (stream_t const &option) LUMEX_NOEXCEPT
+  {
+    return option.fits;
+  }
+};
+
+LUMEX_CONSTEXPR inline bool
+and_all () LUMEX_NOEXCEPT
+{
+  return true;
+}
+
+template <typename... Rest>
+LUMEX_CONSTEXPR bool
+and_all (bool first, Rest... rest) LUMEX_NOEXCEPT
+{
+  return first && and_all (rest...);
+}
+
+template <std::size_t... I, typename... T>
+LUMEX_CONSTEXPR bool
+fits_of_storage (
+    option_storage<::lumex::core::utility::sequence::index_sequence<I...>,
+                   T...> const &storage) LUMEX_NOEXCEPT
+{
+  return and_all (option_fits<T>::get (
+      static_cast<option_slot<I, T> const &> (storage).value)...);
+}
+
 template <std::size_t... I, typename... T>
 LUMEX_CONSTEXPR unsigned
 flags_of_storage (
@@ -444,6 +533,14 @@ struct option_set
                                    make_index_sequence<sizeof...(T)>,
                                T...> (values...)
   {
+  }
+
+  /// @brief Whether `timeout`, `retries` and `stream` are not negative and
+  /// fit 32 bits.
+  LUMEX_CONSTEXPR bool
+  numbers_fit () const LUMEX_NOEXCEPT
+  {
+    return detail::fits_of_storage (*this);
   }
 };
 

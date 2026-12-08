@@ -141,3 +141,49 @@ TEST (LumexProtocolOptionsTest,
   EXPECT_TRUE ((std::is_same<tables::widget_v3::PING_t::options_type,
                              dsl::option_set<>>::value));
 }
+
+// The numbers of timeout, retries and stream are 32-bit values that are not
+// negative: a value outside that range does not fit (the table does not
+// compile), and the number kept is 0.
+TEST (
+    LumexProtocolOptionsTest,
+    GivenTheNumericOptions_WhenTheValueIsOutOfTheUnsignedRange_ThenItDoesNotFit)
+{
+  EXPECT_TRUE (dsl::timeout_t (0).fits);
+  EXPECT_TRUE (dsl::timeout_t (4294967295).fits);
+  EXPECT_EQ (dsl::timeout_t (4294967295).milliseconds, 4294967295u);
+  EXPECT_FALSE (dsl::timeout_t (-1).fits);
+  EXPECT_FALSE (dsl::timeout_t (4294967296).fits);
+  EXPECT_EQ (dsl::timeout_t (4294967296).milliseconds, 0u);
+  EXPECT_TRUE (dsl::retries_t (0).fits);
+  EXPECT_TRUE (dsl::retries_t (4294967295).fits);
+  EXPECT_FALSE (dsl::retries_t (-1).fits);
+  EXPECT_FALSE (dsl::retries_t (4294967296).fits);
+  EXPECT_EQ (dsl::retries_t (-1).count, 0u);
+  EXPECT_TRUE (dsl::stream_t (0).fits);
+  EXPECT_TRUE (dsl::stream_t (4294967295).fits);
+  EXPECT_FALSE (dsl::stream_t (-1).fits);
+  EXPECT_FALSE (dsl::stream_t (4294967296).fits);
+  EXPECT_EQ (dsl::stream_t (4294967296).interval_ms, 0u);
+  static_assert (dsl::timeout_t (4294967295).fits, "constant expression");
+  static_assert (!dsl::timeout_t (4294967296).fits, "constant expression");
+}
+
+TEST (LumexProtocolOptionsTest,
+      GivenAnOptionSet_WhenANumberDoesNotFit_ThenNumbersFitIsFalse)
+{
+  EXPECT_TRUE (dsl::make_options ().numbers_fit ());
+  EXPECT_TRUE (dsl::make_options (dsl::timeout_t (4294967295),
+                                  dsl::retries_t (0), dsl::stream_t (50),
+                                  flags::idempotent)
+                   .numbers_fit ());
+  EXPECT_FALSE (
+      dsl::make_options (dsl::timeout_t (4294967296)).numbers_fit ());
+  EXPECT_FALSE (dsl::make_options (dsl::timeout_t (10), dsl::retries_t (-1))
+                    .numbers_fit ());
+  EXPECT_FALSE (
+      dsl::make_options (flags::dangerous, dsl::stream_t (-5)).numbers_fit ());
+  static_assert (
+      !dsl::make_options (dsl::retries_t (4294967296)).numbers_fit (),
+      "constant expression");
+}

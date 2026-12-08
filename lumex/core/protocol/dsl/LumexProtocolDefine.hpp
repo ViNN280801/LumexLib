@@ -60,11 +60,14 @@
  * the request of the row and the value of a layout read by them
  * (`request.rate ()`), and a name that is a keyword or a platform macro is
  * written `(identifier, "name")`.
- * Each row gives a command type `id_t` (fields,
- * reply, key, options, names, description) and a method `id (args...)` of
- * the client mixin `lumex_methods<Client>`. The macros only name things;
- * the templates of `LumexProtocolRow.hpp` and `LumexProtocolOptions.hpp` do
- * the work. Every macro is used with a semicolon after it.
+ * A row of another shape (another number of parts, one to 62; a group
+ * without parentheses) is reported by one message that names the row, on
+ * every preprocessor but the traditional one of cl.exe. Each row gives a
+ * command type `id_t` (fields, reply, key, options, names, description) and a
+ * method `id (args...)` of the client mixin `lumex_methods<Client>`. The
+ * macros only name things; the templates of `LumexProtocolRow.hpp` and
+ * `LumexProtocolOptions.hpp` do the work. Every macro is used with a semicolon
+ * after it.
  */
 #ifndef LUMEX_CORE_PROTOCOL_DSL_DEFINE_HPP
 #define LUMEX_CORE_PROTOCOL_DSL_DEFINE_HPP
@@ -269,15 +272,21 @@
           = ::lumex::core::protocol::dsl::type_list<LUMEX_PP_UNWRAP fields_>; \
       using raw_reply_type                                                    \
           = ::lumex::core::protocol::dsl::type_list<LUMEX_PP_UNWRAP reply_>;  \
-      using fields_type = ::lumex::core::protocol::dsl::canonical_fields<     \
-          LUMEX_PP_UNWRAP fields_>::type;                                     \
-      using reply_type = ::lumex::core::protocol::dsl::reply_of<              \
-          LUMEX_PP_UNWRAP reply_>::type;                                      \
+      using fields_type = ::lumex::core::protocol::dsl::canonical_of_list<    \
+          raw_fields_type>::type;                                             \
+      using reply_type = ::lumex::core::protocol::dsl::reply_of_list<         \
+          raw_reply_type>::type;                                              \
       using key_type                                                          \
           = decltype (::lumex::core::protocol::dsl::make_key (key_));         \
       using options_type                                                      \
           = decltype (::lumex::core::protocol::dsl::make_options (            \
               LUMEX_PP_UNWRAP options_));                                     \
+      static_assert (::lumex::core::protocol::dsl::make_options (             \
+                         LUMEX_PP_UNWRAP options_)                            \
+                         .numbers_fit (),                                     \
+                     "LUMEX_PROTOCOL: the row " id_text_                      \
+                     ": timeout, retries and stream take a value from 0 "     \
+                     "to 4294967295 (a negative one is a mistake)");          \
       static LUMEX_CONSTEXPR key_type                                         \
       make_key_value () LUMEX_NOEXCEPT                                        \
       {                                                                       \
@@ -374,6 +383,36 @@
                    " has a different number of field names than fields");     \
   };
 
+// One `, typename Layer::id_t` per row, after a leading void (list_of); one
+// client method per row, named by the bare identifier (the only place where it
+// is not pasted or stringified: the reason for X_AS and the check). They take
+// the identifier and ignore the rest, whatever its length, so that a row of
+// the wrong shape is reported once, by the row macro.
+#define LUMEX_PROTOCOL_DETAIL_RESOLVE(id_, ...) , typename LumexLayer::id_##_t
+#define LUMEX_PROTOCOL_DETAIL_RESOLVE_AS(id_, ...)                            \
+  , typename LumexLayer::id_##_t
+
+#define LUMEX_PROTOCOL_DETAIL_METHOD_DECLARATION(name_, type_)                \
+  template <typename... LumexArgs>                                            \
+  auto name_ (LumexArgs &&...lumex_args)                                      \
+      -> decltype (::lumex::core::protocol::dsl::invoke_row<type_> (          \
+          std::declval<LumexClient &> (),                                     \
+          std::forward<LumexArgs> (lumex_args)...))                           \
+  {                                                                           \
+    return ::lumex::core::protocol::dsl::invoke_row<type_> (                  \
+        static_cast<LumexClient &> (*this),                                   \
+        std::forward<LumexArgs> (lumex_args)...);                             \
+  }
+#define LUMEX_PROTOCOL_DETAIL_METHOD(id_, ...)                                \
+  LUMEX_PROTOCOL_DETAIL_METHOD_DECLARATION (id_, id_##_t)
+#define LUMEX_PROTOCOL_DETAIL_METHOD_AS(id_, ...)                             \
+  LUMEX_PROTOCOL_DETAIL_METHOD_DECLARATION (id_, id_##_t)
+
+// The row macros X and X_AS of a table.
+#if LUMEX_PROTOCOL_PP_TRADITIONAL
+// The traditional preprocessor of cl.exe passes a forwarded __VA_ARGS__ on as
+// one argument, so a row cannot be counted before it is read: X and X_AS take
+// their seven and eight parts, and the shape of a row is not checked.
 #define LUMEX_PROTOCOL_DETAIL_ROW(id_, key_, desc_, fields_, names_, reply_,  \
                                   options_)                                   \
   LUMEX_PROTOCOL_DETAIL_ROW_BODY (                                            \
@@ -386,34 +425,85 @@
       id_##_t, id_, #id_, LUMEX_PROTOCOL_DETAIL_EXPANDED (id_), spec_, key_,  \
       desc_, fields_, names_, #names_,                                        \
       LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED (names_), reply_, options_)
+#else
+// The shape of a row is checked first: X takes 7 parts and X_AS 8, each of
+// the four groups in parentheses. A row of another shape declares its type
+// and says so once, whatever its number of parts (a group of several
+// elements needs its parentheses, or a part is missing). Only the identifier
+// is a named parameter, so that it reaches the row as written (the guard
+// compares it with its expansion) and a row of one part is not a macro error;
+// the other parts are counted and forwarded inside the expansion macro, and
+// the text of the row as written (`#__VA_ARGS__`) goes with them: the guard
+// of the names group compares the names group in it with the expanded one.
+#define LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE(id_text_, what_, group_)            \
+  static_assert (LUMEX_PROTOCOL_PP_IS_PAREN (group_),                         \
+                 "LUMEX_PROTOCOL: the row " id_text_ ": the " what_           \
+                 " group is not in parentheses (written: " #group_            \
+                 "): write ( ... ) around it, a group may hold any number "   \
+                 "of elements");
 
-// One `, typename Layer::id_t` per row, after a leading void (list_of).
-#define LUMEX_PROTOCOL_DETAIL_RESOLVE(id_, key_, desc_, fields_, names_,      \
-                                      reply_, options_)                       \
-  , typename LumexLayer::id_##_t
-#define LUMEX_PROTOCOL_DETAIL_RESOLVE_AS(id_, spec_, key_, desc_, fields_,    \
-                                         names_, reply_, options_)            \
-  , typename LumexLayer::id_##_t
+// 7 parts: X (id, key, desc, (fields), (names), (reply), (options)); the names
+// group is the 4th part (index 3) of the 6 that follow the identifier.
+#define LUMEX_PROTOCOL_DETAIL_ROW_SHAPE_1(parts_, type_, id_text_, expanded_, \
+                                          rest_text_, id_, key_, desc_,       \
+                                          fields_, names_, reply_, options_)  \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "field", fields_)              \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "field name", names_)          \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "reply", reply_)               \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "option", options_)            \
+  LUMEX_PROTOCOL_DETAIL_ROW_BODY (                                            \
+      type_, id_, id_text_, expanded_, id_text_, key_, desc_, fields_,        \
+      names_, (::lumex::core::protocol::dsl::raw_part<3, 6> (rest_text_)),    \
+      LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED (names_), reply_, options_)
+// 8 parts: X_AS (id, spec, key, desc, (fields), (names), (reply), (options)).
+#define LUMEX_PROTOCOL_DETAIL_ROW_AS_SHAPE_1(                                 \
+    parts_, type_, id_text_, expanded_, rest_text_, id_, spec_, key_, desc_,  \
+    fields_, names_, reply_, options_)                                        \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "field", fields_)              \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "field name", names_)          \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "reply", reply_)               \
+  LUMEX_PROTOCOL_DETAIL_GROUP_SHAPE (id_text_, "option", options_)            \
+  LUMEX_PROTOCOL_DETAIL_ROW_BODY (                                            \
+      type_, id_, id_text_, expanded_, spec_, key_, desc_, fields_, names_,   \
+      (::lumex::core::protocol::dsl::raw_part<4, 7> (rest_text_)),            \
+      LUMEX_PROTOCOL_DETAIL_NAMES_EXPANDED (names_), reply_, options_)
 
-// One client method per row, named by the bare identifier (the only place
-// where it is not pasted or stringified: the reason for X_AS and the check).
-#define LUMEX_PROTOCOL_DETAIL_METHOD_DECLARATION(name_, type_)                \
-  template <typename... LumexArgs>                                            \
-  auto name_ (LumexArgs &&...lumex_args)                                      \
-      -> decltype (::lumex::core::protocol::dsl::invoke_row<type_> (          \
-          std::declval<LumexClient &> (),                                     \
-          std::forward<LumexArgs> (lumex_args)...))                           \
+#define LUMEX_PROTOCOL_DETAIL_ROW_BAD(parts_, type_, id_text_, form_)         \
+  struct type_                                                                \
   {                                                                           \
-    return ::lumex::core::protocol::dsl::invoke_row<type_> (                  \
-        static_cast<LumexClient &> (*this),                                   \
-        std::forward<LumexArgs> (lumex_args)...);                             \
-  }
-#define LUMEX_PROTOCOL_DETAIL_METHOD(id_, key_, desc_, fields_, names_,       \
-                                     reply_, options_)                        \
-  LUMEX_PROTOCOL_DETAIL_METHOD_DECLARATION (id_, id_##_t)
-#define LUMEX_PROTOCOL_DETAIL_METHOD_AS(id_, spec_, key_, desc_, fields_,     \
-                                        names_, reply_, options_)             \
-  LUMEX_PROTOCOL_DETAIL_METHOD_DECLARATION (id_, id_##_t)
+  };                                                                          \
+  static_assert (                                                             \
+      sizeof (type_) == 0,                                                    \
+      "LUMEX_PROTOCOL: the row " id_text_                                     \
+      " has " LUMEX_PROTOCOL_PP_STRINGIZE (                                   \
+          parts_) " part(s); " form_                                          \
+                  ": a group of several elements needs its parentheses");
+#define LUMEX_PROTOCOL_DETAIL_ROW_SHAPE_0(parts_, type_, id_text_, ...)       \
+  LUMEX_PROTOCOL_DETAIL_ROW_BAD (                                             \
+      parts_, type_, id_text_,                                                \
+      "a row is X (id, key, \"description\", (fields), (names), (reply), "    \
+      "(options)), seven parts")
+#define LUMEX_PROTOCOL_DETAIL_ROW_AS_SHAPE_0(parts_, type_, id_text_, ...)    \
+  LUMEX_PROTOCOL_DETAIL_ROW_BAD (                                             \
+      parts_, type_, id_text_,                                                \
+      "a row is X_AS (id, \"specification name\", key, \"description\", "     \
+      "(fields), (names), (reply), (options)), eight parts")
+
+#define LUMEX_PROTOCOL_DETAIL_ROW(id_, ...)                                   \
+  LUMEX_PROTOCOL_PP_EXPAND (LUMEX_PROTOCOL_PP_CAT (                           \
+      LUMEX_PROTOCOL_DETAIL_ROW_SHAPE_,                                       \
+      LUMEX_PROTOCOL_PP_CAT (LUMEX_PROTOCOL_PP_X_SHAPE_,                      \
+                             LUMEX_PROTOCOL_PP_PARTS (id_, __VA_ARGS__))) (   \
+      LUMEX_PROTOCOL_PP_PARTS (id_, __VA_ARGS__), id_##_t, #id_,              \
+      LUMEX_PROTOCOL_DETAIL_EXPANDED (id_), #__VA_ARGS__, id_, __VA_ARGS__))
+#define LUMEX_PROTOCOL_DETAIL_ROW_AS(id_, ...)                                \
+  LUMEX_PROTOCOL_PP_EXPAND (LUMEX_PROTOCOL_PP_CAT (                           \
+      LUMEX_PROTOCOL_DETAIL_ROW_AS_SHAPE_,                                    \
+      LUMEX_PROTOCOL_PP_CAT (LUMEX_PROTOCOL_PP_XAS_SHAPE_,                    \
+                             LUMEX_PROTOCOL_PP_PARTS (id_, __VA_ARGS__))) (   \
+      LUMEX_PROTOCOL_PP_PARTS (id_, __VA_ARGS__), id_##_t, #id_,              \
+      LUMEX_PROTOCOL_DETAIL_EXPANDED (id_), #__VA_ARGS__, id_, __VA_ARGS__))
+#endif
 
 #define LUMEX_PROTOCOL_DETAIL_LAYER(name_text_, type_, base_, framing_,       \
                                     header_, LIST_)                           \
@@ -530,8 +620,8 @@
     {                                                                         \
       using raw_fields_type                                                   \
           = ::lumex::core::protocol::dsl::type_list<LUMEX_PP_UNWRAP fields_>; \
-      using fields_type = ::lumex::core::protocol::dsl::canonical_fields<     \
-          LUMEX_PP_UNWRAP fields_>::type;                                     \
+      using fields_type = ::lumex::core::protocol::dsl::canonical_of_list<    \
+          raw_fields_type>::type;                                             \
     };                                                                        \
     using lumex_protocol_field = ::lumex::core::protocol::field::field_tag;   \
     using lumex_protocol_layout = ::lumex::core::protocol::dsl::layout_tag;   \
