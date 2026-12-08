@@ -14,6 +14,8 @@ prefixed_unit_t const gram = { unit_id::gram, prefix_id::none };
 double const grams = convert (700.0, milligram, gram).value ();               // exactly the double 0.7
 ```
 
+The module has two examples: `lumex/examples/units/example_units.cpp` (a walkthrough of the API, shortened above) and `lumex/examples/units/example_units_workflow.cpp` (values read from text and converted to the SI unit of their quantity, the catalog of one domain listed).
+
 ## What is in the catalog
 
 105 units, each with one row in `data/LumexUnitsData.hpp` and the comment that names its source: the seven SI base units, the 22 SI units with special names, the non-SI units that GOST 8.417-2024 allows on a par with the SI (table 5), the relative and logarithmic units (table 6), the units allowed temporarily (table 7), the old units of annex G of the GOST (the CGS units, the kilogram-force, the calorie, the curie, the roentgen ...) and the standard atmosphere (10th CGPM, 1954). Information units (bit, byte) and imperial units beyond the foot and the nautical mile are not in it.
@@ -44,7 +46,8 @@ The gram, not the kilogram, is the catalog unit of mass, so that the prefixes at
 | `convert (x, from, to)` | `x` times the double-double factor of `ratio` (`make_converter` and `apply`), correctly rounded, for linear units of one quantity kind |
 | `make_converter (from, to)`, `converter_t::apply (x)` | The checks (kinds, affine units, arguments) and the exact factor, done once; `apply` converts a value in a few nanoseconds. `make_converter (scale)` makes one from a scale |
 | `scale_factor (scale)`, `apply_scale (scale, x)` | The factor of a scale as the nearest double (the `high` part), and `x` times the double-double factor |
-| `convert_point`, `convert_difference` | The degree Celsius (and the kelvin) as a point with the exact offset 273.15 K, and as a difference |
+| `convert_point (x, from, to)` | A temperature (the degree Celsius, the kelvin, with prefixes) as a point on a scale: the value times the factor, plus the exact offset 273.15 K converted to the unit of the result. It returns `first + offset`, two roundings, so the single-rounding guarantee below does not cover it |
+| `convert_difference (x, from, to)` | A difference between two values of one quantity kind: the same product as `convert` and no offset. It does not refuse affine units, so it also serves the degree Celsius, and any other linear difference |
 
 Rules of the lookup, each pinned by a test:
 

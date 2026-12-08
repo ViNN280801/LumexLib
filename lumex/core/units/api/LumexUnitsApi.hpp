@@ -1823,7 +1823,7 @@ struct converter_t
    * exactly as two doubles and the result is `RN (product + RN (error + RN
    * (value * low)))`. Exact: the product in integers, rounded once. The
    * arguments of the first two are scaled by powers of two so that the
-   * magnitude of the product is in [2^-900, 2^995]. The result is the
+   * magnitude of the product is in [2^-900.24, 2^995.98]. The result is the
    * correctly rounded value of the exact product unless that product lies
    * within a bound of a tie between two doubles: 2^-105 = 2.5e-32
    * (relative) for the fused and the two-product routes, and 2^-106 = 1.2e-32

@@ -1103,12 +1103,14 @@ TEST (
 
 // GCC 12 and later keeps the cores out of the reach of reassociation only
 // where `__ASSOCIATIVE_MATH__` tells that it is on (the attribute that
-// protects them makes GCC refuse to inline `multiply_add_scaled`, so a default
-// build does not carry it). The variant unsafe_math has to be the side that
-// the attribute protects: with -funsafe-math-optimizations GCC 12 and later
-// defines the macro, and the random operands of the next test then run on the
-// protected cores. A mutation of the gate that drops the macro from it leaves
-// those cores bare in this variant and fails that test.
+// protects them makes GCC refuse to inline `multiply_add_scaled`, so a build
+// that does not reassociate does not carry it). The variant unsafe_math has to
+// be the side that the attribute protects: with -funsafe-math-optimizations
+// GCC 12 and later defines the macro, and the random operands of the next
+// test then run on the protected cores. A mutation of the gate that drops the
+// macro from it leaves those cores bare in this variant and fails that test.
+// What a plain build defines is the compiler's business, not the header's,
+// and is not checked here.
 TEST (LumexUnitsDoubleDoubleTest,
       GivenTheUnsafeMathVariant_WhenGcc12OrLater_ThenAssociativeMathIsOn)
 {
@@ -1120,14 +1122,6 @@ TEST (LumexUnitsDoubleDoubleTest,
   ADD_FAILURE () << "-funsafe-math-optimizations does not define "
                     "__ASSOCIATIVE_MATH__: the gate of the GCC attribute "
                     "would leave the cores bare in the variant";
-#endif
-#elif defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 12              \
-    && !defined(__FAST_MATH__) && !defined(LUMEX_UNITS_TEST_UNSAFE_MATH)
-  // a default build does not reassociate, and carries no attribute
-#if defined(__ASSOCIATIVE_MATH__)
-  ADD_FAILURE () << "a default build defines __ASSOCIATIVE_MATH__";
-#else
-  EXPECT_TRUE (true);
 #endif
 #else
   SUCCEED ();
