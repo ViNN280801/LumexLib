@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "lumex/core/protocol/LumexProtocol"
+#include "lumex/core/protocol/index/LumexProtocolFormat.hpp"
 #include "lumex/core/reflection/reflected_enum/LumexReflectedEnum.hpp"
 
 namespace
@@ -49,6 +50,14 @@ LUMEX_PROTOCOL_LAYOUT (shadow_t, (u8_<>, u8_<>, u8_<>),
 LUMEX_PROTOCOL_LAYOUT (escaped_t, (u8_<>, u8_<>, u8_<>, u8_<>),
                        ((major_, "major"), (register_, "register"), plain,
                         (IN_, "IN")));
+// The parts of one word are a layout of their own: the value of the split
+// reads them by name.
+LUMEX_PROTOCOL_LAYOUT (gate_parts_t,
+                       (bits_<u8_<>, 0, 4>, bits_<u8_<>, 4, 3, run_state>,
+                        bits_<u8_<>, 7, 1, bool>),
+                       (opening, state, locked));
+LUMEX_PROTOCOL_LAYOUT (gate_t, (u16_be_<>, split_<u8_<>, gate_parts_t>, u8_<>),
+                       (position, flags, speed));
 LUMEX_PROTOCOL_LAYOUT (single_t, (u8_<>), (only));
 LUMEX_PROTOCOL_LAYOUT (single_escaped_t, (u8_<>), ((delete_, "delete")));
 LUMEX_PROTOCOL_LAYOUT (nothing_t, (), ());
@@ -227,6 +236,46 @@ TEST (LumexProtocolNamedFieldsTest,
   EXPECT_EQ (decoded->hours (), 1500u);
   EXPECT_EQ (decoded->limits ().high (), 95);
   EXPECT_TRUE (*decoded == status);
+}
+
+TEST (LumexProtocolNamedFieldsTest,
+      GivenASplitOfALayoutOfParts_WhenDecoded_ThenThePartsAreReadByName)
+{
+  // opening 9, state on (2), locked: 0x80 | 2 << 4 | 9.
+  layout::bytes_t const wire{ 0x01, 0x2C, 0xA9, 0x07 };
+  layout::decode_result_t<field::layout_value_t<gate_t>> const gate
+      = layout::decode<binary, gate_t> (
+          layout::bytes_view_t (wire.data (), wire.size ()));
+  ASSERT_TRUE (gate.has_value ());
+  EXPECT_EQ (gate->position (), 300u);
+  EXPECT_EQ (gate->flags ().raw, 0xA9u);
+  EXPECT_EQ (gate->flags ().parts.opening (), 9u);
+  EXPECT_EQ (gate->flags ().parts.state (), run_state::on);
+  EXPECT_TRUE (gate->flags ().parts.locked ());
+  EXPECT_EQ (gate->speed (), 7u);
+  EXPECT_EQ (&gate->flags ().parts.state (),
+             &field::get<1> (gate->flags ().parts));
+  field::layout_value_t<gate_t> changed = *gate;
+  changed.flags ().parts.opening () = 3;
+  changed.flags ().parts.locked () = false;
+  layout::bytes_t out;
+  ASSERT_TRUE ((layout::encode<binary, gate_t> (out, changed).has_value ()));
+  EXPECT_EQ (out, (layout::bytes_t{ 0x01, 0x2C, 0x23, 0x07 }));
+  EXPECT_FALSE (changed == *gate);
+}
+
+TEST (LumexProtocolNamedFieldsTest,
+      GivenASplitOfALayoutOfParts_WhenDescribed_ThenThePartNamesAreWritten)
+{
+  layout::bytes_t const wire{ 0x01, 0x2C, 0xA9, 0x07 };
+  layout::decode_result_t<field::layout_value_t<gate_t>> const gate
+      = layout::decode<binary, gate_t> (
+          layout::bytes_view_t (wire.data (), wire.size ()));
+  ASSERT_TRUE (gate.has_value ());
+  std::string text;
+  index::append_value<gate_t> (text, *gate, index::describe_options_t ());
+  EXPECT_EQ (text,
+             "position=300 flags={opening=9 state=on locked=true} speed=7");
 }
 
 TEST (LumexProtocolNamedFieldsTest,

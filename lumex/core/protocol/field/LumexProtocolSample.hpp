@@ -523,13 +523,14 @@ struct sampler<union_by_context_<Key, Cases...>> : no_fix
   }
 };
 
-template <typename Word, typename... P>
-struct sampler<split_impl<Word, part_list<P...>>> : no_fix
+template <typename Word, typename... P, typename Record>
+struct sampler<split_impl<Word, part_list<P...>, Record>> : no_fix
 {
   static void
-  fill (typename split_impl<Word, part_list<P...>>::value_type &value)
+  fill (typename split_impl<Word, part_list<P...>, Record>::value_type &value)
   {
-    value.raw = typename split_impl<Word, part_list<P...>>::raw_type ();
+    value.raw =
+        typename split_impl<Word, part_list<P...>, Record>::raw_type ();
     sample_record (value.parts);
   }
 };

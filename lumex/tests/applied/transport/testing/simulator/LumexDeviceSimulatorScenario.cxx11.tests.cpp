@@ -575,6 +575,67 @@ TEST (LumexDeviceSimulatorScenario,
 }
 
 TEST (LumexDeviceSimulatorScenario,
+      Simulator_ScenarioRowRefusedWithAChosenNakAnswersWithIt)
+{
+  bench_t bench;
+  std::vector<bytes_t> levels;
+  bench.subscribe<lab::LEVEL_t> (levels);
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 6;
+  nak.detail () = 0x0A0B;
+  ASSERT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  ASSERT_TRUE (bench.device->play<move_then_level_script> ());
+  // The send step of the script waits for a request that is refused with
+  // the chosen NAK: the script does not advance.
+  st::outcome_ptr const refused = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x21, 0x06, 0x0B, 0x0A }));
+  expect_playback (bench, playback_state::playing, 0, 2);
+  EXPECT_TRUE (levels.empty ());
+  // Accepted again: the request answers, the script goes on.
+  ASSERT_TRUE (bench.device->refuse<lab::MOVE_t> (false));
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  bench.settle ();
+  expect_playback (bench, playback_state::finished, 2, 2);
+  EXPECT_EQ (levels.size (), 1u);
+}
+
+TEST (LumexDeviceSimulatorScenario,
+      Simulator_ScenarioRowRefusedByTheStateAnswersWithASetNak)
+{
+  bench_t bench;
+  std::vector<bytes_t> levels;
+  bench.subscribe<lab::LEVEL_t> (levels);
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 4;
+  nak.detail () = 0x0C0D;
+  // The NAK is set, no mark: the state (busy) refuses MOVE with it, and
+  // the script waits at the send step.
+  ASSERT_TRUE (bench.device->set_nak<lab::MOVE_t> (nak));
+  bench.device->set_state (1);
+  ASSERT_TRUE (bench.device->play<move_then_level_script> ());
+  st::outcome_ptr const refused = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x21, 0x04, 0x0D, 0x0C }));
+  expect_playback (bench, playback_state::playing, 0, 2);
+  EXPECT_TRUE (levels.empty ());
+  // The mark of any kind does not forget it.
+  ASSERT_TRUE (bench.device->refuse<lab::MOVE_t> ());
+  ASSERT_TRUE (bench.device->refuse<lab::MOVE_t> (false));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x04, 0x0D, 0x0C }));
+  // The sample NAK again, and the state accepts: the script goes on.
+  ASSERT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+  bench.device->set_state (0);
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  bench.settle ();
+  expect_playback (bench, playback_state::finished, 2, 2);
+  EXPECT_EQ (levels.size (), 1u);
+}
+
+TEST (LumexDeviceSimulatorScenario,
       Simulator_ScenarioWaitsForARequestThatNeverComes)
 {
   bench_t bench;

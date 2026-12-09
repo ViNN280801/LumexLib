@@ -134,9 +134,9 @@ show_reading (
   auto const &parts = reading.status ().parts;
   return "temperature " + number (reading.temperature ().value ())
          + " degC (raw " + std::to_string (reading.temperature ().raw)
-         + "), mode " + to_string (field::get<1> (parts)) + ", lid "
-         + (field::get<0> (parts) ? "open" : "closed") + ", errors "
-         + std::to_string (int (field::get<2> (parts))) + ", power "
+         + "), mode " + to_string (parts.mode ()) + ", lid "
+         + (parts.lid_open () ? "open" : "closed") + ", errors "
+         + std::to_string (int (parts.errors ())) + ", power "
          + std::to_string (int (reading.power ())) + " %";
 }
 

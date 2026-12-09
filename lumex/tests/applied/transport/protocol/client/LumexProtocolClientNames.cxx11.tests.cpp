@@ -353,6 +353,97 @@ TEST (LumexProtocolClientNames, Client_ARowWithoutNakKeepsTheErrorCode)
 }
 
 TEST (LumexProtocolClientNames,
+      Client_ANakTheDeviceWasToldToRefuseWithIsTheOneTheCallEndsWith)
+{
+  thread_t bench;
+  pr::nak_of<lamp_t::START_t> nak;
+  nak.reason () = refusal_reason::locked;
+  nak.detail () = 0x1234;
+  ASSERT_TRUE (bench.device->refuse_with<lamp_t::START_t> (nak));
+  pr::call_result_t<lamp_t::START_t> const started
+      = bench.client->START (std::uint8_t (7));
+  ASSERT_FALSE (started.has_value ());
+  EXPECT_EQ (started.error (), protocol_errc::nak);
+  // Not the sample NAK (the nearest enumerator to 0 is busy).
+  EXPECT_EQ (started.error ().nak ().reason (), refusal_reason::locked);
+  EXPECT_EQ (started.error ().nak ().detail (), 0x1234);
+  EXPECT_TRUE (started.error ().nak () == nak);
+  EXPECT_EQ (bench.client->statistics ().naks, 3u);
+  // Another value, the same value after the mark of any kind, then the
+  // sample again with reset_nak, then none.
+  nak.detail () = 5;
+  ASSERT_TRUE (bench.device->refuse_with<lamp_t::START_t> (nak));
+  EXPECT_EQ (bench.client->START (std::uint8_t (7)).error ().nak ().detail (),
+             5);
+  ASSERT_TRUE (bench.device->refuse<lamp_t::START_t> ());
+  pr::call_result_t<lamp_t::START_t> const again
+      = bench.client->START (std::uint8_t (7));
+  EXPECT_EQ (again.error ().nak ().reason (), refusal_reason::locked);
+  EXPECT_EQ (again.error ().nak ().detail (), 5);
+  ASSERT_TRUE (bench.device->reset_nak<lamp_t::START_t> ());
+  EXPECT_EQ (bench.client->START (std::uint8_t (7)).error ().nak ().reason (),
+             refusal_reason::busy);
+  ASSERT_TRUE (bench.device->refuse<lamp_t::START_t> (false));
+  EXPECT_TRUE (bench.client->START (std::uint8_t (7)).has_value ());
+}
+
+TEST (LumexProtocolClientNames,
+      Client_ASetNakIsTheOneTheCallEndsWithWhenTheDeviceRefuses)
+{
+  thread_t bench;
+  pr::nak_of<lamp_t::START_t> nak;
+  nak.reason () = refusal_reason::locked;
+  nak.detail () = 0x0042;
+  // set_nak refuses nothing by itself: the call is served.
+  ASSERT_TRUE (bench.device->set_nak<lamp_t::START_t> (nak));
+  EXPECT_TRUE (bench.client->START (std::uint8_t (7)).has_value ());
+  // The refusal that follows (the mark) sends it.
+  ASSERT_TRUE (bench.device->refuse<lamp_t::START_t> ());
+  pr::call_result_t<lamp_t::START_t> const refused
+      = bench.client->START (std::uint8_t (7));
+  ASSERT_FALSE (refused.has_value ());
+  EXPECT_EQ (refused.error ().nak ().reason (), refusal_reason::locked);
+  EXPECT_EQ (refused.error ().nak ().detail (), 0x0042);
+}
+
+TEST (LumexProtocolClientNames,
+      Client_AHandlerOfThreeArgumentsGetsTheNakTheDeviceWasToldToRefuseWith)
+{
+  bench_t bench;
+  pr::nak_of<lamp_t::START_t> nak;
+  nak.reason () = refusal_reason::locked;
+  nak.detail () = 0x0102;
+  ASSERT_TRUE (bench.device->refuse_with<lamp_t::START_t> (nak));
+  std::shared_ptr<nak_outcome_t> const out
+      = std::make_shared<nak_outcome_t> ();
+  three_t handler = { out };
+  bench.client->START (std::uint8_t (2), handler);
+  ASSERT_TRUE (bench.run_until ([&] () { return out->calls != 0; }));
+  EXPECT_EQ (out->error, protocol_errc::nak);
+  EXPECT_EQ (out->nak.reason (), refusal_reason::locked);
+  EXPECT_EQ (out->nak.detail (), 0x0102);
+}
+
+TEST (LumexProtocolClientNames, Client_ANakOfAFieldRowIsChosenToo)
+{
+  thread_t bench;
+  // PARK: ack_nak<u8_, refusal_t>: the same layout, another row.
+  pr::nak_of<lamp_t::PARK_t> nak;
+  nak.reason () = refusal_reason::locked;
+  nak.detail () = 9;
+  ASSERT_TRUE (bench.device->refuse_with<lamp_t::PARK_t> (nak));
+  pr::call_result_t<lamp_t::PARK_t> const parked
+      = bench.client->PARK (std::uint8_t (1));
+  ASSERT_FALSE (parked.has_value ());
+  EXPECT_EQ (parked.error ().nak ().reason (), refusal_reason::locked);
+  EXPECT_EQ (parked.error ().nak ().detail (), 9);
+  // The other row keeps its own NAK.
+  ASSERT_TRUE (bench.device->refuse<lamp_t::START_t> ());
+  EXPECT_EQ (bench.client->START (std::uint8_t (7)).error ().nak ().reason (),
+             refusal_reason::busy);
+}
+
+TEST (LumexProtocolClientNames,
       Client_AHandlerOfThreeArgumentsGetsTheNakOfTheRow)
 {
   bench_t bench;

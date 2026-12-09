@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -66,6 +67,22 @@ struct note_header_t
   X (ASK, 0x56, "Acknowledged", (), (), (ack_nak<STAT_t, ACK_t>), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (note_t, codec_t, note_header_t, NOTE_ROWS);
+
+struct flag_header_t
+{
+  using lumex_vocabulary = dialogue::vocabulary_t;
+  static LUMEX_CONSTEXPR std::size_t key_width = 1;
+};
+
+// A refusal whose one field is a bool (one bit of a byte).
+// clang-format off
+#define FLAG_ROWS(X, X_AS) \
+  X (ACK, 0x06, "Accepted", (), (), (), ()) \
+  X (NAKB, 0x15, "Refused", (), (), (mask_<u8_, 0x40>), ()) \
+  X (TRY, 0x21, "Try", (), (), (ack_nak<ACK_t, NAKB_t>), ()) \
+  X (PLAIN, 0x22, "Plain", (), (), (u8_), ())
+// clang-format on
+LUMEX_PROTOCOL_DEFINE (flag_t, codec_t, flag_header_t, FLAG_ROWS);
 } // namespace one_field_tables
 } // namespace lumex_tests
 
@@ -79,6 +96,7 @@ namespace tr = lumex::applied::transport;
 using lab = tables::lab_t;
 using one = lumex_tests::one_field_tables::one_t;
 using note = lumex_tests::one_field_tables::note_t;
+using flag = lumex_tests::one_field_tables::flag_t;
 using bytes_t = std::vector<std::uint8_t>;
 using ms = std::chrono::milliseconds;
 using st::framed;
@@ -92,6 +110,68 @@ code (protocol_errc value)
   return lumex::core::protocol::error::make_error_code (value);
 }
 } // namespace
+
+// --- the NAK chosen with refuse_with and set_nak
+
+TEST (LumexDeviceSimulatorKinds, Simulator_ABoolNakCanBeChosenWithRefuseWith)
+{
+  using device_t = lumex::applied::transport::testing::device_simulator<flag>;
+  // The NAK of TRY is one bit: its value is a bool, which is no flag here.
+  EXPECT_TRUE ((std::is_same<device_t::nak_of<flag::TRY_t>, bool>::value));
+  st::bench_t<flag> bench;
+  EXPECT_TRUE (bench.device->refuse_with<flag::TRY_t> (true));
+  st::outcome_ptr const chosen = bench.call<flag::TRY_t> ();
+  EXPECT_EQ (chosen->error, code (protocol_errc::nak));
+  EXPECT_EQ (chosen->frame, bytes ({ 0x15, 0x40 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  // refuse (false) accepts and keeps the value.
+  EXPECT_TRUE (bench.device->refuse<flag::TRY_t> (false));
+  st::outcome_ptr const accepted = bench.call<flag::TRY_t> ();
+  EXPECT_FALSE (accepted->error) << accepted->error.message ();
+  EXPECT_EQ (accepted->frame, bytes ({ 0x06 }));
+  // refuse () refuses with the value chosen before.
+  EXPECT_TRUE (bench.device->refuse<flag::TRY_t> ());
+  st::outcome_ptr const kept = bench.call<flag::TRY_t> ();
+  EXPECT_EQ (kept->error, code (protocol_errc::nak));
+  EXPECT_EQ (kept->frame, bytes ({ 0x15, 0x40 }));
+  // reset_nak is the sample NAK again: the bit is false.
+  EXPECT_TRUE (bench.device->reset_nak<flag::TRY_t> ());
+  st::outcome_ptr const sample = bench.call<flag::TRY_t> ();
+  EXPECT_EQ (sample->error, code (protocol_errc::nak));
+  EXPECT_EQ (sample->frame, bytes ({ 0x15, 0x00 }));
+  // The chosen false is the sample, and it refuses all the same; choosing
+  // true again replaces it.
+  EXPECT_TRUE (bench.device->refuse_with<flag::TRY_t> (true));
+  EXPECT_TRUE (bench.device->refuse_with<flag::TRY_t> (false));
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x00 }));
+  EXPECT_TRUE (bench.device->refuse_with<flag::TRY_t> (true));
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x40 }));
+}
+
+TEST (LumexDeviceSimulatorKinds, Simulator_ABoolNakCanBeSetWithSetNak)
+{
+  st::bench_t<flag> bench;
+  // set_nak sets no mark: the row is served until it is refused.
+  EXPECT_TRUE (bench.device->set_nak<flag::TRY_t> (true));
+  st::outcome_ptr const served = bench.call<flag::TRY_t> ();
+  EXPECT_FALSE (served->error) << served->error.message ();
+  EXPECT_EQ (served->frame, bytes ({ 0x06 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 0u);
+  // refuse () (the mark of any kind) keeps the bool.
+  EXPECT_TRUE (bench.device->refuse<flag::TRY_t> ());
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x40 }));
+  EXPECT_TRUE (bench.device->refuse<flag::TRY_t> (false));
+  EXPECT_TRUE (bench.device->refuse<flag::TRY_t> (true));
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x40 }));
+  // false is a value too (and the sample): a row set to false and then to
+  // true sends true.
+  EXPECT_TRUE (bench.device->set_nak<flag::TRY_t> (false));
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x00 }));
+  EXPECT_TRUE (bench.device->set_nak<flag::TRY_t> (true));
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x40 }));
+  EXPECT_TRUE (bench.device->reset_nak<flag::TRY_t> ());
+  EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x00 }));
+}
 
 // --- what a client cannot tell
 

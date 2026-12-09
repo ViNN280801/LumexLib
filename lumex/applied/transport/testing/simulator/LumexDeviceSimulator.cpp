@@ -236,6 +236,7 @@ public:
         ops_.assign (rows, static_cast<row_ops_t const *> (nullptr));
         answers_.assign (rows, std::shared_ptr<answer_fn_t const> ());
         messages_.assign (rows, std::shared_ptr<answer_fn_t const> ());
+        naks_.assign (rows, std::shared_ptr<answer_fn_t const> ());
         refusing_.assign (rows, 0);
         row_requests_.assign (rows, 0);
         for (std::size_t i = 0; i < rows; ++i)
@@ -280,6 +281,7 @@ public:
   {
     answers_t answers;
     answers_t messages;
+    answers_t naks;
     streams_t streams;
     scheduled_t scheduled;
     std::shared_ptr<play_t> played;
@@ -290,6 +292,7 @@ public:
         return;
       answers.swap (answers_);
       messages.swap (messages_);
+      naks.swap (naks_);
       streams.swap (streams_);
       scheduled.swap (scheduled_);
       played.swap (play_);
@@ -313,6 +316,7 @@ public:
   {
     answers_t answers;
     answers_t messages;
+    answers_t naks;
     std::shared_ptr<play_t> played;
     std::vector<std::shared_ptr<answer_fn_t const>> makes;
     std::vector<std::function<void ()>> actions;
@@ -323,6 +327,7 @@ public:
       target.swap (target_);
       answers.swap (answers_);
       messages.swap (messages_);
+      naks.swap (naks_);
       played.swap (play_);
       cancel_playback ();
       for (streams_t::iterator at = streams_.begin (); at != streams_.end ();
@@ -340,6 +345,7 @@ public:
       answers_.assign (answers.size (), std::shared_ptr<answer_fn_t const> ());
       messages_.assign (messages.size (),
                         std::shared_ptr<answer_fn_t const> ());
+      naks_.assign (naks.size (), std::shared_ptr<answer_fn_t const> ());
     }
     // The functions die here, outside the lock.
   }
@@ -449,6 +455,21 @@ public:
     std::lock_guard<std::mutex> const lock (mutex_);
     if (!dead_.load ())
       refusing_[position (row)] = refusing ? 1 : 0;
+  }
+
+  void
+  set_nak (index::row_t const *row, answer_fn_t nak) override
+  {
+    std::shared_ptr<answer_fn_t const> kept;
+    if (nak)
+      kept = std::make_shared<answer_fn_t const> (std::move (nak));
+    std::shared_ptr<answer_fn_t const> dropped;
+    std::lock_guard<std::mutex> const lock (mutex_);
+    if (dead_.load ())
+      return;
+    // The NAK of an earlier call is replaced (it dies outside the lock).
+    dropped.swap (naks_[position (row)]);
+    naks_[position (row)].swap (kept);
   }
 
   bool
@@ -1144,6 +1165,7 @@ private:
     if (!wire_->encode (frame, request_wire))
       request_wire = frame;
     std::shared_ptr<answer_fn_t const> answer;
+    std::shared_ptr<answer_fn_t const> nak;
     std::shared_ptr<behavior_applier> applier;
     std::int64_t state = 0;
     bool refuse = false;
@@ -1160,6 +1182,7 @@ private:
           ++row_requests_[at];
           answer = answers_[at];
           refuse = refusing_[at] != 0;
+          nak = naks_[at];
         }
       else
         ++stats_.unknown_requests;
@@ -1189,6 +1212,9 @@ private:
           refuse = true;
       }
     call.refuse = refuse;
+    // The NAK set for the row (`nak` keeps it alive): every refusal of the
+    // row sends it, whether the mark or the state refuses.
+    call.nak = nak.get ();
     row_ops_t const *const chosen = ops;
     // Called through the reference: a function with a state of its own keeps
     // it from one request to the next (`answer` keeps it alive meanwhile).
@@ -1326,6 +1352,8 @@ private:
   answers_t answers_;
   // The message of each row for a scenario (the value of `set_reply`).
   answers_t messages_;
+  // The negative acknowledgement set for a row (null: the sample).
+  answers_t naks_;
   std::vector<char> refusing_;
   std::vector<std::uint64_t> row_requests_;
   std::shared_ptr<behavior_applier> applier_;

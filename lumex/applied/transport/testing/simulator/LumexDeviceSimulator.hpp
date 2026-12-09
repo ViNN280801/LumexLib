@@ -78,6 +78,13 @@
  * `two_phase`, `echo_set`, no reply) is not answered. The same refusal
  * answers a write the registry rejects, a request whose reply would have to
  * name an entry that cannot be read, and a row marked with `refuse<Row>`.
+ * `set_nak<Row> (nak)` chooses the value of the NAK of an `ack_nak` row
+ * (`nak_of<Row>`: a field's value or the named value of a layout, of exactly
+ * that type): every refusal of the row sends it, the mark of `refuse<Row>`
+ * and the state alike, instead of the sample NAK, until `reset_nak<Row> ()`
+ * brings the sample back. `refuse<Row> (...)` of any kind touches the mark
+ * only, never the NAK; `refuse_with<Row> (nak)` is `refuse<Row> (true)` and
+ * `set_nak<Row> (nak)`.
  * The row named by the `state_from<Row, Field>` option of the protocol shows
  * the state in that field of its default reply. A row that is not in the
  * firmware or the model of the session (`session ().available (...)`) does
@@ -789,6 +796,11 @@ struct registry_walk_t<registry::registry_value_<R, KeyIndex, RawField, Needs>>
 
 // --- the call of a row
 
+struct request_call_t;
+
+/// What answers a request of a row: fills `messages` of the call.
+using answer_fn_t = std::function<void (request_call_t &)>;
+
 /// Everything one request (or one stream message) needs and leaves.
 struct request_call_t
 {
@@ -802,6 +814,10 @@ struct request_call_t
   std::int64_t state = 0;
   /// The row is refused (state, flag).
   bool refuse = false;
+  /// What every refusal of an `ack_nak` row sends (the NAK set with
+  /// `set_nak<Row> (nak)` or `refuse_with<Row> (nak)`), null for the sample
+  /// NAK.
+  answer_fn_t const *nak = nullptr;
   /// The registry state.
   registry_store_t *store = nullptr;
   /// What the request named.
@@ -819,9 +835,6 @@ struct request_call_t
   /// What the entries it kept held before, to put back if the handler throws.
   std::vector<registry_undo_t> undone;
 };
-
-/// What answers a request of a row: fills `messages` of the call.
-using answer_fn_t = std::function<void (request_call_t &)>;
 
 /// The typed side of one row, by the function pointers of a table.
 struct row_ops_t
@@ -1488,10 +1501,27 @@ struct answerer_t<P, Row, void, dialogue::ack_nak_t<A, N>, false>
     part_t<P, Row, A>::encode (call, value);
   }
 
+  /// The value of the NAK (what `set_nak<Row> (nak)` takes).
+  using nak_type = typename part_t<P, Row, N>::value_type;
+
+  /// What sends the NAK `value` in place of the sample NAK.
+  static answer_fn_t
+  chosen (nak_type const &value)
+  {
+    return [value] (request_call_t &call)
+      { part_t<P, Row, N>::encode (call, value); };
+  }
+
+  // The NAK set for the row, else the sample NAK.
   static void
   refuse (request_call_t &call, request_type const *)
   {
     call.refused = true;
+    if (call.nak != nullptr && *call.nak)
+      {
+        (*call.nak) (call);
+        return;
+      }
     part_t<P, Row, N>::encode (call, part_t<P, Row, N>::sample ());
   }
 };
@@ -1878,8 +1908,11 @@ public:
   virtual bool play (dsl::scenario_t scenario, char const *state_row) = 0;
   /// Where the playback is.
   virtual playback_status_t playback () const = 0;
-  /// Marks the row refused (or not).
+  /// Marks the row refused (or not); the NAK set for the row stays.
   virtual void set_refusing (index::row_t const *row, bool refusing) = 0;
+  /// Sets the NAK that every refusal of the row sends: what `nak` encodes
+  /// (an empty function: the sample NAK again).
+  virtual void set_nak (index::row_t const *row, answer_fn_t nak) = 0;
   /// Sends the message `make` builds every `interval`; false when the
   /// interval is not above 0.
   virtual bool start_stream (index::row_t const *row,
@@ -1922,6 +1955,32 @@ std::shared_ptr<simulator_api> make_datagram_simulator (
     mock_datagram_control control, std::uint8_t report_id,
     virtual_clock &clock, simulator_options_t const &options);
 
+// The value of the NAK of a row whose reply is ack_nak<Ack, Nak>; `no_nak_t`
+// for every other row, which no value converts to.
+struct no_nak_t
+{
+  no_nak_t () = delete;
+};
+
+template <typename...> struct nak_void_t
+{
+  using type = void;
+};
+
+template <typename Answerer, typename = void> struct nak_slot_t
+{
+  using has_nak = std::false_type;
+  using type = no_nak_t;
+};
+
+template <typename Answerer>
+struct nak_slot_t<Answerer,
+                  typename nak_void_t<typename Answerer::nak_type>::type>
+{
+  using has_nak = std::true_type;
+  using type = typename Answerer::nak_type;
+};
+
 /// The index of `P`, or null when the table is refused.
 template <typename P>
 index::protocol_index_t const *
@@ -1957,6 +2016,13 @@ public:
   /// kinds).
   template <typename Row>
   using reply_of = typename simulator_detail::answerer_t<P, Row>::value_type;
+
+  /// @brief The value of the NAK of a row whose reply is `ack_nak<Ack, Nak>`
+  /// (what `set_nak<Row> (nak)` and `refuse_with<Row> (nak)` take; the value
+  /// of `Nak`).
+  template <typename Row>
+  using nak_of = typename simulator_detail::nak_slot_t<
+      simulator_detail::answerer_t<P, Row>>::type;
 
   /**
    * @brief A device on the mock stream behind `control`; the mock must run
@@ -2101,8 +2167,12 @@ public:
     return api_->playback ();
   }
 
-  /// @brief Makes the device refuse (or accept again) the requests of
-  /// `Row`, as it refuses outside the states of `accepted_in`.
+  /**
+   * @brief Makes the device refuse (or accept again) the requests of
+   * `Row`, as it refuses outside the states of `accepted_in`.
+   * @details Touches the mark only: the NAK set with `set_nak<Row> (nak)`
+   * stays, whatever the argument is.
+   */
   template <typename Row>
   bool
   refuse (bool refusing = true)
@@ -2112,6 +2182,129 @@ public:
     if (row == nullptr)
       return false;
     api_->set_refusing (row, refusing);
+    return true;
+  }
+
+  /**
+   * @brief Makes the device refuse the requests of the `ack_nak` row `Row`
+   * with the NAK `nak`: `refuse<Row> (true)` and `set_nak<Row> (nak)`.
+   * @details The NAK is the value of `Nak` (`nak_of<Row>`, exactly that
+   * type; for a layout, the value read by names), so a NAK whose value is a
+   * `bool` can be chosen too. Another type, an integer of another width
+   * included, is refused with a message (no silent conversion).
+   * @return False for a row that is not in the index.
+   */
+  template <typename Row>
+  bool
+  refuse_with (nak_of<Row> const &nak)
+  {
+    static_assert (
+        simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        "LUMEX_TESTING: refuse_with<Row> (nak): the reply of the row is not "
+        "ack_nak<Ack, Nak>, so it has no NAK to choose");
+    check_row<Row> ();
+    simulator_detail::index::row_t const *const row = row_of<Row> ();
+    if (row == nullptr)
+      return false;
+    // The NAK first: a request that finds the mark finds the NAK.
+    api_->set_nak (row, simulator_detail::answerer_t<P, Row>::chosen (nak));
+    api_->set_refusing (row, true);
+    return true;
+  }
+
+  /// @brief `refuse_with<Row> (value)` with a value that is not the NAK of
+  /// the row (a row that has no NAK, or another type): refused with a
+  /// message.
+  template <typename Row, typename Value>
+  typename std::enable_if<!std::is_same<Value, nak_of<Row>>::value, bool>::type
+  refuse_with (Value const &)
+  {
+    static_assert (
+        simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        "LUMEX_TESTING: refuse_with<Row> (nak): the reply of the row is not "
+        "ack_nak<Ack, Nak>, so it has no NAK to choose (the flag is "
+        "refuse<Row> (true or false))");
+    static_assert (
+        !simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value
+            || sizeof (Value) == 0,
+        "LUMEX_TESTING: refuse_with<Row> (nak): the NAK is not of the "
+        "expected type nak_of<Row> (the value of the Nak of ack_nak<Ack, "
+        "Nak>, exactly)");
+    return false;
+  }
+
+  /**
+   * @brief Sets the NAK that the device sends for every refusal of the
+   * `ack_nak` row `Row`, instead of the sample NAK, until `reset_nak<Row> ()`.
+   * @details The refusals are those of the mark (`refuse<Row>`), of the
+   * state (`accepted_in`), of the registry and of a reply that cannot be
+   * read. It sets no mark: the row is served while nothing refuses it. The
+   * NAK is the value of `Nak` (`nak_of<Row>`, exactly that type; for a
+   * layout, the value read by names, for a `bool` NAK a `bool`). Another
+   * type, an integer of another width included, is refused with a message
+   * (no silent conversion).
+   * @return False for a row that is not in the index.
+   */
+  template <typename Row>
+  bool
+  set_nak (nak_of<Row> const &nak)
+  {
+    static_assert (
+        simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        "LUMEX_TESTING: set_nak<Row> (nak): the reply of the row is not "
+        "ack_nak<Ack, Nak>, so it has no NAK to set");
+    check_row<Row> ();
+    simulator_detail::index::row_t const *const row = row_of<Row> ();
+    if (row == nullptr)
+      return false;
+    api_->set_nak (row, simulator_detail::answerer_t<P, Row>::chosen (nak));
+    return true;
+  }
+
+  /// @brief `set_nak<Row> (value)` with a value that is not the NAK of the
+  /// row (a row that has no NAK, or another type): refused with a message.
+  template <typename Row, typename Value>
+  typename std::enable_if<!std::is_same<Value, nak_of<Row>>::value, bool>::type
+  set_nak (Value const &)
+  {
+    static_assert (
+        simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        "LUMEX_TESTING: set_nak<Row> (nak): the reply of the row is not "
+        "ack_nak<Ack, Nak>, so it has no NAK to set");
+    static_assert (
+        !simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value
+            || sizeof (Value) == 0,
+        "LUMEX_TESTING: set_nak<Row> (nak): the NAK is not of the expected "
+        "type nak_of<Row> (the value of the Nak of ack_nak<Ack, Nak>, "
+        "exactly)");
+    return false;
+  }
+
+  /**
+   * @brief Takes the NAK set for the `ack_nak` row `Row` away: the refusals
+   * of the row send the sample NAK again (the mark stays as it is).
+   * @return False for a row that is not in the index.
+   */
+  template <typename Row>
+  bool
+  reset_nak ()
+  {
+    static_assert (
+        simulator_detail::nak_slot_t<
+            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        "LUMEX_TESTING: reset_nak<Row> (): the reply of the row is not "
+        "ack_nak<Ack, Nak>, so it has no NAK to reset");
+    check_row<Row> ();
+    simulator_detail::index::row_t const *const row = row_of<Row> ();
+    if (row == nullptr)
+      return false;
+    api_->set_nak (row, simulator_detail::answer_fn_t ());
     return true;
   }
 

@@ -100,6 +100,13 @@
 #  89 an explicit Wire that has no link and is no wire struct or codec
 #  90 nak () of the error of a row whose reply is no ack_nak
 #  91 a value of a field given for the NAK of an ack_nak row (a layout value)
+# The simulator (LumexDeviceSimulator.hpp):
+#  92 a NAK chosen with refuse_with<Row> (value) for a row whose reply is no ack_nak
+#  93 a NAK of another type than nak_of<Row> (an integer for a layout)
+#  94 a NAK of one field given as another integer type (no silent conversion)
+#  95 set_nak<Row> (value) for a row whose reply is no ack_nak
+#  96 set_nak<Row> (value) with another type than nak_of<Row>
+#  97 reset_nak<Row> () for a row whose reply is no ack_nak
 # The good case also holds a row with reply_row naming a row with stream and a
 # two_phase naming a row without it.
 # The compiler's messages are matched in English. The headers are compiled
@@ -242,8 +249,15 @@ _lumex_case(88 "identify_with<Row, Reader>: Reader::read")
 _lumex_case(89 "Wire has no link for a stream or messages")
 _lumex_case(90 "no member named .nak.")
 _lumex_case(91 "(conversion from|cannot convert|no viable conversion|could not convert)")
+_lumex_case(92 "LUMEX_TESTING: refuse_with<Row> \\(nak\\): the reply of the row is not ack_nak")
+set(_nak_type_regex "the NAK is not of the expected type nak_of<Row>")
+_lumex_case(93 "LUMEX_TESTING: refuse_with<Row> \\(nak\\): ${_nak_type_regex}")
+_lumex_case(94 "LUMEX_TESTING: refuse_with<Row> \\(nak\\): ${_nak_type_regex}")
+_lumex_case(95 "LUMEX_TESTING: set_nak<Row> \\(nak\\): the reply of the row is not ack_nak")
+_lumex_case(96 "LUMEX_TESTING: set_nak<Row> \\(nak\\): ${_nak_type_regex}")
+_lumex_case(97 "LUMEX_TESTING: reset_nak<Row> \\(\\): the reply of the row is not ack_nak")
 # The cases whose message must be the first error, not a line among a cascade.
-set(_first_error_cases 84 85 86 88 89)
+set(_first_error_cases 84 85 86 88 89 92 93 94 95 96 97)
 
 function(_lumex_dialogue_try result_var tag standard)
     try_compile(_ok "${CMAKE_BINARY_DIR}/try_${tag}"

@@ -258,6 +258,263 @@ TEST (LumexDeviceSimulator, Simulator_RefuseFlagRefusesARowWithoutAcceptedIn)
   EXPECT_FALSE (bench.call<lab::STOP_t> ()->error);
 }
 
+TEST (LumexDeviceSimulator, Simulator_RefuseWithAValueSendsThatNak)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 9;
+  nak.detail () = 0x1234;
+  EXPECT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  st::outcome_ptr const refused = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  // The negative acknowledgement of MOVE with the chosen fields.
+  EXPECT_EQ (refused->frame, bytes ({ 0x21, 0x09, 0x34, 0x12 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  // Another value replaces it.
+  nak.code () = 4;
+  nak.detail () = 0;
+  EXPECT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x04, 0x00, 0x00 }));
+  // The mark alone does not forget it: the refusal still sends it.
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> ());
+  st::outcome_ptr const kept = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (kept->error, code (protocol_errc::nak));
+  EXPECT_EQ (kept->frame, bytes ({ 0x21, 0x04, 0x00, 0x00 }));
+  // Accepting again, and then refusing, sends it again (it is the one set
+  // last).
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> (false));
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x04, 0x00, 0x00 }));
+  // Only reset_nak goes back to the sample NAK of the row.
+  EXPECT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_RefuseWithIsTheMarkAndTheNak)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 3;
+  nak.detail () = 0x0A0B;
+  // refuse_with is refuse (true) and set_nak: a row that was served is
+  // refused, with the NAK; refuse (false) takes the mark away and the NAK
+  // stays.
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  EXPECT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x03, 0x0B, 0x0A }));
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> (false));
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  // refuse (false) followed by refuse () keeps the NAK.
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x03, 0x0B, 0x0A }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_SetNakAloneRefusesNothing)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 8;
+  nak.detail () = 0x0102;
+  EXPECT_TRUE (bench.device->set_nak<lab::MOVE_t> (nak));
+  // No mark and the state accepts: the row is served as usual.
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  EXPECT_EQ (bench.device->statistics ().refused, 0u);
+  // The mark then refuses with the NAK that was set.
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x08, 0x02, 0x01 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_ASetNakIsUsedByAStateDrivenRefusal)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 7;
+  nak.detail () = 0x0102;
+  // No mark at all: MOVE is accepted in idle only, so the state refuses.
+  EXPECT_TRUE (bench.device->set_nak<lab::MOVE_t> (nak));
+  bench.device->set_state (
+      static_cast<std::int64_t> (tables::lab_state::busy));
+  st::outcome_ptr const refused = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x21, 0x07, 0x02, 0x01 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  // The NAK is of its row only.
+  EXPECT_FALSE (bench.call<lab::STOP_t> ()->error);
+  // refuse of any kind touches the mark only: the state still refuses with
+  // the set NAK.
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> (false));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x07, 0x02, 0x01 }));
+  // The state accepts again: the row is served (the NAK waits).
+  bench.device->set_state (0);
+  EXPECT_FALSE (bench.call<lab::MOVE_t> (std::uint8_t (1))->error);
+  // reset_nak: the state refuses with the sample NAK of the row.
+  bench.device->set_state (
+      static_cast<std::int64_t> (tables::lab_state::busy));
+  EXPECT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_RefuseOfAnyKindKeepsTheSetNak)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 5;
+  nak.detail () = 0x00FF;
+  EXPECT_TRUE (bench.device->set_nak<lab::STOP_t> (nak));
+  bytes_t const chosen = bytes ({ 0x15, 0x05, 0xFF, 0x00 });
+  // (), (true), (1): the mark is set, the NAK is the one that was set.
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> ());
+  EXPECT_EQ (bench.call<lab::STOP_t> ()->frame, chosen);
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> (true));
+  EXPECT_EQ (bench.call<lab::STOP_t> ()->frame, chosen);
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> (1));
+  EXPECT_EQ (bench.call<lab::STOP_t> ()->frame, chosen);
+  // (false) then (), and (0) then ().
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> (false));
+  EXPECT_FALSE (bench.call<lab::STOP_t> ()->error);
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> ());
+  EXPECT_EQ (bench.call<lab::STOP_t> ()->frame, chosen);
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> (0));
+  EXPECT_FALSE (bench.call<lab::STOP_t> ()->error);
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> ());
+  EXPECT_EQ (bench.call<lab::STOP_t> ()->frame, chosen);
+  EXPECT_EQ (bench.device->statistics ().refused, 5u);
+}
+
+TEST (LumexDeviceSimulator, Simulator_ResetNakRestoresTheSampleNak)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 9;
+  nak.detail () = 0x1234;
+  EXPECT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x09, 0x34, 0x12 }));
+  // The mark stays: the refusal now sends the sample NAK of the row.
+  EXPECT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  st::outcome_ptr const sample = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (sample->error, code (protocol_errc::nak));
+  EXPECT_EQ (sample->frame, bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+  // Resetting twice, or a row that had no NAK set, changes nothing.
+  EXPECT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  EXPECT_TRUE (bench.device->reset_nak<lab::STOP_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+  // A NAK set again after the reset is used again.
+  EXPECT_TRUE (bench.device->set_nak<lab::MOVE_t> (nak));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x09, 0x34, 0x12 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_SetNakOfOneRowDoesNotTouchAnother)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 2;
+  nak.detail () = 0x0304;
+  EXPECT_TRUE (bench.device->set_nak<lab::MOVE_t> (nak));
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> ());
+  // STOP (the same NAK layout) has the sample NAK; MOVE has its own.
+  EXPECT_EQ (bench.call<lab::STOP_t> ()->frame,
+             bytes ({ 0x15, 0x00, 0x00, 0x00 }));
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x02, 0x04, 0x03 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_ChosenNakIsKeptForEveryRefusalOfTheRow)
+{
+  bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 7;
+  nak.detail () = 0x0102;
+  EXPECT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  // The state refuses as well (MOVE is accepted in idle only): the same NAK.
+  bench.device->set_state (
+      static_cast<std::int64_t> (tables::lab_state::busy));
+  st::outcome_ptr const refused = bench.call<lab::MOVE_t> (std::uint8_t (1));
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x21, 0x07, 0x02, 0x01 }));
+  // The NAK is of its row only.
+  EXPECT_FALSE (bench.call<lab::STOP_t> ()->error);
+  // Without the mark the state still refuses with it: only reset_nak goes
+  // back to the sample.
+  EXPECT_TRUE (bench.device->refuse<lab::MOVE_t> (false));
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x07, 0x02, 0x01 }));
+  EXPECT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  EXPECT_EQ (bench.call<lab::MOVE_t> (std::uint8_t (1))->frame,
+             bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_ChosenNakOfARowPartIsTheReplyOfThatRow)
+{
+  bench_t bench;
+  // ack_nak<ACK_t, REJECT_t>: the NAK is the reply of the row REJECT.
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 5;
+  nak.detail () = 0x00FF;
+  EXPECT_TRUE (bench.device->refuse_with<lab::STOP_t> (nak));
+  st::outcome_ptr const refused = bench.call<lab::STOP_t> ();
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x15, 0x05, 0xFF, 0x00 }));
+}
+
+TEST (LumexDeviceSimulator, Simulator_ChosenNakOfAFieldIsGivenAsItsOwnType)
+{
+  bench_t bench;
+  // ack_nak<u8_, i8_>: refuse_with and set_nak take the value of the NAK
+  // field, of that type (a std::int8_t).
+  EXPECT_TRUE (bench.device->refuse_with<lab::BOTH_t> (std::int8_t (-3)));
+  st::outcome_ptr const refused = bench.call<lab::BOTH_t> (std::uint8_t (5));
+  EXPECT_EQ (refused->frame, bytes ({ 0x52, 0xFD }));
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  EXPECT_TRUE (bench.device->set_nak<lab::BOTH_t> (std::int8_t (7)));
+  EXPECT_EQ (bench.call<lab::BOTH_t> (std::uint8_t (5))->frame,
+             bytes ({ 0x52, 0x07 }));
+  // refuse () is the flag: false accepts (the acknowledgement of the row,
+  // its sample byte 0), true refuses with the NAK that was set.
+  EXPECT_EQ (bench.device->statistics ().refused, 2u);
+  EXPECT_TRUE (bench.device->refuse<lab::BOTH_t> (false));
+  EXPECT_EQ (bench.call<lab::BOTH_t> (std::uint8_t (5))->frame,
+             bytes ({ 0x52, 0x00 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 2u);
+  EXPECT_TRUE (bench.device->refuse<lab::BOTH_t> (true));
+  EXPECT_EQ (bench.call<lab::BOTH_t> (std::uint8_t (5))->frame,
+             bytes ({ 0x52, 0x07 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 3u);
+  // reset_nak: the sample NAK, also 0.
+  EXPECT_TRUE (bench.device->reset_nak<lab::BOTH_t> ());
+  EXPECT_EQ (bench.call<lab::BOTH_t> (std::uint8_t (5))->frame,
+             bytes ({ 0x52, 0x00 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 4u);
+}
+
+TEST (LumexDeviceSimulator, Simulator_AnIntegerIsTheFlagOfRefuse)
+{
+  bench_t bench;
+  // The argument of refuse () converts to the flag, as it always did: 1 is
+  // true (the sample NAK of STOP, the row REJECT with its first values) and
+  // 0 is false.
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> (1));
+  st::outcome_ptr const refused = bench.call<lab::STOP_t> ();
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x15, 0x00, 0x00, 0x00 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  EXPECT_TRUE (bench.device->refuse<lab::STOP_t> (0));
+  EXPECT_FALSE (bench.call<lab::STOP_t> ()->error);
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+}
+
 TEST (LumexDeviceSimulator, Simulator_EchoKindsEchoTheValueSent)
 {
   bench_t bench;

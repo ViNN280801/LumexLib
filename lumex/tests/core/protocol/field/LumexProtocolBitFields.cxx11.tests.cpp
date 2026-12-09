@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <system_error>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 
@@ -152,6 +153,76 @@ TEST (LumexProtocolBitFieldsTest,
   EXPECT_TRUE (field::get<2> (value->parts));
   EXPECT_EQ (std::string (motor_parts_t::field_names ()[1]), "lamp");
   EXPECT_EQ (encoded<motor> (*value), (layout::bytes_t{ 0x23, 0xA1 }));
+}
+
+TEST (LumexProtocolBitFieldsTest,
+      GivenASplitWithNamedParts_WhenRead_ThenThePartsAreReadByTheirNames)
+{
+  using motor = field::split_<field::u16_le_<>, motor_parts_t>;
+  using value_type = field::value_of<motor>::type;
+  layout::decode_result_t<value_type> const value
+      = decoded<motor> (layout::bytes_t{ 0x23, 0xA1 });
+  ASSERT_TRUE (value.has_value ());
+  EXPECT_EQ (value->parts.position (), 0x123u);
+  EXPECT_TRUE (value->parts.lamp () == lamp::blink);
+  EXPECT_TRUE (value->parts.busy ());
+  // The same objects as get<I>.
+  EXPECT_EQ (&value->parts.position (), &field::get<0> (value->parts));
+  EXPECT_EQ (&value->parts.lamp (), &field::get<1> (value->parts));
+  EXPECT_EQ (&value->parts.busy (), &field::get<2> (value->parts));
+  // The parts are the value of their layout.
+  EXPECT_TRUE ((std::is_same<decltype (value->parts),
+                             field::layout_value_t<motor_parts_t>>::value));
+  EXPECT_TRUE ((std::is_same<decltype (value->parts)::lumex_layout,
+                             motor_parts_t>::value));
+  EXPECT_EQ (field::record_size<decltype (value->parts)>::value, 3u);
+}
+
+TEST (LumexProtocolBitFieldsTest,
+      GivenASplitWithNamedParts_WhenWrittenByName_ThenTheWordEncodesThem)
+{
+  using motor = field::split_<field::u16_le_<>, motor_parts_t>;
+  using value_type = field::value_of<motor>::type;
+  value_type value;
+  value.raw = 0x0000;
+  value.parts.position () = 0x123;
+  value.parts.lamp () = lamp::blink;
+  value.parts.busy () = true;
+  EXPECT_EQ (encoded<motor> (value), (layout::bytes_t{ 0x23, 0xA1 }));
+  // A part out of range is refused as before.
+  value.parts.position () = 0x1000;
+  layout::bytes_t out;
+  EXPECT_FALSE ((layout::encode<binary, motor> (out, value).has_value ()));
+  // The plain record of the parts converts into the named value, and back.
+  value_type other;
+  other.raw = 0x0000;
+  field::record_of<motor_parts_t::fields_type>::type plain;
+  field::get<0> (plain) = 0x45;
+  field::get<1> (plain) = lamp::on;
+  field::get<2> (plain) = false;
+  other.parts = plain;
+  EXPECT_EQ (other.parts.position (), 0x45u);
+  EXPECT_TRUE (other.parts.lamp () == lamp::on);
+  EXPECT_FALSE (other.parts.busy ());
+  EXPECT_TRUE (other.parts == plain);
+  value_type same = other;
+  EXPECT_TRUE (same == other);
+  same.parts.position () = 1;
+  EXPECT_TRUE (same != other);
+}
+
+TEST (LumexProtocolBitFieldsTest,
+      GivenASplitWithoutALayout_WhenRead_ThenThePartsStayAPlainRecord)
+{
+  using split
+      = field::split_<field::u16_le_<>, field::bits_<field::u16_le_<>, 0, 4>,
+                      field::mask_<field::u16_le_<>, 0x0F00>>;
+  using parts_type = decltype (field::value_of<split>::type ().parts);
+  EXPECT_TRUE (
+      (std::is_same<
+          parts_type,
+          field::record<field::bits_<field::u16_le_<>, 0, 4>,
+                        field::mask_<field::u16_le_<>, 0x0F00>>>::value));
 }
 
 TEST (LumexProtocolBitFieldsTest,

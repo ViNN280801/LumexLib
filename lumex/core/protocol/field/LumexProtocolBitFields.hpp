@@ -445,6 +445,18 @@ template <typename Layout> struct parts_of<true, Layout>
       typename resolve<Layout>::type::fields_type>::type;
 };
 
+// The value of the parts of a split: the named value of the layout of parts
+// (`parts.opening ()`), or the plain record of the parts written in the split.
+template <bool OneGroup, typename... Parts> struct parts_value_of
+{
+  using type = record<Parts...>;
+};
+
+template <typename Layout> struct parts_value_of<true, Layout>
+{
+  using type = layout_value_t<typename resolve<Layout>::type>;
+};
+
 template <typename Part, typename = void> struct is_part : std::false_type
 {
 };
@@ -480,10 +492,11 @@ struct count_sum<Head, Tail...>
 {
 };
 
-template <typename Word, typename Parts, typename Sequence> struct split_body;
+template <typename Word, typename Parts, typename Record, typename Sequence>
+struct split_body;
 
-template <typename Word, typename... P, std::size_t... I>
-struct split_body<Word, part_list<P...>,
+template <typename Word, typename... P, typename Record, std::size_t... I>
+struct split_body<Word, part_list<P...>, Record,
                   ::lumex::core::utility::sequence::index_sequence<I...>>
 {
   using word = word_of<Word>;
@@ -491,6 +504,8 @@ struct split_body<Word, part_list<P...>,
   using raw_type = typename word::raw_type;
 
   static_assert (sizeof...(P) > 0, "split_: give at least one part");
+  static_assert (is_same_record<Record, record<P...>>::value,
+                 "split_: the value of the parts is the record of the parts");
   static_assert (values_all<is_part<P>::value...>::value,
                  "LUMEX_PROTOCOL: every part of split_<Word, ...> is a "
                  "bits_<...> or a mask_<...>");
@@ -511,8 +526,9 @@ struct split_body<Word, part_list<P...>,
 
   /// Marks the type as a field.
   using lumex_protocol_field = field_tag;
-  /// The value: the raw word and the parts.
-  using value_type = split_value<raw_type, record<P...>>;
+  /// The value: the raw word and the parts (read by their names when they
+  /// are a layout of parts).
+  using value_type = split_value<raw_type, Record>;
   /// Bytes in a binary layout: the word.
   using binary_size = typename word_impl::binary_size;
   /// The alignment of the word.
@@ -571,12 +587,12 @@ struct split_body<Word, part_list<P...>,
     return true;
   }
 };
-template <typename Word, typename Parts> struct split_impl;
+template <typename Word, typename Parts, typename Record> struct split_impl;
 
-template <typename Word, typename... P>
-struct split_impl<Word, part_list<P...>>
+template <typename Word, typename... P, typename Record>
+struct split_impl<Word, part_list<P...>, Record>
     : split_body<
-          Word, part_list<P...>,
+          Word, part_list<P...>, Record,
           ::lumex::core::utility::sequence::make_index_sequence<sizeof...(P)>>
 {
 };
@@ -588,7 +604,10 @@ struct split_impl<Word, part_list<P...>>
  * `LUMEX_PROTOCOL_LAYOUT` of parts (named parts).
  * @details Every part is a `bits_` or `mask_` of the same word; two parts
  * may not share a bit. The value keeps the raw word (`raw`) and the parts
- * (`parts`, a record); on encode the bits no part covers come from `raw`.
+ * (`parts`); on encode the bits no part covers come from `raw`. The parts
+ * are the value of the layout of parts when the split names one
+ * (`value.parts.opening ()`, the same object as `get<0> (value.parts)`), a
+ * record of the parts otherwise.
  */
 template <typename Word, typename... Parts> struct split_
 {
@@ -596,7 +615,10 @@ template <typename Word, typename... Parts> struct split_
   using lumex_protocol_field = field_tag;
   /// The implementation.
   using lumex_field_impl = detail::split_impl<
-      Word, typename detail::parts_of<detail::single_group<Parts...>::value,
+      Word,
+      typename detail::parts_of<detail::single_group<Parts...>::value,
+                                Parts...>::type,
+      typename detail::parts_value_of<detail::single_group<Parts...>::value,
                                       Parts...>::type>;
 };
 

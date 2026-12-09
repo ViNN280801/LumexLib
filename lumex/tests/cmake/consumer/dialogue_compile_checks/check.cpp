@@ -27,7 +27,7 @@
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
     || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
-    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 91)
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 97)
 #include <future>
 #include <system_error>
 #include <utility>
@@ -39,6 +39,7 @@
 #include "lumex/applied/transport/protocol/link/LumexWire.hpp"
 #include "lumex/applied/transport/session/LumexMessageSession.hpp"
 #include "lumex/applied/transport/session/LumexStreamSession.hpp"
+#include "lumex/applied/transport/testing/simulator/LumexDeviceSimulator.hpp"
 #endif
 
 namespace check_tables
@@ -425,7 +426,7 @@ static_assert (dialogue::row_traits_t<check_t, check_t::BOTH_t>::how ()
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
     || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
-    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 91)
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 97)
 // The generated client: what a call cannot be.
 namespace check_client
 {
@@ -527,6 +528,13 @@ struct wire_struct_t
   X (MOVE, 0x04, "Move", (u8_), (to), (ack_nak<u8_, bad_t>), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (client_t, client_codec_t, named_header_t, CLIENT_ROWS);
+// A table whose NAK is the value of one field (a std::int8_t), for the cases
+// of the simulator that give another integer type.
+// clang-format off
+#define SCALAR_ROWS(X, X_AS) \
+  X (LEVEL, 0x01, "Level", (), (), (ack_nak<u8_, i8_>), ())
+// clang-format on
+LUMEX_PROTOCOL_DEFINE (scalar_t, client_codec_t, plain_header_t, SCALAR_ROWS);
 LUMEX_PROTOCOL_DEFINE (no_identify_t, client_codec_t, plain_header_t,
                        CLIENT_ROWS);
 LUMEX_PROTOCOL_DEFINE (no_reader_t, client_codec_t, named_header_t,
@@ -673,6 +681,60 @@ discover_with (::lumex::applied::transport::executor_type const &executor)
       pr::discovery_options_t (),
       [] (std::error_code, std::vector<pr::discovery_result_t>) {});
 }
+
+#if LUMEX_DIALOGUE_CASE == 0                                                  \
+    || (LUMEX_DIALOGUE_CASE >= 92 && LUMEX_DIALOGUE_CASE <= 97)
+// The simulator of the table: the flag, the chosen NAK of a refusal and the
+// NAK that is set for the row (the good case calls every form; nothing here
+// runs).
+inline void
+use_simulator (
+    ::lumex::applied::transport::testing::device_simulator<client_t> &device,
+    ::lumex::applied::transport::testing::device_simulator<scalar_t> &scalar)
+{
+#if LUMEX_DIALOGUE_CASE == 0
+  (void)device.refuse<client_t::MOVE_t> ();
+  (void)device.refuse<client_t::MOVE_t> (true);
+  (void)device.refuse<client_t::MOVE_t> (false);
+  (void)device.refuse<client_t::MOVE_t> (1);
+  ::lumex::applied::transport::testing::device_simulator<client_t>::nak_of<
+      client_t::MOVE_t>
+      nak;
+  nak.a () = 3;
+  (void)device.refuse_with<client_t::MOVE_t> (nak);
+  (void)device.set_nak<client_t::MOVE_t> (nak);
+  (void)device.reset_nak<client_t::MOVE_t> ();
+  (void)device.refuse<client_t::SET_t> ();
+  (void)device.refuse<client_t::SET_t> (false);
+  // The NAK of one field is of the type of the field, exactly.
+  (void)scalar.refuse_with<scalar_t::LEVEL_t> (std::int8_t (-1));
+  (void)scalar.set_nak<scalar_t::LEVEL_t> (std::int8_t (2));
+  (void)scalar.reset_nak<scalar_t::LEVEL_t> ();
+#elif LUMEX_DIALOGUE_CASE == 92
+  // 92: a NAK chosen for a row whose reply is no ack_nak.
+  (void)device.refuse_with<client_t::SET_t> (1);
+#elif LUMEX_DIALOGUE_CASE == 93
+  // 93: a NAK of another type than the NAK of the row (an integer for a
+  // layout).
+  (void)device.refuse_with<client_t::MOVE_t> (std::uint8_t (1));
+#elif LUMEX_DIALOGUE_CASE == 94
+  // 94: a NAK of the value of one field given as another integer type (an
+  // int for a std::int8_t): no silent conversion.
+  (void)scalar.refuse_with<scalar_t::LEVEL_t> (-1);
+#elif LUMEX_DIALOGUE_CASE == 95
+  // 95: a NAK set for a row whose reply is no ack_nak.
+  (void)device.set_nak<client_t::SET_t> (1);
+#elif LUMEX_DIALOGUE_CASE == 96
+  // 96: a NAK set with another type than the NAK of the row.
+  (void)device.set_nak<client_t::MOVE_t> (std::uint8_t (1));
+#elif LUMEX_DIALOGUE_CASE == 97
+  // 97: the NAK of a row whose reply is no ack_nak reset.
+  (void)device.reset_nak<client_t::SET_t> ();
+#endif
+  (void)device;
+  (void)scalar;
+}
+#endif
 
 inline void
 use_client (pr::client<client_t> &client, value_handler_t handler)

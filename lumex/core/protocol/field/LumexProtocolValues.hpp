@@ -580,7 +580,9 @@ template <typename Raw, typename Record> struct split_value
 {
   /// The word as it was on the wire.
   Raw raw;
-  /// The parts, in the order of the split.
+  /// The parts, in the order of the split: the value of the layout of parts
+  /// (read by the names of its fields) when the split names one, a record of
+  /// the parts otherwise.
   Record parts;
 };
 
