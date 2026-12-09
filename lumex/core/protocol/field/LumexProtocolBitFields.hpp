@@ -503,9 +503,12 @@ struct split_body<Word, part_list<P...>, Record,
   using word_impl = typename word::impl;
   using raw_type = typename word::raw_type;
 
-  static_assert (sizeof...(P) > 0, "split_: give at least one part");
-  static_assert (is_same_record<Record, record<P...>>::value,
-                 "split_: the value of the parts is the record of the parts");
+  static_assert (sizeof...(P) > 0,
+                 "LUMEX_PROTOCOL: split_: give at least one part");
+  static_assert (
+      is_same_record<Record, record<P...>>::value,
+      "LUMEX_PROTOCOL: split_: the value of the parts is the record "
+      "of the parts");
   static_assert (values_all<is_part<P>::value...>::value,
                  "LUMEX_PROTOCOL: every part of split_<Word, ...> is a "
                  "bits_<...> or a mask_<...>");

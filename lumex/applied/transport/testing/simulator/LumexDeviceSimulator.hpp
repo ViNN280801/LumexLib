@@ -1956,10 +1956,14 @@ std::shared_ptr<simulator_api> make_datagram_simulator (
     virtual_clock &clock, simulator_options_t const &options);
 
 // The value of the NAK of a row whose reply is ack_nak<Ack, Nak>; `no_nak_t`
-// for every other row, which no value converts to.
+// for every other row, which no value converts to: its only constructor that
+// takes an argument is explicit, so it is no aggregate at any standard. The
+// default constructor stays (a deleted one is chosen by `{}` before the
+// body of set_nak and refuse_with can say that the row has no NAK).
 struct no_nak_t
 {
-  no_nak_t () = delete;
+  no_nak_t () = default;
+  explicit no_nak_t (int) LUMEX_NOEXCEPT {}
 };
 
 template <typename...> struct nak_void_t
@@ -1979,6 +1983,28 @@ struct nak_slot_t<Answerer,
 {
   using has_nak = std::true_type;
   using type = typename Answerer::nak_type;
+};
+
+// The NAK of `Row` in the layer `P`: what `nak_slot_t` says of the answerer
+// of a row of `P`, and none (`no_nak_t`) for a type that is no row of `P`
+// (a row of another table, an int), so that a call with it reaches the check
+// of its own (`check_row`) and does not fail while the overload is chosen.
+// `usable` is false for a row of `P` that has no NAK: the static assertions of
+// the NAK functions say so; for a type that is no row it is true, so that the
+// message of `check_row` is the first and only one.
+template <typename P, typename Row,
+          bool = ::lumex::core::protocol::dsl::list_contains<
+              typename ::lumex::core::protocol::dsl::commands_of<P>::type,
+              Row>::value>
+struct row_nak_t : nak_slot_t<answerer_t<P, Row>>
+{
+  using usable = typename nak_slot_t<answerer_t<P, Row>>::has_nak;
+};
+
+template <typename P, typename Row>
+struct row_nak_t<P, Row, false> : nak_slot_t<void>
+{
+  using usable = std::true_type;
 };
 
 /// The index of `P`, or null when the table is refused.
@@ -2019,10 +2045,10 @@ public:
 
   /// @brief The value of the NAK of a row whose reply is `ack_nak<Ack, Nak>`
   /// (what `set_nak<Row> (nak)` and `refuse_with<Row> (nak)` take; the value
-  /// of `Nak`).
+  /// of `Nak`; a type no value converts to for a row without a NAK, and for
+  /// a type that is no row of `P`).
   template <typename Row>
-  using nak_of = typename simulator_detail::nak_slot_t<
-      simulator_detail::answerer_t<P, Row>>::type;
+  using nak_of = typename simulator_detail::row_nak_t<P, Row>::type;
 
   /**
    * @brief A device on the mock stream behind `control`; the mock must run
@@ -2198,12 +2224,11 @@ public:
   bool
   refuse_with (nak_of<Row> const &nak)
   {
+    check_row<Row> ();
     static_assert (
-        simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        simulator_detail::row_nak_t<P, Row>::usable::value,
         "LUMEX_TESTING: refuse_with<Row> (nak): the reply of the row is not "
         "ack_nak<Ack, Nak>, so it has no NAK to choose");
-    check_row<Row> ();
     simulator_detail::index::row_t const *const row = row_of<Row> ();
     if (row == nullptr)
       return false;
@@ -2220,15 +2245,14 @@ public:
   typename std::enable_if<!std::is_same<Value, nak_of<Row>>::value, bool>::type
   refuse_with (Value const &)
   {
+    check_row<Row> ();
     static_assert (
-        simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        simulator_detail::row_nak_t<P, Row>::usable::value,
         "LUMEX_TESTING: refuse_with<Row> (nak): the reply of the row is not "
         "ack_nak<Ack, Nak>, so it has no NAK to choose (the flag is "
         "refuse<Row> (true or false))");
     static_assert (
-        !simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value
+        !simulator_detail::row_nak_t<P, Row>::has_nak::value
             || sizeof (Value) == 0,
         "LUMEX_TESTING: refuse_with<Row> (nak): the NAK is not of the "
         "expected type nak_of<Row> (the value of the Nak of ack_nak<Ack, "
@@ -2252,12 +2276,11 @@ public:
   bool
   set_nak (nak_of<Row> const &nak)
   {
+    check_row<Row> ();
     static_assert (
-        simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        simulator_detail::row_nak_t<P, Row>::usable::value,
         "LUMEX_TESTING: set_nak<Row> (nak): the reply of the row is not "
         "ack_nak<Ack, Nak>, so it has no NAK to set");
-    check_row<Row> ();
     simulator_detail::index::row_t const *const row = row_of<Row> ();
     if (row == nullptr)
       return false;
@@ -2271,14 +2294,13 @@ public:
   typename std::enable_if<!std::is_same<Value, nak_of<Row>>::value, bool>::type
   set_nak (Value const &)
   {
+    check_row<Row> ();
     static_assert (
-        simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        simulator_detail::row_nak_t<P, Row>::usable::value,
         "LUMEX_TESTING: set_nak<Row> (nak): the reply of the row is not "
         "ack_nak<Ack, Nak>, so it has no NAK to set");
     static_assert (
-        !simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value
+        !simulator_detail::row_nak_t<P, Row>::has_nak::value
             || sizeof (Value) == 0,
         "LUMEX_TESTING: set_nak<Row> (nak): the NAK is not of the expected "
         "type nak_of<Row> (the value of the Nak of ack_nak<Ack, Nak>, "
@@ -2295,12 +2317,11 @@ public:
   bool
   reset_nak ()
   {
+    check_row<Row> ();
     static_assert (
-        simulator_detail::nak_slot_t<
-            simulator_detail::answerer_t<P, Row>>::has_nak::value,
+        simulator_detail::row_nak_t<P, Row>::usable::value,
         "LUMEX_TESTING: reset_nak<Row> (): the reply of the row is not "
         "ack_nak<Ack, Nak>, so it has no NAK to reset");
-    check_row<Row> ();
     simulator_detail::index::row_t const *const row = row_of<Row> ();
     if (row == nullptr)
       return false;

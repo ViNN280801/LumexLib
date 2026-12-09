@@ -27,7 +27,7 @@
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
     || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
-    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 97)
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 103)
 #include <future>
 #include <system_error>
 #include <utility>
@@ -426,7 +426,7 @@ static_assert (dialogue::row_traits_t<check_t, check_t::BOTH_t>::how ()
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
     || (LUMEX_DIALOGUE_CASE >= 52 && LUMEX_DIALOGUE_CASE <= 71)               \
     || (LUMEX_DIALOGUE_CASE >= 79 && LUMEX_DIALOGUE_CASE <= 86)               \
-    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 97)
+    || (LUMEX_DIALOGUE_CASE >= 88 && LUMEX_DIALOGUE_CASE <= 103)
 // The generated client: what a call cannot be.
 namespace check_client
 {
@@ -683,7 +683,7 @@ discover_with (::lumex::applied::transport::executor_type const &executor)
 }
 
 #if LUMEX_DIALOGUE_CASE == 0                                                  \
-    || (LUMEX_DIALOGUE_CASE >= 92 && LUMEX_DIALOGUE_CASE <= 97)
+    || (LUMEX_DIALOGUE_CASE >= 92 && LUMEX_DIALOGUE_CASE <= 103)
 // The simulator of the table: the flag, the chosen NAK of a refusal and the
 // NAK that is set for the row (the good case calls every form; nothing here
 // runs).
@@ -730,6 +730,26 @@ use_simulator (
 #elif LUMEX_DIALOGUE_CASE == 97
   // 97: the NAK of a row whose reply is no ack_nak reset.
   (void)device.reset_nak<client_t::SET_t> ();
+#elif LUMEX_DIALOGUE_CASE == 98
+  // 98: a braced NAK set for a row whose reply is no ack_nak (no_nak_t is no
+  // aggregate: the message of the library comes first, at C++20 too).
+  (void)device.set_nak<client_t::SET_t> ({});
+#elif LUMEX_DIALOGUE_CASE == 99
+  // 99: a braced NAK chosen for a row whose reply is no ack_nak.
+  (void)device.refuse_with<client_t::SET_t> ({});
+#elif LUMEX_DIALOGUE_CASE == 100
+  // 100: a NAK set for a row of another table, with the wrong type: the
+  // check of the row comes before the check of the type.
+  (void)device.set_nak<scalar_t::LEVEL_t> (1);
+#elif LUMEX_DIALOGUE_CASE == 101
+  // 101: a NAK set for a type that is no row.
+  (void)device.set_nak<int> (1);
+#elif LUMEX_DIALOGUE_CASE == 102
+  // 102: the NAK of a type that is no row reset.
+  (void)device.reset_nak<int> ();
+#elif LUMEX_DIALOGUE_CASE == 103
+  // 103: a NAK chosen for a type that is no row.
+  (void)device.refuse_with<int> (1);
 #endif
   (void)device;
   (void)scalar;

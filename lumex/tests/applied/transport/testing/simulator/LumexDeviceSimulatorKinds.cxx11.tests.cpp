@@ -83,6 +83,38 @@ struct flag_header_t
   X (PLAIN, 0x22, "Plain", (), (), (u8_), ())
 // clang-format on
 LUMEX_PROTOCOL_DEFINE (flag_t, codec_t, flag_header_t, FLAG_ROWS);
+
+struct reg_header_t
+{
+  using lumex_vocabulary = dialogue::vocabulary_t;
+  static LUMEX_CONSTEXPR std::size_t key_width = 1;
+};
+
+using simulator_tables::code_t;
+using simulator_tables::lab_registry;
+
+// A write to the registry that the row acknowledges or refuses with a NAK.
+// clang-format off
+#define REG_ROWS(X, X_AS) \
+  X (ACK, 0x06, "Accepted", (), (), (), ()) \
+  X (CODE, 0x15, "Refused", (), (), (code_t), ()) \
+  X (PUT, 0x41, "Write a parameter", \
+     (registry_key_<lab_registry, u8_>, \
+      registry_value_<lab_registry, 0, u16_le_>), \
+     (parameter, value), (ack_nak<ACK_t, CODE_t>), ())
+// clang-format on
+LUMEX_PROTOCOL_DEFINE (reg_t, codec_t, reg_header_t, REG_ROWS);
+
+// A table the index refuses (a row named like the identifier of another),
+// whose row TRY has a NAK.
+// clang-format off
+#define TWIN_ROWS(X, X_AS) \
+  X (ACK, 0x06, "Accepted", (), (), (), ()) \
+  X (REJ, 0x15, "Refused", (), (), (u8_), ()) \
+  X (TRY, 0x21, "Try", (), (), (ack_nak<ACK_t, REJ_t>), ()) \
+  X_AS (TWIN, "TRY", 0x22, "Named like TRY", (), (), (u8_), ())
+// clang-format on
+LUMEX_PROTOCOL_DEFINE (twin_t, codec_t, reg_header_t, TWIN_ROWS);
 } // namespace one_field_tables
 } // namespace lumex_tests
 
@@ -97,6 +129,8 @@ using lab = tables::lab_t;
 using one = lumex_tests::one_field_tables::one_t;
 using note = lumex_tests::one_field_tables::note_t;
 using flag = lumex_tests::one_field_tables::flag_t;
+using reg = lumex_tests::one_field_tables::reg_t;
+using twin = lumex_tests::one_field_tables::twin_t;
 using bytes_t = std::vector<std::uint8_t>;
 using ms = std::chrono::milliseconds;
 using st::framed;
@@ -171,6 +205,79 @@ TEST (LumexDeviceSimulatorKinds, Simulator_ABoolNakCanBeSetWithSetNak)
   EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x40 }));
   EXPECT_TRUE (bench.device->reset_nak<flag::TRY_t> ());
   EXPECT_EQ (bench.call<flag::TRY_t> ()->frame, bytes ({ 0x15, 0x00 }));
+}
+
+TEST (LumexDeviceSimulatorKinds,
+      Simulator_ASetNakIsSentForARefusedRegistryWriteWithoutAnyMark)
+{
+  st::bench_t<reg> bench;
+  field::layout_value_t<tables::code_t> nak;
+  nak.code () = 7;
+  EXPECT_TRUE (bench.device->set_nak<reg::PUT_t> (nak));
+  // A write inside the limits of the entry is kept and acknowledged.
+  st::outcome_ptr const kept
+      = bench.call<reg::PUT_t> (tables::lab_registry::LEVEL, 50.0);
+  EXPECT_FALSE (kept->error) << kept->error.message ();
+  EXPECT_EQ (kept->frame, bytes ({ 0x06 }));
+  EXPECT_EQ (bench.device->statistics ().registry_writes, 1u);
+  // Beyond the limits, and to an entry that cannot be written: the registry
+  // refuses (the requests are written by hand: the encoder of a client
+  // would not write them), with the NAK that was set (no mark, the state
+  // accepts).
+  st::outcome_ptr beyond;
+  {
+    st::pr::exchange_t request
+        = bench.make_exchange<reg::PUT_t> (tables::lab_registry::LEVEL, 50.0);
+    request.message = bytes ({ 0x41, 0x02, 0xC8, 0x00 });
+    beyond = bench.start_exchange (request);
+    ASSERT_TRUE (bench.run_until ([&] () { return beyond->calls != 0; }));
+  }
+  EXPECT_EQ (beyond->error, code (protocol_errc::nak));
+  EXPECT_EQ (beyond->frame, bytes ({ 0x15, 0x07 }));
+  st::outcome_ptr read_only;
+  {
+    st::pr::exchange_t request
+        = bench.make_exchange<reg::PUT_t> (tables::lab_registry::LEVEL, 50.0);
+    request.message = bytes ({ 0x41, 0x03, 0x05, 0x00 });
+    read_only = bench.start_exchange (request);
+    ASSERT_TRUE (bench.run_until ([&] () { return read_only->calls != 0; }));
+  }
+  EXPECT_EQ (read_only->error, code (protocol_errc::nak));
+  EXPECT_EQ (read_only->frame, bytes ({ 0x15, 0x07 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 2u);
+  EXPECT_EQ (bench.device->statistics ().registry_writes, 1u);
+  // reset_nak: the sample NAK.
+  EXPECT_TRUE (bench.device->reset_nak<reg::PUT_t> ());
+  st::outcome_ptr sample;
+  {
+    st::pr::exchange_t request
+        = bench.make_exchange<reg::PUT_t> (tables::lab_registry::LEVEL, 50.0);
+    request.message = bytes ({ 0x41, 0x02, 0xC8, 0x00 });
+    sample = bench.start_exchange (request);
+    ASSERT_TRUE (bench.run_until ([&] () { return sample->calls != 0; }));
+  }
+  EXPECT_EQ (sample->frame, bytes ({ 0x15, 0x00 }));
+}
+
+TEST (LumexDeviceSimulatorKinds, Simulator_ARefusedTableHasNoRowToSetANakOf)
+{
+  asio::io_context context;
+  tr::testing::virtual_clock clock;
+  tr::testing::mock_options_t options;
+  options.timers = clock.source ();
+  tr::testing::mock_stream mock
+      = tr::testing::make_mock_stream (context.get_executor (), options);
+  mock.stream.async_open ([] (std::error_code) {});
+  st::drain (context);
+  tr::testing::device_simulator<twin> device (
+      mock.control, lumex::core::framing::slip::slip_codec (), clock);
+  // The index of the table is refused: the device is no device, and no row
+  // is in the index.
+  EXPECT_FALSE (device.valid ());
+  EXPECT_FALSE (device.set_nak<twin::TRY_t> (std::uint8_t (1)));
+  EXPECT_FALSE (device.refuse_with<twin::TRY_t> (std::uint8_t (1)));
+  EXPECT_FALSE (device.reset_nak<twin::TRY_t> ());
+  EXPECT_FALSE (device.refuse<twin::TRY_t> ());
 }
 
 // --- what a client cannot tell

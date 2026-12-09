@@ -694,6 +694,31 @@ TEST (LumexDeviceSimulator,
 }
 
 TEST (LumexDeviceSimulator,
+      Simulator_ASetNakIsSentForAnUnreadableReplyWithoutAnyMark)
+{
+  bench_t bench;
+  field::layout_value_t<tables::code_t> nak;
+  nak.code () = 5;
+  // No mark and the state accepts: only the reply that cannot be read
+  // refuses (ARM can be written but not read).
+  EXPECT_TRUE (bench.device->set_nak<lab::PARAM_ASK_t> (nak));
+  st::outcome_ptr const refused
+      = bench.call<lab::PARAM_ASK_t> (tables::lab_registry::ARM);
+  EXPECT_EQ (refused->error, code (protocol_errc::nak));
+  EXPECT_EQ (refused->frame, bytes ({ 0x42, 0x05 }));
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  // A readable entry is acknowledged: the NAK waits.
+  st::outcome_ptr const served
+      = bench.call<lab::PARAM_ASK_t> (tables::lab_registry::LEVEL);
+  EXPECT_FALSE (served->error) << served->error.message ();
+  EXPECT_EQ (bench.device->statistics ().refused, 1u);
+  // reset_nak: the unreadable reply is refused with the sample NAK again.
+  EXPECT_TRUE (bench.device->reset_nak<lab::PARAM_ASK_t> ());
+  EXPECT_EQ (bench.call<lab::PARAM_ASK_t> (tables::lab_registry::ARM)->frame,
+             bytes ({ 0x42, 0x00 }));
+}
+
+TEST (LumexDeviceSimulator,
       Simulator_SetOfAWriteOnlyEntryWhoseReplyCannotBeIsRefusedAndKeepsNothing)
 {
   bench_t bench;

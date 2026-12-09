@@ -94,6 +94,41 @@ TEST (LumexDeviceSimulatorWire, Simulator_NoiseAndDamagedFramesAreCounted)
   EXPECT_EQ (bench.replies ().back (), sample);
 }
 
+TEST (LumexDeviceSimulatorWire, Simulator_ARefusalSendsExactlyOneMessage)
+{
+  raw_bench_t bench;
+  field::layout_value_t<tables::reject_t> nak;
+  nak.code () = 3;
+  nak.detail () = 0x0A0B;
+  ASSERT_TRUE (bench.device->refuse_with<lab::MOVE_t> (nak));
+  // Of the mark: the NAK that was set, and nothing after it.
+  bytes_t const move = framed (bytes ({ 0x21, 0x01 }));
+  for (std::size_t round = 1; round <= 3; ++round)
+    {
+      bench.write (move);
+      EXPECT_EQ (bench.replies ().size (), round);
+      EXPECT_EQ (bench.device->statistics ().replies, round);
+      EXPECT_EQ (bench.device->statistics ().refused, round);
+    }
+  EXPECT_EQ (bench.replies ().back (), bytes ({ 0x21, 0x03, 0x0B, 0x0A }));
+  // Of the state, with the sample NAK.
+  EXPECT_TRUE (bench.device->reset_nak<lab::MOVE_t> ());
+  bench.device->set_state (
+      static_cast<std::int64_t> (tables::lab_state::busy));
+  bench.write (move);
+  EXPECT_EQ (bench.replies ().size (), 4u);
+  EXPECT_EQ (bench.device->statistics ().replies, 4u);
+  EXPECT_EQ (bench.replies ().back (), bytes ({ 0x21, 0x00, 0x00, 0x00 }));
+  // Of a reply that cannot be read, with a NAK that was set.
+  field::layout_value_t<tables::code_t> ask_nak;
+  ask_nak.code () = 6;
+  ASSERT_TRUE (bench.device->set_nak<lab::PARAM_ASK_t> (ask_nak));
+  bench.write (framed (bytes ({ 0x42, 0x04 })));
+  EXPECT_EQ (bench.replies ().size (), 5u);
+  EXPECT_EQ (bench.device->statistics ().replies, 5u);
+  EXPECT_EQ (bench.replies ().back (), bytes ({ 0x42, 0x06 }));
+}
+
 TEST (LumexDeviceSimulatorWire,
       Simulator_DatagramOfAnotherReportIsNotForTheDevice)
 {
@@ -339,4 +374,65 @@ TEST (LumexDeviceSimulatorLifetime,
   // What the other thread started is run to its end before the bench goes.
   drain (bench.context);
   EXPECT_GE (bench.device->statistics ().requests, 200u);
+}
+
+TEST (LumexDeviceSimulatorLifetime,
+      Simulator_NakConfiguredFromAnotherThreadWhileServing)
+{
+  raw_bench_t bench;
+  std::atomic<bool> stop (false);
+  std::atomic<int> rounds (0);
+  std::thread configurer (
+      [&bench, &stop, &rounds] ()
+        {
+          int round = 0;
+          while (!stop.load ())
+            {
+              field::layout_value_t<tables::reject_t> nak;
+              nak.code () = static_cast<std::uint8_t> (1 + round % 7);
+              nak.detail () = static_cast<std::uint16_t> (round);
+              bench.device->set_nak<lab::STOP_t> (nak);
+              bench.device->refuse<lab::STOP_t> (round % 2 == 0);
+              bench.device->refuse_with<lab::MOVE_t> (nak);
+              if (round % 3 == 0)
+                bench.device->reset_nak<lab::MOVE_t> ();
+              bench.device->set_nak<lab::BOTH_t> (
+                  static_cast<std::int8_t> (round % 100));
+              if (round % 5 == 0)
+                bench.device->reset_nak<lab::STOP_t> ();
+              ++round;
+              rounds.store (round);
+            }
+        });
+  bytes_t const stop_wire = framed (bytes ({ 0x22 }));
+  bytes_t const move_wire = framed (bytes ({ 0x21, 0x01 }));
+  bytes_t const both_wire = framed (bytes ({ 0x52, 0x05 }));
+  for (int i = 0; i < 300; ++i)
+    {
+      bench.write (stop_wire);
+      bench.write (move_wire);
+      bench.write (both_wire);
+      bench.advance (ms (10));
+    }
+  stop.store (true);
+  configurer.join ();
+  drain (bench.context);
+  EXPECT_GE (bench.device->statistics ().requests, 900u);
+  EXPECT_GT (rounds.load (), 0);
+  // Every reply is a whole frame of its row: the acknowledgement or a NAK
+  // of STOP, the acknowledgement or a NAK of MOVE, a frame of BOTH.
+  std::vector<bytes_t> const got = bench.replies ();
+  std::size_t whole = 0;
+  for (std::size_t i = 0; i < got.size (); ++i)
+    {
+      bytes_t const &frame = got[i];
+      bool const stop_ack = frame.size () == 1 && frame[0] == 0x06;
+      bool const nak_frame
+          = frame.size () == 4 && (frame[0] == 0x15 || frame[0] == 0x21);
+      bool const field_frame
+          = frame.size () == 2 && (frame[0] == 0x21 || frame[0] == 0x52);
+      if (stop_ack || nak_frame || field_frame)
+        ++whole;
+    }
+  EXPECT_EQ (whole, got.size ());
 }
