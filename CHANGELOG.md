@@ -12,7 +12,7 @@
 
 ---
 
-## [v2.0.3.0] - в разработке
+## [v2.0.3.0] - 2026-12-09
 
 > Изменения поверх `v2.0.2.0`: транспортный уровень (`core/framing`, `applied/transport`, `core/protocol`). Номер `2.0.3.0` по [VERSIONING.md](VERSIONING.md): новые модули (PATCH).
 
