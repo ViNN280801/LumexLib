@@ -3613,6 +3613,23 @@
 #endif
 #define LUMEX_HAS_STD_VOID_T (LUMEX_FEATURE_STD_VOID_T >= 201411L)
 
+// --- Compiler extensions (not standard features) ---
+
+/// `__int128` and `unsigned __int128`: 1 when the compiler defines
+/// `__SIZEOF_INT128__` (GCC, Clang and MinGW on 64-bit targets), else 0.
+/// @details These are GNU extension types that the standard traits do not
+/// know in strict mode: with `-std=c++NN` (not `-std=gnu++NN`)
+/// `std::is_integral<__int128>` is false, `std::make_unsigned<__int128>` does
+/// not compile and libstdc++ 8 and MinGW 8.3 leave `std::numeric_limits`
+/// unspecialized, so code that supports them uses traits of its own. Spell
+/// the types through a `__extension__ using` alias: a bare `__int128` is a
+/// `-Wpedantic` diagnostic.
+#if defined(__SIZEOF_INT128__)
+#define LUMEX_HAS_INT128 1
+#else
+#define LUMEX_HAS_INT128 0
+#endif
+
 // --- Combined forms used by the library ---
 
 /// `[[nodiscard ("reason")]]`: the C++20 revision of `[[nodiscard]]`.
