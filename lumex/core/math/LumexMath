@@ -40,11 +40,16 @@
 /**
  * @file LumexMath
  * @brief Math module: mathematical constants as `LUMEX_MATH_CONSTANTS_*`
- * macros, and numeric helpers such as NaN and infinity checks, checked
- * narrowing casts, and the average, RMS and RMSE of a range.
- * @details Link <tt>%lumex::math</tt> (header-only). Works from C++11; from
+ * macros, numeric helpers such as NaN and infinity checks, checked
+ * narrowing casts, and the average, RMS and RMSE of a range, and checked and
+ * saturating integer arithmetic as in Rust (`checked_add`, `checked_pow`,
+ * `checked_round`, `saturating_add`, ...).
+ * @details Link <tt>%lumex::math</tt> (header-only; it needs
+ * <tt>%lumex::optional</tt>, which the target links). Works from C++11; from
  * C++20 the range helpers also take `std::views` adaptors. The umbrella
- * includes `constants/LumexMathConstants.hpp` and `ops/LumexMath.hpp`.
+ * includes `constants/LumexMathConstants.hpp`, `ops/LumexMath.hpp` and
+ * `integer/LumexIntegerArithmetic.hpp`.
  */
 #include "constants/LumexMathConstants.hpp"
+#include "integer/LumexIntegerArithmetic.hpp"
 #include "ops/LumexMath.hpp"

@@ -54,6 +54,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "lumex/core/math/integer/LumexIntegerDetail.hpp"
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
 #include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexExceptionMacros.hpp"
@@ -343,23 +344,15 @@ fits (Source value, std::true_type, std::true_type)
          && !cmp_less ((std::numeric_limits<Target>::max) (), value);
 }
 
-/// @brief Floating-point source, integral target. The bounds are compared in
-/// `long double`, which is only `double` on MSVC: the maximum of a 64-bit
-/// target rounds up to 2^63 / 2^64 there, so the exclusive power-of-two
-/// bound `2^digits` (exact in any binary floating type) is checked as well.
-/// The lowest value (0 or -2^digits) is always exact.
+/// @brief Floating-point source, integral target. The comparison, and the
+/// exclusive power-of-two bound that makes a 64-bit target exact where
+/// `long double` is only `double` (MSVC), live in `integer::detail`, where
+/// `integer::checked_cast` uses them too.
 template <typename Target, typename Source>
 bool
 fits (Source value, std::false_type, std::true_type)
 {
-  long double const v = static_cast<long double> (value);
-  long double const lowest
-      = static_cast<long double> (std::numeric_limits<Target>::lowest ());
-  long double const highest
-      = static_cast<long double> ((std::numeric_limits<Target>::max) ());
-  long double const bound
-      = std::ldexp (1.0L, std::numeric_limits<Target>::digits);
-  return !(v < lowest) && !(v > highest) && v < bound;
+  return integer::detail::fits_floating<Target> (value);
 }
 
 /// @brief Floating-point target: compare against its finite range.
@@ -474,12 +467,18 @@ LUMEX_CONSTEXPR
  * @throws std::out_of_range if `sourceValue` is non-finite, or does not fit
  *         into `TargetType`'s representable range. The check is exact for
  *         every pair of types, 64-bit integers included.
+ * @details A floating-point source is `float`, `double` or `long double`: a
+ *          wider one (`__float128`, `std::float128_t`) is not viable, because
+ *          the range is tested in `long double`.
  */
 template <typename SourceType, typename TargetType, typename Name>
 LUMEX_ATTRIBUTE_NODISCARD ("return value must be used")
-typename std::enable_if<traits::is_numeric<SourceType>::value
-                            && traits::is_numeric<TargetType>::value,
-                        TargetType>::type
+typename std::enable_if<
+    traits::is_numeric<SourceType>::value
+        && traits::is_numeric<TargetType>::value
+        && (!std::is_floating_point<SourceType>::value
+            || integer::detail::is_standard_floating<SourceType>::value),
+    TargetType>::type
     checked_narrow_cast (SourceType sourceValue, Name const &fieldName)
 {
   Detail::throw_if_not_finite (

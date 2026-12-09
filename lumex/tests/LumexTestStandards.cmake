@@ -456,6 +456,13 @@ lumex_test_standards_declare(json 11 17 20)
 lumex_test_standards_declare(xml 11 17 20)
 lumex_test_standards_declare(exceptions 11 17 20)
 lumex_test_standards_declare(math 11 17 20)
+# math.integer: the variants build the C++11 suite with the portable back end
+# forced (LUMEX_MATH_INTEGER_HAS_BUILTIN_OVERFLOW=0, the back end of cl.exe),
+# portable_no_int128 also without __int128 and with the exact test reference
+# in place of the overflow builtins (lumex/tests/core/math/integer).
+lumex_test_standards_declare(math.integer 11 17 20)
+lumex_test_standards_declare_variant(math.integer portable 11)
+lumex_test_standards_declare_variant(math.integer portable_no_int128 11)
 lumex_test_standards_declare(span 11 17 20)
 lumex_test_standards_declare_variant(span checks_on 11 20)
 lumex_test_standards_declare_variant(span checks_off 11 20)

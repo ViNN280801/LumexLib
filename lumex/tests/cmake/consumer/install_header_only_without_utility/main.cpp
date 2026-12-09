@@ -71,6 +71,14 @@ main (int argc, char **argv)
   check (lumex::core::math::ops::avg (numbers) == 2.0, "math: avg");
   check (LUMEX_MATH_CONSTANTS_PI > 3.14 && LUMEX_MATH_CONSTANTS_PI < 3.15,
          "math: constants");
+  // The checked integer functions return the library optional, which the
+  // math target links: the slice has it without utility.
+  namespace lmi = lumex::core::math::integer;
+  check (lmi::checked_add (2, 3).value_or (0) == 5, "math: checked_add");
+  check (!lmi::checked_add<int> (2147483647, 1).has_value (),
+         "math: checked_add overflow");
+  check (lmi::checked_round<int> (2.5).value_or (0) == 3,
+         "math: checked_round");
 
   lumex::core::generators::number_generator::number_generator<int> dice (1, 6);
   int const roll = dice ();

@@ -221,6 +221,10 @@ lumex_add_cmake_fail_test(require_fail_utility_without_span
     "LUMEX_BUILD_UTILITY is enabled but requires LUMEX_BUILD_SPAN")
 lumex_add_cmake_fail_test(require_fail_utility_without_optional
     "LUMEX_BUILD_UTILITY is enabled but requires LUMEX_BUILD_OPTIONAL")
+# math returns the library optional; utility is switched off in the case, so
+# the edge under test is math -> optional.
+lumex_add_cmake_fail_test(require_fail_math_without_optional
+    "LUMEX_BUILD_MATH is enabled but requires LUMEX_BUILD_OPTIONAL")
 lumex_add_cmake_fail_test(require_fail_environment_without_utility
     "LUMEX_BUILD_ENVIRONMENT is enabled but requires LUMEX_BUILD_UTILITY")
 lumex_add_cmake_fail_test(require_fail_filesystem_without_utility

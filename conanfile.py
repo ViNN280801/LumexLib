@@ -157,7 +157,8 @@ class LumexLibConan(ConanFile):
 
         # ================= Core components =================
         # Header-only (CMake INTERFACE targets): no libs.
-        self._component("core_math", "math")
+        # The checked integer functions return the library optional.
+        self._component("core_math", "math", requires=["core_optional"])
         self._component("core_optional", "optional")
         self._component("core_span", "span")
         self._component("core_smart_ptr", "smart_ptr", requires=["core_utility"])

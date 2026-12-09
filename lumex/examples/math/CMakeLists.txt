@@ -22,3 +22,10 @@ lumex_example_executable(
   REQUIRE_TARGET lumex::math
   CXX_STANDARD 11
 )
+lumex_example_executable(
+  NAME LumexMathExampleInteger
+  SOURCE example_math_integer.cpp
+  LINK lumex::math
+  REQUIRE_TARGET lumex::math
+  CXX_STANDARD 11
+)

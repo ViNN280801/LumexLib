@@ -989,6 +989,7 @@ INPUT                  = lumex/ \
                          lumex/applied/transport/README.md \
                          lumex/core/protocol/README.md \
                          lumex/core/units/README.md \
+                         lumex/core/math/README.md \
                          @LUMEX_DOXYGEN_UMBRELLAS@
 
 # This tag can be used to specify the character encoding of the source files

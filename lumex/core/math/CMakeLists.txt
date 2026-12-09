@@ -11,6 +11,9 @@ target_include_directories(${LUMEX_MATH_NAME} INTERFACE
     $<INSTALL_INTERFACE:include>
 )
 
+# The checked integer functions return the library optional.
+target_link_libraries(${LUMEX_MATH_NAME} INTERFACE lumex::optional)
+
 if(LUMEX_INSTALL)
     install(TARGETS ${LUMEX_MATH_NAME} EXPORT ${EXPORT_TO})
 
