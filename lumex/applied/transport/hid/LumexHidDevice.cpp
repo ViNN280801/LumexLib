@@ -61,6 +61,7 @@
 #include "lumex/applied/transport/hid/detail/LumexHidRuntime.hpp"
 #include "lumex/applied/transport/hid/detail/LumexHidapiSeam.hpp"
 #include "lumex/applied/transport/log/LumexTransportLog.hpp"
+#include "lumex/core/utility/attr/LumexAttributes.hpp"
 
 #if defined(__clang__)
 // The library's clang-cl set: -Wall there is -Weverything (as in the other
@@ -430,6 +431,10 @@ namespace
 class connection_guard
 {
 public:
+  // The class declares all five special members; no call site uses these two,
+  // and clang's -Wunused-member-function reports an unused member function of
+  // an internal-linkage class.
+  LUMEX_ATTRIBUTE_MAYBE_UNUSED
   connection_guard () {}
   explicit connection_guard (std::shared_ptr<hid_connection> connection)
       : connection_ (std::move (connection))
@@ -448,7 +453,7 @@ public:
   {
     other.connection_.reset ();
   }
-  connection_guard &
+  LUMEX_ATTRIBUTE_MAYBE_UNUSED connection_guard &
   operator= (connection_guard &&other) LUMEX_NOEXCEPT
   {
     if (this != &other)

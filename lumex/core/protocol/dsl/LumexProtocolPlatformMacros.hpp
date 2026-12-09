@@ -69,6 +69,7 @@
 
 #if defined(__clang__)
 #pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wpadded"
 #pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
 #if __has_warning("-Wdeprecated-redundant-constexpr-static-def")
 #pragma clang diagnostic ignored "-Wdeprecated-redundant-constexpr-static-def"
