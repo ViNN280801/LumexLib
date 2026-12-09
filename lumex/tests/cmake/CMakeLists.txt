@@ -514,6 +514,23 @@ lumex_add_consumer_test(consumer_expected_no_exceptions_macro_cxx17
     expected_no_exceptions
     -DEXPECTED_NO_EXCEPTIONS_MODE=macro -DEXPECTED_NO_EXCEPTIONS_STD=17
     -DBUILD_TARGET=expected_no_exceptions_consumer)
+# math without exceptions: checked_narrow_cast terminates where it throws
+# std::out_of_range, and the header has no throw left. The compiler without
+# exceptions (-fno-exceptions, or /EHs-c- on cl.exe) at C++11 and C++20, and
+# the macro LUMEX_MATH_HAS_EXCEPTIONS=0 with exceptions on at C++17 (every
+# compiler).
+lumex_add_consumer_test(consumer_math_no_exceptions_cxx11
+    math_no_exceptions
+    -DMATH_NO_EXCEPTIONS_MODE=compiler -DMATH_NO_EXCEPTIONS_STD=11
+    -DBUILD_TARGET=math_no_exceptions_consumer)
+lumex_add_consumer_test(consumer_math_no_exceptions_cxx20
+    math_no_exceptions
+    -DMATH_NO_EXCEPTIONS_MODE=compiler -DMATH_NO_EXCEPTIONS_STD=20
+    -DBUILD_TARGET=math_no_exceptions_consumer)
+lumex_add_consumer_test(consumer_math_no_exceptions_macro_cxx17
+    math_no_exceptions
+    -DMATH_NO_EXCEPTIONS_MODE=macro -DMATH_NO_EXCEPTIONS_STD=17
+    -DBUILD_TARGET=math_no_exceptions_consumer)
 # One program with a -fno-exceptions unit and an exception enabled one: value ()
 # is always inlined, so in both link orders, at -O0, -O2 and -O2 -fno-inline,
 # the exception enabled unit throws and the other terminates (GCC, Clang; cl.exe

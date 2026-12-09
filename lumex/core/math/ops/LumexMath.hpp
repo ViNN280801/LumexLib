@@ -46,6 +46,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <iterator>
 #include <limits>
 #include <sstream>
@@ -60,6 +61,33 @@
 #include "lumex/core/utility/macros/LumexExceptionMacros.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/traits/LumexOneOf.hpp"
+
+/**
+ * @def LUMEX_MATH_HAS_EXCEPTIONS
+ * @brief 1 when `checked_narrow_cast` throws `std::out_of_range` for a value
+ * that is not finite or does not fit, 0 when it calls `std::terminate`.
+ * @details The default is `LUMEX_HAS_EXCEPTIONS` (the shared switch of the
+ * library, itself 0 with `-fno-exceptions` or MSVC without `/EHsc` and 1
+ * otherwise). A program may define this macro as 0 before the first include of
+ * the library to get the terminating form with exceptions on, whatever
+ * `LUMEX_HAS_EXCEPTIONS` says; defined as 1 under `-fno-exceptions` it does
+ * not compile. `checked_narrow_cast` is the only function of the module that
+ * throws, and the non-throwing `checked_cast` and `checked_round` of
+ * `integer/LumexIntegerArithmetic.hpp` are its twins for a program without
+ * exceptions that must not stop.
+ * @details Units of one program may differ in this value: the failing branch
+ * of `checked_narrow_cast` depends on it and is always inlined
+ * (`LUMEX_ATTRIBUTE_ALWAYS_INLINE`), but `checked_narrow_cast` is a template
+ * and so a weak function: where the linker keeps one copy for all units, the
+ * units of one program must agree on the exception mode.
+ */
+#ifndef LUMEX_MATH_HAS_EXCEPTIONS
+#define LUMEX_MATH_HAS_EXCEPTIONS LUMEX_HAS_EXCEPTIONS
+#endif
+#if LUMEX_MATH_HAS_EXCEPTIONS && !LUMEX_COMPILER_HAS_EXCEPTIONS
+#error                                                                        \
+    "LUMEX_MATH_HAS_EXCEPTIONS is 1 but the compiler has exceptions off: a program built without exceptions cannot throw"
+#endif
 
 namespace lumex
 {
@@ -367,22 +395,60 @@ fits (Source value, SourceIsIntegral, std::false_type)
                   (std::numeric_limits<Target>::max) ()));
 }
 
+/// @brief Reports a value of `checked_narrow_cast` that is not finite:
+/// throws `std::out_of_range`, or calls `std::terminate` when
+/// `LUMEX_MATH_HAS_EXCEPTIONS` is 0. Always inlined: the body depends on the
+/// exception mode of the translation unit.
+template <typename Source, typename Name>
+LUMEX_ATTRIBUTE_NORETURN LUMEX_ATTRIBUTE_ALWAYS_INLINE void
+fail_not_finite (LUMEX_ATTRIBUTE_MAYBE_UNUSED Source value,
+                 LUMEX_ATTRIBUTE_MAYBE_UNUSED Name const &fieldName)
+{
+#if LUMEX_MATH_HAS_EXCEPTIONS
+  std::ostringstream oss;
+  oss << "Field '" << fieldName << "' contains non-finite value " << value;
+  throw std::out_of_range (oss.str ());
+#else
+  std::terminate ();
+#endif
+}
+
 template <typename Source, typename Name>
 void
 throw_if_not_finite (Source value, Name const &fieldName, std::true_type)
 {
   if (!std::isfinite (value))
-    {
-      std::ostringstream oss;
-      oss << "Field '" << fieldName << "' contains non-finite value " << value;
-      throw std::out_of_range (oss.str ());
-    }
+    Detail::fail_not_finite (value, fieldName);
 }
 
 template <typename Source, typename Name>
 void
 throw_if_not_finite (Source, Name const &, std::false_type)
 {
+}
+
+/// @brief Reports a value that does not fit `Target`: throws
+/// `std::out_of_range` with the name and the range, or calls
+/// `std::terminate` when `LUMEX_MATH_HAS_EXCEPTIONS` is 0. Always inlined, as
+/// `fail_not_finite`.
+template <typename Target, typename Source, typename Name>
+LUMEX_ATTRIBUTE_NORETURN LUMEX_ATTRIBUTE_ALWAYS_INLINE void
+fail_out_of_range (LUMEX_ATTRIBUTE_MAYBE_UNUSED Source value,
+                   LUMEX_ATTRIBUTE_MAYBE_UNUSED Name const &fieldName)
+{
+#if LUMEX_MATH_HAS_EXCEPTIONS
+  std::ostringstream oss;
+  oss << "Field '" << fieldName << "' value ";
+  Detail::print_number (oss, value);
+  oss << " is out of range [";
+  Detail::print_number (oss, std::numeric_limits<Target>::lowest ());
+  oss << "; ";
+  Detail::print_number (oss, (std::numeric_limits<Target>::max) ());
+  oss << "]";
+  throw std::out_of_range (oss.str ());
+#else
+  std::terminate ();
+#endif
 }
 
 /// @brief Called after a lockstep pass over two ranges that consumed `count`
@@ -491,17 +557,7 @@ typename std::enable_if<
       std::integral_constant<bool, std::is_integral<SourceType>::value> (),
       std::integral_constant<bool, std::is_integral<TargetType>::value> ());
   if (!inRange)
-    {
-      std::ostringstream oss;
-      oss << "Field '" << fieldName << "' value ";
-      Detail::print_number (oss, sourceValue);
-      oss << " is out of range [";
-      Detail::print_number (oss, std::numeric_limits<TargetType>::lowest ());
-      oss << "; ";
-      Detail::print_number (oss, (std::numeric_limits<TargetType>::max) ());
-      oss << "]";
-      throw std::out_of_range (oss.str ());
-    }
+    Detail::fail_out_of_range<TargetType> (sourceValue, fieldName);
 
   return static_cast<TargetType> (sourceValue);
 }

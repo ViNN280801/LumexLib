@@ -62,3 +62,7 @@ A floating-point source of `checked_cast` and `checked_round` is `float`, `doubl
 **Saturating** (own implementation on the checked core, the names of Rust and of C++26; never delegated to `std`): `saturating_add`, `saturating_sub`, `saturating_mul`, `saturating_div` (`MIN / -1` gives the maximum; a zero divisor is a precondition, checked by `assert` in a debug build, as Rust panics), `saturating_neg`, `saturating_abs` (signed, `MIN` gives the maximum), `saturating_pow` (the minimum for a negative base and an odd exponent; a negative exponent is a precondition) and `saturating_cast<Target> (v)` (integers of the set; a value outside the range gives the nearest bound).
 
 Not in the module: `NonZero<T>`, `wrapping_*` and `overflowing_*`.
+
+## checked_narrow_cast and exceptions
+
+`LUMEX_MATH_HAS_EXCEPTIONS` (default `LUMEX_HAS_EXCEPTIONS`) decides what `ops::checked_narrow_cast` does for a value that is not finite or does not fit: with 1 it throws `std::out_of_range`, with 0 (`-fno-exceptions`, or the macro defined as 0 before the first include) it calls `std::terminate`. The checked integer functions never depend on it. Units of one program must agree on the macro where the linker keeps one copy of the template.
