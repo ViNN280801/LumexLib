@@ -241,7 +241,7 @@ set_property(CACHE LUMEX_BUILD_INFO_FORMAT PROPERTY STRINGS txt json yaml ini)
 # THIRD-PARTY CODE OF THE TRANSPORT LAYER (cmake/LumexAsio.cmake,
 # cmake/LumexBoostContext.cmake, cmake/LumexHidapi.cmake)
 # ==============================================================================
-# Vendored under 3rdparty/ (Asio 1.36.0, Boost.Context 1.88.0, hidapi 0.15.0).
+# Vendored under 3rdparty/ (Asio 1.36.0, Boost.Context 1.88.0, hidapi 0.16.0).
 # An empty directory option means the vendored copy. A consumer that already
 # ships one of these libraries points the option at its own source tree, which
 # must have the same version (checked at configure time): a process that loads

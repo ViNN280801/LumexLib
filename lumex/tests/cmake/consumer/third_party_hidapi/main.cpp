@@ -1,4 +1,4 @@
-// Enumerates every HID device through the vendored hidapi 0.15.0 and checks
+// Enumerates every HID device through the vendored hidapi 0.16.0 and checks
 // the version the library reports. hid_exit is deliberately not called: a
 // process that also loads another library shares hidapi state with it.
 
@@ -6,15 +6,15 @@
 
 #include <hidapi.h>
 
-#if HID_API_VERSION != HID_API_MAKE_VERSION(0, 15, 0)
-#error "lumex::3rdparty_hidapi is not hidapi 0.15.0"
+#if HID_API_VERSION != HID_API_MAKE_VERSION(0, 16, 0)
+#error "lumex::3rdparty_hidapi is not hidapi 0.16.0"
 #endif
 
 int
 main ()
 {
   struct hid_api_version const *version = hid_version ();
-  if (version == nullptr || version->major != 0 || version->minor != 15)
+  if (version == nullptr || version->major != 0 || version->minor != 16)
     return 1;
 
   int count = 0;

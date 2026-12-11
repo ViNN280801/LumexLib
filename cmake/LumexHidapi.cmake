@@ -1,19 +1,18 @@
 # cmake/LumexHidapi.cmake
 #
-# hidapi 0.15.0, vendored under 3rdparty/hidapi (provenance:
+# hidapi 0.16.0, vendored under 3rdparty/hidapi (provenance:
 # 3rdparty/hidapi/VENDORED.md). lumex_setup_hidapi() creates the in-tree STATIC
 # C target lumex_3rdparty_hidapi (alias lumex::3rdparty_hidapi, not exported):
 # Windows backend on Windows, IOKit on Apple systems (portable, not verified),
 # and on other systems the backend of LUMEX_HIDAPI_BACKEND: hidraw (default,
 # needs libudev) or libusb (needs libusb-1.0). LUMEX_HIDAPI_DIR replaces the
-# vendored tree with another hidapi 0.15.0 source tree. LumexLib never calls
+# vendored tree with another hidapi 0.16.0 source tree. LumexLib never calls
 # hid_exit (another library's hidapi copy may share the process).
 #
-# On Windows the target takes cmake/hidapi_sdk_compat.h as a forced include
-# (/FI for cl.exe and clang-cl, -include otherwise): the vendored Windows
-# backend needs PROPERTYKEY from <wtypes.h>, which a consumer's
-# WIN32_LEAN_AND_MEAN takes off the windows.h path. The vendored tree itself
-# stays unpatched.
+# The Windows backend of 0.16.0 undefines WIN32_LEAN_AND_MEAN at the top of
+# windows/hid.c, so a consumer that defines the macro still compiles the
+# backend (0.15.0 did not: it lost <wtypes.h> and <winioctl.h> with it). No
+# forced include is wired here any more.
 #
 # lumex_setup_hidapi is a macro: hidapi is C, the root project enables CXX
 # only, and enable_language() must run in file scope, which a function body is
@@ -22,11 +21,8 @@
 get_filename_component(_LUMEX_HIDAPI_DEFAULT_DIR
     "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/hidapi" ABSOLUTE)
 # A global property, not a variable: the setup function may be called from a
-# consumer's directory, which does not see this file's directory scope. The
-# same holds for the forced-include shim of the Windows target below.
+# consumer's directory, which does not see this file's directory scope.
 set_property(GLOBAL PROPERTY LUMEX_HIDAPI_DEFAULT_DIR "${_LUMEX_HIDAPI_DEFAULT_DIR}")
-set_property(GLOBAL PROPERTY LUMEX_HIDAPI_SDK_COMPAT_H
-    "${CMAKE_CURRENT_LIST_DIR}/hidapi_sdk_compat.h")
 get_filename_component(_LUMEX_HIDAPI_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set_property(GLOBAL PROPERTY LUMEX_HIDAPI_ROOT_DIR "${_LUMEX_HIDAPI_ROOT_DIR}")
 
@@ -76,11 +72,11 @@ function(_lumex_setup_hidapi_target)
     lumex_third_party_read_define(_major "${_header}" HID_API_VERSION_MAJOR)
     lumex_third_party_read_define(_minor "${_header}" HID_API_VERSION_MINOR)
     lumex_third_party_read_define(_patch "${_header}" HID_API_VERSION_PATCH)
-    if(NOT "${_major}.${_minor}.${_patch}" STREQUAL "0.15.0")
+    if(NOT "${_major}.${_minor}.${_patch}" STREQUAL "0.16.0")
         message(FATAL_ERROR
-            "LumexLib needs hidapi 0.15.0, ${_header} has "
+            "LumexLib needs hidapi 0.16.0, ${_header} has "
             "${_major}.${_minor}.${_patch}. Another library in the same "
-            "process may carry its own hidapi 0.15.0 copy, and both copies must "
+            "process may carry its own hidapi 0.16.0 copy, and both copies must "
             "match.")
     endif()
 
@@ -128,28 +124,6 @@ function(_lumex_setup_hidapi_target)
 
     add_library(lumex_3rdparty_hidapi STATIC ${_sources})
     add_library(lumex::3rdparty_hidapi ALIAS lumex_3rdparty_hidapi)
-    # A forced include rather than a patch of the vendored tree, which stays
-    # byte-identical to upstream: PROPERTYKEY is declared in <wtypes.h>, the
-    # SDK's <propkeydef.h> carries only the macro that uses it, and windows.h
-    # reaches <wtypes.h> through ole2.h, which a consumer's directory-wide
-    # WIN32_LEAN_AND_MEAN removes. Without the shim the #else branch of
-    # hidapi_cfgmgr32.h (taken without HIDAPI_USE_DDK) fails with C2054, C2085
-    # and C2143, and windows/hid.c with C2065 for the three Bluetooth keys.
-    # Pinned by cmake.consumer_third_party_hidapi, which defines
-    # WIN32_LEAN_AND_MEAN as a consumer does.
-    if(WIN32)
-        get_property(_compat GLOBAL PROPERTY LUMEX_HIDAPI_SDK_COMPAT_H)
-        if(MSVC)
-            # No literal quotes: CMake quotes an argument only when the path
-            # has a space, and ninja keeps backslashed quotes as part of the
-            # file name (C1083).
-            target_compile_options(lumex_3rdparty_hidapi PRIVATE
-                "/FI${_compat}")
-        else()
-            target_compile_options(lumex_3rdparty_hidapi PRIVATE
-                "-include" "${_compat}")
-        endif()
-    endif()
     # Hidden on ELF and Mach-O (the exports of hidapi.h are empty there): a
     # shared library that links this static library keeps its hid_* functions
     # to itself, so another copy of hidapi in the process (the one of a second

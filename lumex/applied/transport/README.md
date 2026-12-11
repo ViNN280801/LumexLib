@@ -23,7 +23,7 @@
 | `LUMEX_TRANSPORT_WITH_SPAWN` | `ON` | Токен `asio::yield_context` (собирает поставляемый Boost.Context) |
 | `LUMEX_TRANSPORT_WITH_TESTING` | `ON` | Публичные заглушки `testing/` (`mock_stream`, `mock_datagram`, `virtual_clock`) |
 | `LUMEX_TRANSPORT_LOG_MIN_LEVEL` | `TRACE` | Нижний уровень лога, который вообще компилируется |
-| `LUMEX_TRANSPORT_WITH_HID` | `ON`, где собирается hidapi | HID-транспорт `hid/` поверх поставляемого hidapi 0.15.0 (раздел "HID") |
+| `LUMEX_TRANSPORT_WITH_HID` | `ON`, где собирается hidapi | HID-транспорт `hid/` поверх поставляемого hidapi 0.16.0 (раздел "HID") |
 | `LUMEX_HIDAPI_BACKEND` | `hidraw` | Backend hidapi в Linux: `hidraw` (нужен libudev) или `libusb` (нужен libusb-1.0) |
 | `LUMEX_BUILD_FUZZERS` | `OFF` | Цели libFuzzer в `lumex/tests/fuzz` (только Clang, нужен `LUMEX_BUILD_TESTS`); короткий прогон каждой под меткой CTest `fuzz` (раздел "Фаззинг") |
 
@@ -681,7 +681,7 @@ pr::async_discover<mixer, my_wire_t> (runner.get_executor (), candidates, pr::di
 
 ## HID
 
-`hid::make_hid_device (executor, hid_options_t)` (опция `LUMEX_TRANSPORT_WITH_HID`, заголовок `hid/LumexHidDevice.hpp`, входит в `LumexTransport`) дает USB HID-устройство как `datagram::message_transport` (`hid::hid_device`) поверх поставляемого hidapi 0.15.0: одно сообщение - один отчет.
+`hid::make_hid_device (executor, hid_options_t)` (опция `LUMEX_TRANSPORT_WITH_HID`, заголовок `hid/LumexHidDevice.hpp`, входит в `LumexTransport`) дает USB HID-устройство как `datagram::message_transport` (`hid::hid_device`) поверх поставляемого hidapi 0.16.0: одно сообщение - один отчет.
 
 ```cpp
 namespace hid = tr::hid;

@@ -12,9 +12,38 @@
 
 ---
 
+## [v2.0.4.0] - в разработке
+
+> Изменения поверх `v2.0.3.0`: сборка hidapi при `WIN32_LEAN_AND_MEAN` у потребителя и переход на hidapi 0.16.0. Номер `2.0.4.0` по [VERSIONING.md](VERSIONING.md): меняется поведение HID-транспорта (PATCH); неназванный `2.0.3.1` вошел в этот номер, потому что релизом не стал.
+
+### [v2.0.4.0]
+
+#### Изменено
+
+##### Зависимость: hidapi 0.16.0 вместо 0.15.0, принудительное подключение заголовка убрано
+
+**Файлы:** `3rdparty/hidapi/` (дерево 0.16.0: `hidapi/hidapi.h`, `windows/`, `linux/`, `libusb/` вместе с новым `hidapi_libusb_report_descriptor.h`, `mac/`, `udev/`, лицензии, `VENDORED.md`), `cmake/LumexHidapi.cmake`, `cmake/hidapi_sdk_compat.h` (удален), `cmake/LumexOptions.cmake`, `lumex/tests/cmake/cases/hidapi_lean_and_mean.cmake`, `lumex/tests/cmake/consumer/third_party_hidapi/CMakeLists.txt`, `lumex/tests/cmake/consumer/third_party_hidapi/main.cpp`, `lumex/applied/transport/README.md`, `THIRD-PARTY-NOTICES.md`, `CMakeLists.txt`.
+
+**Суть:** 0.16.0 снимает `WIN32_LEAN_AND_MEAN` в начале `windows/hid.c`, поэтому бэкенд собирается у потребителя с этим макросом без обходов: `cmake/hidapi_sdk_compat.h` и `/FI` удалены, проверка версии в `cmake/LumexHidapi.cmake` поднята до 0.16.0. В `hidapi.h` появились `hid_set_num_input_buffers`, `hid_read_interrupt`, `hid_is_read_interrupted`, `hid_read_clear_interrupt` и `HID_API_MAX_NUM_INPUT_BUFFERS`; ничего не удалено, транспорт эти функции не использует. `cmake.hidapi_lean_and_mean` переписан: он проверяет версию дерева, наличие `#undef`, отсутствие принудительного подключения, сборку обеих веток с макросом и то, что копия без `#undef` по-прежнему падает на `PROPERTYKEY`. Апстрим ответил 11.12.2026, что бэкпорта в 0.15.x не будет.
+
+**Что изменилось между 0.15.0 и 0.16.0 (release notes апстрима):**
+
+- общее: `hid_read_interrupt`, `hid_is_read_interrupted`, `hid_read_clear_interrupt` и `hid_set_num_input_buffers` с `HID_API_MAX_NUM_INPUT_BUFFERS`; сборка бэкендов как C++ (`HIDAPI_BUILD_AS_CXX`); лучше pkg-config;
+- Windows: совместимость с C99 и `WIN32_LEAN_AND_MEAN` (#810, #768) - как раз то, из-за чего 0.15.0 не собиралась у потребителя; убраны предупреждения о дублирующихся символах при статической сборке через CMake (#809) - это наш случай; поддержка Visual Studio 2026 (#771);
+- libusb: отчеты об ошибках с `hid_libusb_error`, настраиваемые таймауты записи, выходных и feature-отчетов, входные отчеты больше одного пакета USB, отказ создания потока чтения больше не вешает открытие;
+- hidraw: `BUS_VIRTUAL` и `release_number` из `HID_FIRMWARE_VERSION` ядра Linux; у FreeBSD свой hidraw-бэкенд; macOS собирается новым Apple Clang; NetBSD: обнаружение корневых хабов и iconv;
+- для встраивающих исходники (мы): сохранять вспомогательные заголовки с их относительными путями - `src/core/hidapi_input_ring.h` для libusb и macOS, `libusb/hidapi_libusb_report_descriptor.h` для libusb; своя реализация `HIDAPI_THREAD_MODEL_INCLUDE` должна возвращать `int` из `hidapi_thread_create` (0 при успехе); число входных буферов действует на macOS, libusb и Windows, а hidraw и NetBSD только проверяют значение;
+- для LumexLib: публичный API транспорта не менялся, новые функции не используются; меняется поведение HID-устройств (исправления апстрима) и исчезают предупреждения статической сборки на Windows.
+
+**Проверено:** cl.exe 14.51 (Visual Studio 18) с генератором `Visual Studio 18 2026` и clang-cl 21.1.7 с `Ninja`, Windows SDK 10.0.26100.0, Release: цели `lumex_3rdparty_hidapi` и `LumexApplied_transport` собираются, `cmake.hidapi_lean_and_mean` и `cmake.consumer_third_party_hidapi` проходят (2 из 2 в каждом дереве). MinGW-w64, Linux (hidraw и libusb) и macOS не прогонялись.
+
+#### Исправлено
+
+##### Сборка: hidapi 0.15.0 с `WIN32_LEAN_AND_MEAN` (до перехода на 0.16.0)
+
 **Файлы:** `cmake/hidapi_sdk_compat.h` (новый), `cmake/LumexHidapi.cmake`, `lumex/tests/cmake/cases/hidapi_lean_and_mean.cmake` (новый), `lumex/tests/cmake/CMakeLists.txt`, `lumex/tests/cmake/consumer/third_party_hidapi/CMakeLists.txt`, `CMakeLists.txt`.
 
-**Суть:** потребитель, который определяет `WIN32_LEAN_AND_MEAN` на уровне каталога (`add_compile_definitions`), передает его и цели `lumex_3rdparty_hidapi`. `windows.h` тогда не подключает `ole2.h` и не доходит до `<wtypes.h>`, где SDK 10.0.26100.0 и 10.0.28000.0 объявляют `PROPERTYKEY` (их `um/propkeydef.h` несет только макрос `DEFINE_PROPERTYKEY`): ветка `#else` в `3rdparty/hidapi/windows/hidapi_cfgmgr32.h` падала с C2054, C2085 и C2143, а `windows/hid.c` - с C2065 на трех ключах Bluetooth. Теперь цели принудительно подключается `cmake/hidapi_sdk_compat.h` (`/FI` для cl.exe и clang-cl, `-include` для GCC и clang), а `3rdparty/hidapi` остается байт в байт апстримом; цена - одно принудительное подключение на единственную единицу трансляции цели. Фикстура `cmake.consumer_third_party_hidapi` теперь определяет `WIN32_LEAN_AND_MEAN`, как это делает потребитель, а `cmake.hidapi_lean_and_mean` компилирует настоящий `windows/hid.c` каждым компилятором из PATH: без шима он обязан упасть на `PROPERTYKEY`, с шимом - собраться.
+**Суть:** потребитель, который определяет `WIN32_LEAN_AND_MEAN` на уровне каталога (`add_compile_definitions`), передает его и цели `lumex_3rdparty_hidapi`. `windows.h` тогда не подключает `ole2.h` и не доходит до `<wtypes.h>`, где SDK 10.0.26100.0 и 10.0.28000.0 объявляют `PROPERTYKEY` (их `um/propkeydef.h` несет только макрос `DEFINE_PROPERTYKEY`): ветка `#else` в `3rdparty/hidapi/windows/hidapi_cfgmgr32.h` падала с C2054, C2085 и C2143, а `windows/hid.c` - с C2065 на трех ключах Bluetooth. Теперь цели принудительно подключается `cmake/hidapi_sdk_compat.h` (`/FI` для cl.exe и clang-cl, `-include` для GCC и clang), а `3rdparty/hidapi` остается байт в байт апстримом; цена - одно принудительное подключение на единственную единицу трансляции цели. Фикстура `cmake.consumer_third_party_hidapi` теперь определяет `WIN32_LEAN_AND_MEAN`, как это делает потребитель, а `cmake.hidapi_lean_and_mean` компилирует настоящий `windows/hid.c` каждым компилятором из PATH: без шима он обязан упасть на `PROPERTYKEY`, с шимом - собраться. Заменено переходом на 0.16.0 (раздел `Изменено` выше): шим и `/FI` удалены, кейс проверяет обратное.
 
 **Проверено:** cl.exe 14.51 (Visual Studio 18) с SDK 10.0.26100.0 и 10.0.28000.0, генераторы `Visual Studio 18 2026` (поле `ForcedIncludeFiles`) и `Ninja`; clang-cl 21.1.7, генераторы `Ninja` и `Ninja Multi-Config`. В каждом дереве `cmake.hidapi_lean_and_mean` и `cmake.consumer_third_party_hidapi` прошли (2 из 2), кейс сообщает от себя: `cl fails without the shim and compiles with it`, `clang-cl fails without the shim and compiles with it`; потребитель фикстуры запускается (`hidapi 0.15.0, 33 device(s)`). Сборку clang-cl генератором Visual Studio здесь выполнить нельзя: платформенный набор `ClangCL` в Visual Studio 18 не установлен (MSB8020), в `VC/Tools/Llvm` есть только `clang-format` и `clang-tidy`; для генератора Visual Studio принудительное подключение проверено cl.exe. MinGW-w64 не прогонялся.
 

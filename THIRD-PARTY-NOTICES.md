@@ -40,7 +40,7 @@ Vendored headers in `3rdparty/asio/include/` (Boost Software License 1.0, Copyri
 
 Vendored in `3rdparty/boost_context/` (Boost Software License 1.0, Copyright Oliver Kowalke and the Boost contributors; the license text is in `3rdparty/boost_context/LICENSE_1_0.txt`, the archive, its SHA-256 and the closure list in `3rdparty/boost_context/VENDORED.md` and `CLOSURE.txt`). It is the include closure of the `fiber` headers plus `libs/context/src/fiber.cpp` and the platform's `stack_traits.cpp`, unmodified. It is built only with the backends that need no assembly (Windows fibers, ucontext) and serves `asio::spawn`. No other Boost library is used.
 
-## hidapi 0.15.0
+## hidapi 0.16.0
 
 Vendored sources in `3rdparty/hidapi/` (Copyright (c) 2009-2023 Alan Ott, Signal 11 Software, and the hidapi contributors). hidapi is offered under three licenses (`3rdparty/hidapi/LICENSE.txt`); LumexLib uses it under the BSD-style license in `3rdparty/hidapi/LICENSE-bsd.txt`. The archive and its SHA-256 are in `3rdparty/hidapi/VENDORED.md`. The sources are unmodified. They are the HID backend of the transport module.
 

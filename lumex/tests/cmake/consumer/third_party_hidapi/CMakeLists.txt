@@ -1,6 +1,6 @@
 # Consumer fixture for cmake.consumer_third_party_hidapi.
 #
-# The vendored hidapi 0.15.0 (cmake/LumexHidapi.cmake): the consumer calls the
+# The vendored hidapi 0.16.0 (cmake/LumexHidapi.cmake): the consumer calls the
 # lumex_setup_hidapi macro from file scope (it enables C) and runs an
 # enumeration of all HID devices; no device is needed and hid_exit is never
 # called. On Linux without libudev (hidraw backend) the case is skipped.

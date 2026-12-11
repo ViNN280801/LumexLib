@@ -1,41 +1,45 @@
 # The Windows backend of the vendored hidapi with WIN32_LEAN_AND_MEAN.
 #
 # A consumer that defines WIN32_LEAN_AND_MEAN for every target of its tree
-# (add_compile_definitions does, PeakExpertWeb's does) hands it to
-# lumex_3rdparty_hidapi as well. The Windows SDK declares PROPERTYKEY in
-# <wtypes.h>, which windows.h reaches through ole2.h - and that macro removes
-# the include. The #else branch of hidapi_cfgmgr32.h (the one taken without
-# HIDAPI_USE_DDK) then stops at its three DEFINE_PROPERTYKEY keys and
-# windows/hid.c at the keys it uses. cmake/LumexHidapi.cmake forces
-# cmake/hidapi_sdk_compat.h (an include of <wtypes.h>) into the target instead
-# of patching the vendored tree, and the consumer fixture third_party_hidapi
-# defines the macro to keep the build on that path.
+# (add_compile_definitions does) hands it to lumex_3rdparty_hidapi as well, and
+# with hidapi 0.15.0 the Windows backend then stopped: windows.h reaches
+# <wtypes.h> and <winioctl.h> only without that macro, so PROPERTYKEY of the
+# three DEFINE_PROPERTYKEY keys and the CTL_CODE family of the IOCTL_HID_*
+# macros went missing. hidapi 0.16.0 undefines the macro at the top of
+# windows/hid.c, so the vendored tree needs no forced include and no patch.
 #
-# Part 1 reads the sources: the shim, the forced include of both compiler
-# families, the fixture's define. Part 2 compiles the real windows/hid.c with
-# every MSVC-like compiler on PATH (cl.exe, clang-cl): without the shim it must
-# fail where PROPERTYKEY is missing, with the shim it must compile; a GNU
-# Windows compiler checks the -include branch. Run the suite from a developer
-# shell: without such a compiler only part 1 runs.
+# Part 1 reads the sources: the vendored version, the undef, the wiring without
+# a forced include, the fixture's define. Part 2 compiles the real windows/hid.c
+# with the macro, with and without HIDAPI_USE_DDK - it must build - and the same
+# translation unit with the undef removed - it must fail on PROPERTYKEY, so the
+# case keeps catching a regression when the tree moves again. Run the suite from
+# a developer shell: without a compiler only part 1 runs.
 
 # --- part 1: the sources ---------------------------------------------------
-file(READ "${LUMEX_SOURCE_DIR}/cmake/hidapi_sdk_compat.h" _shim_text)
-if(NOT _shim_text MATCHES "#include <wtypes\\.h>")
-    message(FATAL_ERROR "cmake/hidapi_sdk_compat.h does not include <wtypes.h>")
+file(READ "${LUMEX_SOURCE_DIR}/3rdparty/hidapi/hidapi/hidapi.h" _header_text)
+if(NOT _header_text MATCHES "HID_API_VERSION_MINOR[ \t]+16")
+    message(FATAL_ERROR
+        "3rdparty/hidapi is not hidapi 0.16.0: hidapi.h has no HID_API_VERSION_MINOR 16")
 endif()
 
-set(_usd "$")
+file(READ "${LUMEX_SOURCE_DIR}/3rdparty/hidapi/windows/hid.c" _hid_c_text)
+string(FIND "${_hid_c_text}" "#undef WIN32_LEAN_AND_MEAN" _pos_undef)
+if(_pos_undef EQUAL -1)
+    message(FATAL_ERROR
+        "3rdparty/hidapi/windows/hid.c has no #undef WIN32_LEAN_AND_MEAN guard any more")
+endif()
+
 file(READ "${LUMEX_SOURCE_DIR}/cmake/LumexHidapi.cmake" _hidapi_text)
-foreach(_needle
-        "set_property(GLOBAL PROPERTY LUMEX_HIDAPI_SDK_COMPAT_H"
-        "/FI${_usd}{_compat}"
-        "\"-include\" \"${_usd}{_compat}\"")
-    string(FIND "${_hidapi_text}" "${_needle}" _pos)
-    if(_pos EQUAL -1)
-        message(FATAL_ERROR
-            "cmake/LumexHidapi.cmake does not force cmake/hidapi_sdk_compat.h in: ${_needle} is missing")
-    endif()
-endforeach()
+string(FIND "${_hidapi_text}" "/FI" _pos_fi)
+if(NOT _pos_fi EQUAL -1)
+    message(FATAL_ERROR
+        "cmake/LumexHidapi.cmake forces an include into the hidapi target again; hidapi 0.16.0 needs none")
+endif()
+string(FIND "${_hidapi_text}" "\"-include\"" _pos_include)
+if(NOT _pos_include EQUAL -1)
+    message(FATAL_ERROR
+        "cmake/LumexHidapi.cmake still passes -include to the hidapi target; hidapi 0.16.0 needs none")
+endif()
 
 file(READ "${LUMEX_SOURCE_DIR}/lumex/tests/cmake/consumer/third_party_hidapi/CMakeLists.txt"
     _fixture_text)
@@ -52,14 +56,21 @@ if(NOT CMAKE_HOST_WIN32)
 endif()
 
 set(_hidapi_dir "${LUMEX_SOURCE_DIR}/3rdparty/hidapi")
-set(_source "${_hidapi_dir}/windows/hid.c")
-set(_shim "${LUMEX_SOURCE_DIR}/cmake/hidapi_sdk_compat.h")
-if(NOT EXISTS "${_source}")
-    message(FATAL_ERROR "the vendored Windows backend is missing: ${_source}")
-endif()
-
 set(_work "${CMAKE_BINARY_DIR}/hidapi_lean_and_mean")
 file(MAKE_DIRECTORY "${_work}")
+
+# A copy of windows/ with the undef neutralized: the negative control. The
+# guard around it stays, an empty body keeps the undef from happening.
+set(_stripped "${_work}/no-undef")
+file(REMOVE_RECURSE "${_stripped}")
+file(COPY "${_hidapi_dir}/windows" DESTINATION "${_stripped}")
+file(READ "${_stripped}/windows/hid.c" _hid_c_copy)
+string(REPLACE "#undef WIN32_LEAN_AND_MEAN"
+    "/* undef removed by cmake.hidapi_lean_and_mean */" _hid_c_copy "${_hid_c_copy}")
+file(WRITE "${_stripped}/windows/hid.c" "${_hid_c_copy}")
+if(_hid_c_copy MATCHES "#undef WIN32_LEAN_AND_MEAN")
+    message(FATAL_ERROR "could not neutralize the undef in the copy, the negative control is void")
+endif()
 
 set(_kinds "")
 set(_paths "")
@@ -84,31 +95,37 @@ if(NOT _paths)
     return()
 endif()
 
-# <kind> is MSVC (cl.exe, clang-cl: /FI) or GNU (MinGW gcc: -include). The
-# result is "<exit code>|<compiler output>".
-function(_hidapi_compile out_var kind compiler name mode)
+# <kind> is MSVC (cl.exe, clang-cl) or GNU (MinGW gcc). <source_root> is the
+# tree whose windows/hid.c is compiled; the headers come from the vendored tree.
+# The result is "<exit code>|<compiler output>".
+function(_hidapi_compile out_var kind compiler name source_root extra_defines)
     set(_object "${_work}/${name}.obj")
-    set(_shim_flags "")
-    if(mode STREQUAL "WITH_SHIM")
-        if(kind STREQUAL "MSVC")
-            set(_shim_flags "/FI${_shim}")
-        else()
-            set(_shim_flags "-include" "${_shim}")
+    set(_defs "")
+    foreach(_define IN LISTS extra_defines)
+        if(_define STREQUAL "")
+            continue()
         endif()
-    endif()
+        if(kind STREQUAL "MSVC")
+            list(APPEND _defs "/D${_define}")
+        else()
+            list(APPEND _defs "-D${_define}")
+        endif()
+    endforeach()
     if(kind STREQUAL "MSVC")
         execute_process(
             COMMAND "${compiler}" /nologo /c /DWIN32_LEAN_AND_MEAN /DNOMINMAX
-                "/I${_hidapi_dir}/hidapi" "/I${_hidapi_dir}/windows"
-                ${_shim_flags} "/Fo${_object}" "${_source}"
+                ${_defs}
+                "/I${_hidapi_dir}/hidapi" "/I${source_root}/windows"
+                "/Fo${_object}" "${source_root}/windows/hid.c"
             RESULT_VARIABLE _rv
             OUTPUT_VARIABLE _out
             ERROR_VARIABLE _err)
     else()
         execute_process(
             COMMAND "${compiler}" -c -DWIN32_LEAN_AND_MEAN -DNOMINMAX
-                "-I${_hidapi_dir}/hidapi" "-I${_hidapi_dir}/windows"
-                ${_shim_flags} -o "${_object}" "${_source}"
+                ${_defs}
+                "-I${_hidapi_dir}/hidapi" "-I${source_root}/windows"
+                -o "${_object}" "${source_root}/windows/hid.c"
             RESULT_VARIABLE _rv
             OUTPUT_VARIABLE _out
             ERROR_VARIABLE _err)
@@ -123,21 +140,31 @@ foreach(_index RANGE ${_last})
     list(GET _paths ${_index} _compiler)
     get_filename_component(_label "${_compiler}" NAME_WE)
 
-    _hidapi_compile(_plain "${_kind}" "${_compiler}" "${_label}-plain" NO_SHIM)
-    if(_plain MATCHES "^0\\|")
+    _hidapi_compile(_plain "${_kind}" "${_compiler}" "${_label}-plain"
+        "${_hidapi_dir}" "")
+    if(NOT _plain MATCHES "^0\\|")
         message(FATAL_ERROR
-            "${_label} compiles windows/hid.c with WIN32_LEAN_AND_MEAN and no shim, so this case proves nothing:\n${_plain}")
-    endif()
-    if(NOT _plain MATCHES "PROPERTYKEY|PKEY_DeviceInterface_Bluetooth")
-        message(FATAL_ERROR
-            "${_label} fails without the shim, but not on PROPERTYKEY:\n${_plain}")
+            "${_label} does not compile windows/hid.c with WIN32_LEAN_AND_MEAN, which hidapi 0.16.0 supports:\n${_plain}")
     endif()
 
-    _hidapi_compile(_shimmed "${_kind}" "${_compiler}" "${_label}-shim" WITH_SHIM)
-    if(NOT _shimmed MATCHES "^0\\|")
+    _hidapi_compile(_ddk "${_kind}" "${_compiler}" "${_label}-ddk"
+        "${_hidapi_dir}" "HIDAPI_USE_DDK")
+    if(NOT _ddk MATCHES "^0\\|")
         message(FATAL_ERROR
-            "${_label} does not compile windows/hid.c with the shim of cmake/hidapi_sdk_compat.h:\n${_shimmed}")
+            "${_label} does not compile the HIDAPI_USE_DDK branch with WIN32_LEAN_AND_MEAN:\n${_ddk}")
     endif()
+
+    _hidapi_compile(_noundef "${_kind}" "${_compiler}" "${_label}-noundef"
+        "${_stripped}" "")
+    if(_noundef MATCHES "^0\\|")
+        message(FATAL_ERROR
+            "${_label} compiles the copy without the undef, so this case no longer catches the 0.15.0 failure:\n${_noundef}")
+    endif()
+    if(NOT _noundef MATCHES "PROPERTYKEY|PKEY_DeviceInterface_Bluetooth")
+        message(FATAL_ERROR
+            "${_label} fails without the undef, but not on PROPERTYKEY:\n${_noundef}")
+    endif()
+
     message(STATUS
-        "hidapi_lean_and_mean: ${_label} fails without the shim and compiles with it")
+        "hidapi_lean_and_mean: ${_label} builds both branches with the macro and fails without the undef")
 endforeach()
