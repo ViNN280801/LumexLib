@@ -123,6 +123,14 @@ lumex_add_cmake_test(wiring_build_timing)
 lumex_add_cmake_test(wiring_generate_build_info)
 lumex_add_cmake_test(configure_build_info_python)
 lumex_add_cmake_test(hid_default_decision)
+# The vendored hidapi Windows backend under a consumer's WIN32_LEAN_AND_MEAN:
+# cmake/LumexHidapi.cmake forces cmake/hidapi_sdk_compat.h in, the fixture
+# third_party_hidapi defines the macro. The case compiles the real
+# windows/hid.c with every compiler on PATH, so it gets more time than the pure
+# source cases.
+lumex_add_cmake_test(hidapi_lean_and_mean)
+lumex_test_name(_lumex_hidapi_lean_and_mean hidapi_lean_and_mean)
+set_tests_properties(${_lumex_hidapi_lean_and_mean} PROPERTIES TIMEOUT 300)
 lumex_add_cmake_test(wiring_warning_suppression)
 lumex_add_cmake_test(wiring_recursive_source_collection)
 lumex_add_cmake_test(wiring_compile_commands)

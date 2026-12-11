@@ -12,6 +12,12 @@
 
 ---
 
+**Файлы:** `cmake/hidapi_sdk_compat.h` (новый), `cmake/LumexHidapi.cmake`, `lumex/tests/cmake/cases/hidapi_lean_and_mean.cmake` (новый), `lumex/tests/cmake/CMakeLists.txt`, `lumex/tests/cmake/consumer/third_party_hidapi/CMakeLists.txt`, `CMakeLists.txt`.
+
+**Суть:** потребитель, который определяет `WIN32_LEAN_AND_MEAN` на уровне каталога (`add_compile_definitions`), передает его и цели `lumex_3rdparty_hidapi`. `windows.h` тогда не подключает `ole2.h` и не доходит до `<wtypes.h>`, где SDK 10.0.26100.0 и 10.0.28000.0 объявляют `PROPERTYKEY` (их `um/propkeydef.h` несет только макрос `DEFINE_PROPERTYKEY`): ветка `#else` в `3rdparty/hidapi/windows/hidapi_cfgmgr32.h` падала с C2054, C2085 и C2143, а `windows/hid.c` - с C2065 на трех ключах Bluetooth. Теперь цели принудительно подключается `cmake/hidapi_sdk_compat.h` (`/FI` для cl.exe и clang-cl, `-include` для GCC и clang), а `3rdparty/hidapi` остается байт в байт апстримом; цена - одно принудительное подключение на единственную единицу трансляции цели. Фикстура `cmake.consumer_third_party_hidapi` теперь определяет `WIN32_LEAN_AND_MEAN`, как это делает потребитель, а `cmake.hidapi_lean_and_mean` компилирует настоящий `windows/hid.c` каждым компилятором из PATH: без шима он обязан упасть на `PROPERTYKEY`, с шимом - собраться.
+
+**Проверено:** cl.exe 14.51 (Visual Studio 18) с SDK 10.0.26100.0 и 10.0.28000.0, генераторы `Visual Studio 18 2026` (поле `ForcedIncludeFiles`) и `Ninja`; clang-cl 21.1.7, генераторы `Ninja` и `Ninja Multi-Config`. В каждом дереве `cmake.hidapi_lean_and_mean` и `cmake.consumer_third_party_hidapi` прошли (2 из 2), кейс сообщает от себя: `cl fails without the shim and compiles with it`, `clang-cl fails without the shim and compiles with it`; потребитель фикстуры запускается (`hidapi 0.15.0, 33 device(s)`). Сборку clang-cl генератором Visual Studio здесь выполнить нельзя: платформенный набор `ClangCL` в Visual Studio 18 не установлен (MSB8020), в `VC/Tools/Llvm` есть только `clang-format` и `clang-tidy`; для генератора Visual Studio принудительное подключение проверено cl.exe. MinGW-w64 не прогонялся.
+
 ## [v2.0.3.0] - 2026-12-09
 
 > Изменения поверх `v2.0.2.0`: транспортный уровень (`core/framing`, `applied/transport`, `core/protocol`). Номер `2.0.3.0` по [VERSIONING.md](VERSIONING.md): новые модули (PATCH).

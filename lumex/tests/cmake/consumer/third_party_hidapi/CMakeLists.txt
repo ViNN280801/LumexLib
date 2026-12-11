@@ -8,6 +8,14 @@
 cmake_minimum_required(VERSION 3.16)
 project(LumexThirdPartyHidapiConsumer LANGUAGES CXX)
 
+if(WIN32)
+    # A consumer commonly defines these for every target of its tree at
+    # directory scope, and a subproject inherits them. hidapi's Windows backend
+    # then needs the forced include of cmake/LumexHidapi.cmake: its PROPERTYKEY
+    # comes from <wtypes.h>, which WIN32_LEAN_AND_MEAN keeps out of windows.h.
+    add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
+
 if(NOT LUMEX_SOURCE_DIR)
     message(FATAL_ERROR "pass -DLUMEX_SOURCE_DIR=<LumexLib checkout>")
 endif()
