@@ -482,27 +482,31 @@ if(Python3_Interpreter_FOUND AND TARGET LumexCore_utility AND TARGET LumexCore_c
         endif()
     endif()
 endif()
-# The release script builds with a Visual Studio generator: the vendored
-# Boost.Context must not make cl.exe warn there either (D9025).
+# The vendored Boost.Context stays static under the Visual Studio generator
+# even if a consumer enables DLL linkage for Boost or for Boost.Context.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND NOT MSVC_VERSION LESS 1930)
     if(MSVC_VERSION LESS 1950)
         set(_lumex_vs_generator "Visual Studio 17 2022")
     else()
         set(_lumex_vs_generator "Visual Studio 18 2026")
     endif()
-    lumex_test_name(_ctest_name consumer_third_party_vs_generator)
-    add_test(NAME ${_ctest_name}
-        COMMAND ${CMAKE_COMMAND}
-            -DLUMEX_SOURCE_DIR=${LumexLib_SOURCE_DIR}
-            -DWORK_DIR=${CMAKE_BINARY_DIR}/c/vs_gen
-            "-DVS_GENERATOR=${_lumex_vs_generator}"
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/consumer/third_party_vs_generator.cmake
-    )
-    set_tests_properties(${_ctest_name} PROPERTIES
-        LABELS "cmake;consumer"
-        TIMEOUT 900
-        RUN_SERIAL TRUE
-    )
+    foreach(_scope all context)
+        string(TOUPPER "${_scope}" _boost_scope)
+        lumex_test_name(_ctest_name consumer_third_party_vs_generator_${_scope})
+        add_test(NAME ${_ctest_name}
+            COMMAND ${CMAKE_COMMAND}
+                "-DLUMEX_SOURCE_DIR=${LumexLib_SOURCE_DIR}"
+                "-DWORK_DIR=${CMAKE_BINARY_DIR}/c/vs_gen_${_scope}"
+                "-DVS_GENERATOR=${_lumex_vs_generator}"
+                "-DDYN_LINK_MACRO=BOOST_${_boost_scope}_DYN_LINK"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/consumer/third_party_vs_generator.cmake
+        )
+        set_tests_properties(${_ctest_name} PROPERTIES
+            LABELS "cmake;consumer"
+            TIMEOUT 900
+            RUN_SERIAL TRUE
+        )
+    endforeach()
 endif()
 lumex_add_consumer_test(consumer_third_party_coexistence third_party_coexistence)
 
