@@ -68,8 +68,11 @@ function(lumex_setup_boost_context)
             INTERFACE_LUMEX_3RDPARTY_LICENSE "${_dir}/LICENSE_1_0.txt;include/lumex/3rdparty/boost_context")
     endif()
     # BOOST_ALL_NO_LIB: no MSVC auto-link to a prebuilt boost_context library.
+    # BOOST_CONTEXT_STATIC_LINK keeps the declarations static even when a consumer
+    # enables dynamic linking for other Boost libraries.
     target_compile_definitions(lumex_3rdparty_boost_context PUBLIC
         BOOST_ALL_NO_LIB
+        BOOST_CONTEXT_STATIC_LINK
         ${_backend})
     if(LUMEX_USE_ASAN AND _backend STREQUAL "BOOST_USE_UCONTEXT")
         target_compile_definitions(lumex_3rdparty_boost_context PUBLIC BOOST_USE_ASAN)
