@@ -1,36 +1,60 @@
-# Версионирование LumexLib
+# Versioning
 
-Версия выпуска LumexLib имеет формат `MAJOR.MINOR.PATCH.TWEAK`. Первые три компонента следуют семантике [Semantic Versioning 2.0.0](https://semver.org/lang/ru/) с учетом гарантированной бинарной совместимости. Четвертый числовой компонент `TWEAK` расширяет эту схему.
+LumexLib uses `MAJOR.MINOR.PATCH.TWEAK`. The first three components follow
+[Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), including any guarantees
+of binary compatibility. The fourth number, `TWEAK`, is a project extension.
 
-## Как выбрать компонент
+## How to choose a component
 
-Сравните все изменения выпуска с последней опубликованной версией той же ветки выпуска. Если применимы несколько строк таблицы, увеличьте самый старший из подходящих компонентов и обнулите все компоненты справа от него.
+Compare all changes in the release with the last published version on the same release
+line. If several rows apply, increment the highest applicable component and reset every
+component to its right to zero.
 
-| Компонент | Когда увеличивать | Пример изменения | После `2.3.4.5` |
+| Component | When to increment it | Example change | After `2.3.4.5` |
 | --- | --- | --- | --- |
-| `MAJOR` | Нарушена обратная совместимость публичного API или гарантированная бинарная совместимость (ABI). | Удалена перегрузка `to_utf8(const std::wstring&)` из модуля `unicode`. Клиенты, которые передают строку целиком, больше не компилируются. | `3.0.0.0` |
-| `MINOR` | Добавлена функциональность с сохранением обратной совместимости API и ABI или публичная функциональность объявлена устаревшей (`deprecated`). | В модуль `unicode` добавлена функция для проверки корректности UTF-8. Существующие вызовы преобразования строк работают как прежде. | `2.4.0.0` |
-| `PATCH` | Исправлена ошибка с сохранением обратной совместимости API и ABI. | Исправлена ошибка, из-за которой вызов `to_utf8(str, length)` прерывал преобразование на нулевом символе внутри строки. | `2.3.5.0` |
-| `TWEAK` | В выпуск входят только изменения без влияния на функциональность, поведение и совместимость продукта. | Добавлен тест сборки статической Boost.Context с `BOOST_ALL_DYN_LINK`. Состав и поведение поставляемых библиотек не изменились. | `2.3.4.6` |
+| `MAJOR` | A change breaks the public API or a binary compatibility guarantee (ABI). | Removing the `to_utf8(const std::wstring&)` overload from `unicode` breaks callers that pass a wide string directly. | `3.0.0.0` |
+| `MINOR` | A new feature preserves API and ABI compatibility, or a public feature is deprecated. | The `unicode` module adds a UTF-8 validation function. Existing conversion calls still work. | `2.4.0.0` |
+| `PATCH` | A bug fix preserves API and ABI compatibility. | A fix makes `to_utf8(str, length)` process the full input again, including embedded null characters. | `2.3.5.0` |
+| `TWEAK` | All changes leave functionality, behavior and compatibility unchanged. | A build test covers static Boost.Context with `BOOST_ALL_DYN_LINK`. The shipped libraries and their behavior stay the same. | `2.3.4.6` |
 
-Например, если выпуск одновременно исправляет ошибку и обновляет тесты, увеличивается `PATCH`. Если в том же выпуске добавлена совместимая функция, увеличивается `MINOR`. Исправление, которое требует изменить публичный контракт несовместимым образом, требует `MAJOR`.
+A release with a bug fix and new tests increments `PATCH`. Add a compatible feature to
+the same release and it increments `MINOR`. A fix that breaks a public contract requires
+`MAJOR`.
 
-## Что проверять на совместимость
+## What to check for compatibility
 
-- **API** - публичные заголовки, функции, классы, шаблоны, макросы и их документированное поведение. Например, для [преобразования строк](lumex/core/unicode/convert/LumexUnicodeConvert.hpp) важны и сигнатура, и обработка нулевых символов при явной длине.
-- **ABI** - проверьте экспортируемые символы, соглашения о вызовах, размеры и расположение полей публичных типов. Если уже собранный клиент перестает работать в пределах гарантированной совместимости, нужен `MAJOR`, даже когда исходный код клиента компилируется.
-- **Модули из заголовочных файлов** - проверьте также совместное использование кода, собранного с прежними и новыми версиями шаблонов и встроенных функций.
+- **API.** Check public headers, functions, classes, templates, macros and their
+  documented behavior. For [Unicode conversions](lumex/core/unicode/convert/LumexUnicodeConvert.hpp),
+  check both the signature and how the explicit-length overload handles embedded nulls.
+- **ABI.** Check exported symbols, calling conventions, sizes and layouts of public
+  types. A break in guaranteed compatibility with an existing binary requires `MAJOR`
+  even if its source still compiles.
+- **Header-only modules.** Check whether code built with previous and current versions
+  of inline functions and templates can safely coexist in the same program.
 
-## Запись и порядок версий
+## Writing and comparing versions
 
-Компоненты - неотрицательные целые числа. Сравнивайте их по числовому значению слева направо. Например, `2.3.4.9 < 2.3.4.10 < 2.3.5.0`.
+Each component is a nonnegative integer. Compare components numerically from left to
+right. For example, `2.3.4.9 < 2.3.4.10 < 2.3.5.0`.
 
-Версию задает `project(LumexLib VERSION ...)` в [CMakeLists.txt](CMakeLists.txt). При выпуске укажите дату в [CHANGELOG.md](CHANGELOG.md), поставьте тег `vMAJOR.MINOR.PATCH.TWEAK` и опубликуйте выпуск на GitHub.
+Set the version in `project(LumexLib VERSION ...)` in [CMakeLists.txt](CMakeLists.txt).
+At release time, date the section in [CHANGELOG.md](CHANGELOG.md), tag the commit
+`vMAJOR.MINOR.PATCH.TWEAK` and publish the GitHub release.
 
-В Windows [правила сборки](cmake/LibraryVersioning.cmake) записывают все четыре числа в `FILEVERSION` и `PRODUCTVERSION` каждой DLL. В Linux `SONAME` разделяемой библиотеки содержит `MAJOR.MINOR`. При увеличении `MINOR` проверьте, что загрузчик по-прежнему находит библиотеку для ранее собранных клиентов, если это гарантировано. Нарушение такой гарантии требует `MAJOR`.
+On Windows the [build rules](cmake/LibraryVersioning.cmake) put all four components in
+`FILEVERSION` and `PRODUCTVERSION` of each DLL. On Linux each shared library's SONAME
+includes `MAJOR.MINOR`. Before a `MINOR` release, verify that the loader can still resolve
+the dependencies of existing clients wherever that compatibility is guaranteed.
+Breaking the guarantee requires `MAJOR`.
 
-С `v1.0.2.0` по `v2.0.4.1` действовали другие правила. Например, новые модули в `v2.0.3.0` получили `PATCH`, а изменение ABI без изменения API относилось к `MINOR`. Сохраняйте исходные теги и описания этих выпусков.
+Releases from `v1.0.2.0` through `v2.0.4.1` used an earlier policy. For example, adding
+modules in `v2.0.3.0` incremented `PATCH`, and an ABI break that preserved the API would
+have incremented `MINOR`. Keep those tags and release notes as published.
 
-В трехкомпонентной записи SemVer предрелизная метка ставится после дефиса, например `2.4.0-rc.1`, и предшествует по старшинству выпуску `2.4.0`. Метаданные сборки ставятся после знака `+`, например `2.4.0+build.17`, и при сравнении версий игнорируются. В четырехкомпонентной записи LumexLib числовой `TWEAK` участвует в сравнении. [Semantic Versioning 2.0.0](https://semver.org/lang/ru/)
+In three-component SemVer, a prerelease follows a hyphen and precedes the corresponding
+release in version order, as in `2.4.0-rc.1 < 2.4.0`. Build metadata follows a plus sign,
+as in `2.4.0+build.17`, and does not affect precedence. In the four-component scheme,
+`TWEAK` counts when comparing versions.
 
-После публикации выпуск сохраняет свой номер и содержимое. Для публикации измененного содержимого используйте новый номер версии.
+Keep published versions and their contents unchanged. Publish any correction under a new
+version number.
