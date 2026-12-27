@@ -5,6 +5,7 @@
 # the module's directory hold what the directories share.
 lumex_add_standard_suites(SmartPtrCtl
     MODULE smart_ptr
+    STANDARDS 11 14 17 20
     LINK lumex::smart_ptr
     SOURCES ../LumexSmartPtrTestSupport.hpp ../LumexSmartPtrTestScenarios.hpp
     DISCOVER_ARGS PROPERTIES TIMEOUT 300 LABELS tsan

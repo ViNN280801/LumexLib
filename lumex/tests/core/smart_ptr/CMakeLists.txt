@@ -16,8 +16,8 @@
 #             differential scenarios, the test types, the counting
 #             allocator and deleters) and LumexSmartPtrTestScenarios.hpp (the
 #             concurrent checkers of the stress, ABA and soak tests)
-# Every directory has one suite per standard of the module (C++11, 14, 17, 20;
-# lumex/tests/LumexTestStandards.cmake). The module is header-only, so a
+# The suites run at C++11, 14, 17, 20, and for shared owners also 23
+# (constexpr unique_ptr). The module is header-only, so a
 # suite compiles it at its own standard. Every behavior the standard fixes is
 # also run on std::shared_ptr / std::weak_ptr and the observations are
 # compared (the differential oracle). Every test carries the label `tsan`: the
@@ -36,6 +36,7 @@
 # lumex/tests/cmake/consumer/smart_ptr_compile_checks.
 lumex_add_standard_suites(SmartPtr
     MODULE smart_ptr
+    STANDARDS 11 14 17 20
     LINK lumex::smart_ptr
     SOURCES LumexSmartPtrTestSupport.hpp LumexSmartPtrTestScenarios.hpp
     DISCOVER_ARGS PROPERTIES TIMEOUT 300 LABELS tsan
