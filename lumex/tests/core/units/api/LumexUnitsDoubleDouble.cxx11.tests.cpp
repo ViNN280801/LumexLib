@@ -30,6 +30,10 @@
 
 #include <gtest/gtest.h>
 
+#if !defined(LUMEX_UNITS_ROUTE)
+#define LUMEX_TEST_UNITS_AUTO_ROUTE 1
+#endif
+
 #include "lumex/core/units/LumexUnits"
 #include "lumex/tests/core/units/LumexUnitsTestSupport.hpp"
 
@@ -39,8 +43,10 @@ using namespace lumex_test_units;
 // precision and without the rewriting of -ffast-math; where it has not, only
 // the fused and the exact routes are run (and the two-product stands in for
 // none of them).
-#if (!defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD == 0)                       \
-    && !defined(__FAST_MATH__) && !defined(_M_FP_FAST)
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0                          \
+    && !defined(__FAST_MATH__) && !defined(_M_FP_FAST)                        \
+    && !(defined(__clang__) && __clang_major__ < 14                           \
+         && defined(LUMEX_UNITS_TEST_UNSAFE_MATH))
 #define LUMEX_TEST_UNITS_HAS_DEKKER 1
 #else
 #define LUMEX_TEST_UNITS_HAS_DEKKER 0
@@ -512,6 +518,39 @@ TEST (LumexUnitsDoubleDoubleTest,
   std::cout << "[ units ] apply () uses the route " << name << "\n";
 }
 
+#if defined(LUMEX_TEST_UNITS_AUTO_ROUTE)
+TEST (LumexUnitsDoubleDoubleTest,
+      GivenTheCompilerModel_WhenSelectingTheRoute_ThenApplyRoundsOnce)
+{
+  // Read the compiler's evaluation method independently of the library.
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+  EXPECT_EQ (0, LUMEX_UNITS_EXCESS_PRECISION);
+#else
+  EXPECT_EQ (1, LUMEX_UNITS_EXCESS_PRECISION);
+#endif
+#if !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0 || defined(_M_FP_FAST)  \
+    || defined(__FAST_MATH__)                                                 \
+    || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ == 1)           \
+    || (defined(__clang__) && __clang_major__ < 14)
+  EXPECT_EQ (LUMEX_UNITS_ROUTE_EXACT, LUMEX_UNITS_ROUTE);
+#elif defined(FP_FAST_FMA) || defined(__FP_FAST_FMA) || defined(__FMA__)      \
+    || (defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))        \
+    || defined(_M_ARM64) || defined(_M_ARM64EC)
+  EXPECT_EQ (LUMEX_UNITS_ROUTE_FUSED, LUMEX_UNITS_ROUTE);
+#else
+  EXPECT_EQ (LUMEX_UNITS_ROUTE_TWO_PRODUCT, LUMEX_UNITS_ROUTE);
+#endif
+
+  // The x87 intermediate rounds to a tie. Load both inputs at run time so
+  // the compiler cannot fold the product at a different precision.
+  volatile double const value = 9.29992966962503e-10;
+  volatile double const high = 7150989373298505.0;
+  converter_t const plain = { high, 0.0 };
+  EXPECT_EQ (0x41595e8074bc459dULL, bits_of (plain.apply (value)));
+  EXPECT_EQ (0xc1595e8074bc459dULL, bits_of (plain.apply (-value)));
+}
+#endif
+
 // --- the magnitude of the product ---
 
 TEST (
@@ -595,6 +634,37 @@ TEST (
       ++checked;
     }
   EXPECT_GT (checked, 11000u);
+}
+
+TEST (LumexUnitsDoubleDoubleTest,
+      GivenTwoLimbs_WhenShiftedAcrossAWordBoundary_ThenTheCarryIsKept)
+{
+  std::uint64_t const input = 0x8000000180000001ULL;
+  route_detail::big_t value = {};
+  route_detail::big_set (value, input);
+  route_detail::big_shift_left (value, 31);
+  ASSERT_FALSE (value.overflow);
+  ASSERT_EQ (3, value.size);
+  EXPECT_EQ (0x80000000u, value.limb[0]);
+  EXPECT_EQ (0xc0000000u, value.limb[1]);
+  EXPECT_EQ (0x40000000u, value.limb[2]);
+
+  route_detail::big_set (value, input);
+  route_detail::big_shift_left (value, 32);
+  ASSERT_FALSE (value.overflow);
+  ASSERT_EQ (3, value.size);
+  EXPECT_EQ (0u, value.limb[0]);
+  EXPECT_EQ (0x80000001u, value.limb[1]);
+  EXPECT_EQ (0x80000001u, value.limb[2]);
+
+  route_detail::big_set (value, input);
+  route_detail::big_shift_left (value, 33);
+  ASSERT_FALSE (value.overflow);
+  ASSERT_EQ (4, value.size);
+  EXPECT_EQ (0u, value.limb[0]);
+  EXPECT_EQ (2u, value.limb[1]);
+  EXPECT_EQ (3u, value.limb[2]);
+  EXPECT_EQ (1u, value.limb[3]);
 }
 
 TEST (LumexUnitsDoubleDoubleTest,
@@ -1072,8 +1142,9 @@ TEST (
   EXPECT_EQ (2 * std::numeric_limits<double>::denorm_min (),
              route_detail::multiply_exact_product (
                  3 * std::numeric_limits<double>::denorm_min (), 0.5));
-  // random products agree with the machine product (no excess precision
-  // here, or the sweep below finds the difference)
+  // A hardware double multiplication is an independent reference only
+  // when the target evaluates it in binary64.
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
   std::uint64_t state = 99;
   auto next = [&state] ()
     {
@@ -1090,15 +1161,12 @@ TEST (
           1.0 + static_cast<double> (next ()) / 9007199254740992.0,
           static_cast<int> (next () % 400) - 200);
       volatile double const machine = left * right;
-#if !LUMEX_UNITS_EXCESS_PRECISION
       if (bits_of (machine)
           != bits_of (route_detail::multiply_exact_product (left, right)))
         ++different;
-#else
-      (void)machine;
-#endif
     }
   EXPECT_EQ (0u, different);
+#endif
 }
 
 // GCC 12 and later keeps the cores out of the reach of reassociation only
@@ -1138,23 +1206,6 @@ TEST (LumexUnitsDoubleDoubleTest,
 TEST (LumexUnitsDoubleDoubleTest,
       GivenRandomOperands_WhenApplied_ThenTheRouteOfTheBuildIsCorrectlyRounded)
 {
-#if defined(LUMEX_UNITS_TEST_UNSAFE_MATH)
-  // The route that the header takes under the flags of the variant: the
-  // exact one where the compiler tells that it rewrites everything (MSVC and
-  // clang-cl `/fp:fast`: `_M_FP_FAST`), where its arithmetic has excess
-  // precision (clang 15 has `FLT_EVAL_METHOD` of -1 under
-  // `-funsafe-math-optimizations`) and for a clang before 14, which has no
-  // pragma to protect the cores. Every other compiler (GCC of every version,
-  // whether it defines `__ASSOCIATIVE_MATH__` or not; clang 14, 16 and later)
-  // keeps the fused or the two-product route, and the cores protect
-  // themselves.
-#if defined(_M_FP_FAST) || LUMEX_UNITS_EXCESS_PRECISION                       \
-    || (defined(__clang__) && __clang_major__ < 14)
-  EXPECT_EQ (LUMEX_UNITS_ROUTE_EXACT, LUMEX_UNITS_ROUTE);
-#else
-  EXPECT_NE (LUMEX_UNITS_ROUTE_EXACT, LUMEX_UNITS_ROUTE);
-#endif
-#endif
   std::uint64_t state = 606;
   auto next = [&state] ()
     {

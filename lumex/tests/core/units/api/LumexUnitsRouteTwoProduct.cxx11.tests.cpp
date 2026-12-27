@@ -10,6 +10,14 @@
 #include <string>
 #include <typeinfo>
 
+// GCC 11 can enable reassociation locally while its predefined
+// __GCC_IEC_559 still describes the command line. Exercise this case even
+// in a default build of the suite.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 11
+#pragma GCC push_options
+#pragma GCC optimize("unsafe-math-optimizations")
+#endif
+
 #include "lumex/core/units/LumexUnits"
 
 double
@@ -18,6 +26,10 @@ lumex_test_units_two_product_unit_apply (double value)
   using namespace lumex::core::units;
   return make_converter (make_scale (-3, 1, 1, 0)).apply (value);
 }
+
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 11
+#pragma GCC pop_options
+#endif
 
 std::string
 lumex_test_units_two_product_unit_type_name ()
