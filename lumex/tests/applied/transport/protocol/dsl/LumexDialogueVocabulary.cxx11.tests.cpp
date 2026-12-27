@@ -28,6 +28,21 @@ using tables::bytes;
 using tables::view_of;
 using pump = tables::pump_t;
 
+constexpr dialogue::correlation_t order (dialogue::correlation::by_order);
+constexpr dialogue::reply_row_t<pump::POLL_t> reply{};
+constexpr dialogue::enables_stream_t<pump::POLL_t> stream{};
+constexpr dialogue::min_interval_t delay (15);
+constexpr dialogue::edge_event_t<1, 2, 3> edge{};
+constexpr dialogue::match_with_t custom (nullptr);
+static_assert (order.how == dialogue::correlation::by_order, "ordering");
+static_assert (delay.milliseconds == 15, "minimum interval");
+static_assert (edge.from () == 2 && edge.to () == 3, "edge");
+static_assert (custom.matcher == nullptr, "no matcher");
+static_assert (std::is_trivially_destructible<decltype (reply)>::value,
+               "reply");
+static_assert (std::is_trivially_destructible<decltype (stream)>::value,
+               "stream");
+
 index::protocol_index_t const &
 pump_index ()
 {

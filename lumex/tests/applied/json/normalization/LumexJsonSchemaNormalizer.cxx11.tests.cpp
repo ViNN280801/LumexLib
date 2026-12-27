@@ -33,7 +33,8 @@ namespace
 class PersonNormalizer final : public LumexJsonSchemaNormalizer
 {
 public:
-  explicit PersonNormalizer (bool strict) : LumexJsonSchemaNormalizer (strict)
+  constexpr explicit PersonNormalizer (bool strict)
+      : LumexJsonSchemaNormalizer (strict)
   {
   }
 
@@ -239,4 +240,21 @@ TEST (LumexJsonSchemaNormalizerTest,
   EXPECT_EQ (base.normalize (lumex_string_view (raw))["name"], "Ann");
   EXPECT_TRUE ((std::is_abstract<LumexJsonSchemaNormalizer>::value));
   EXPECT_TRUE ((std::has_virtual_destructor<ILumexJsonNormalizer>::value));
+}
+
+TEST (LumexJsonSchemaNormalizerTest, StrictPolicyCanBeSelectedAtCompileTime)
+{
+#if __cplusplus >= 202002L
+  static_assert (
+      []
+        {
+          PersonNormalizer strict (true);
+          PersonNormalizer relaxed (false);
+          return strict.is_strict () && !relaxed.is_strict ();
+        }(),
+      "normalization policy");
+#else
+  GTEST_SKIP () << "constexpr virtual destruction unavailable";
+#endif
+  EXPECT_TRUE (PersonNormalizer (true).is_strict ());
 }

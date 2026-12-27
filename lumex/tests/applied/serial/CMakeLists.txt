@@ -1,8 +1,8 @@
 # lumex/tests/applied/serial/CMakeLists.txt
 
 # The tests follow the source tree (lumex/applied/serial): enumeration/, port/,
-# probe/ and probe/detail/; resolver/ has no tests. serial has one standard in
-# lumex/tests/LumexTestStandards.cmake, C++11.
+# probe/ and probe/detail/; resolver/ has no tests. The enumeration tests
+# also exercise constant initialization of the string fields at C++20.
 #
 # Discovery runs the executable at ctest time (DISCOVERY_MODE PRE_TEST, set by
 # lumex_gtest_discover_tests), never from the link step: a POST_BUILD

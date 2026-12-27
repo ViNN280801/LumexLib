@@ -16,6 +16,13 @@ using lumex::core::filesystem::fs::lumex_filesystem;
 
 namespace
 {
+static_assert (std::is_abstract<ILumexSettings>::value
+                   && std::has_virtual_destructor<ILumexSettings>::value,
+               "settings stores are destroyed through their interface");
+static_assert (!std::is_copy_constructible<ILumexSettings>::value
+                   && !std::is_copy_assignable<ILumexSettings>::value,
+               "settings stores cannot be copied through the interface");
+
 // --- Detectors ---
 
 // True when `settings.load (argument)` is well-formed and unambiguous for an
