@@ -125,6 +125,13 @@ struct monitor_thread_tag_t
 };
 template struct reveal<monitor_thread_tag_t,
                        &core_dump_generator::s_monitorThread>;
+
+struct monitor_stop_tag_t
+{
+  using type = std::atomic_bool *;
+};
+template struct reveal<monitor_stop_tag_t,
+                       &core_dump_generator::s_monitorThreadShouldStop>;
 #endif
 
 struct static_mutex_tag
@@ -205,6 +212,27 @@ static_directory ()
 {
   return *slot<static_directory_tag>::value;
 }
+
+#if GTEST_HAS_DEATH_TEST && (LUMEX_OS_IS_UNIX() || LUMEX_OS_IS_ANDROID())
+// Wait for the owner's stop signal without installing a filesystem watch.
+// The worker still needs its local state and the shared directory on exit.
+void
+wait_for_shutdown (std::promise<void> ready)
+{
+  std::string const directory = static_directory ();
+  auto const deadline
+      = std::chrono::steady_clock::now () + std::chrono::seconds (10);
+  ready.set_value ();
+  while (!slot<monitor_stop_tag_t>::value->load (std::memory_order_acquire))
+    {
+      if (std::chrono::steady_clock::now () >= deadline)
+        std::abort ();
+      std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    }
+  if (directory != static_directory ())
+    std::abort ();
+}
+#endif
 
 std::unique_ptr<core_dump_generator> &
 instance_pointer ()
@@ -1089,7 +1117,14 @@ TEST (LumexCoreDumpShutdownDeathTest,
           std::lock_guard<std::mutex> lock (*slot<static_mutex_tag>::value);
           slot<prepare_instance_tag_t>::value ();
         }
-        *slot<monitor_thread_tag_t>::value = std::thread ([] () {});
+        slot<monitor_stop_tag_t>::value->store (false);
+        {
+          std::promise<void> ready;
+          auto started = ready.get_future ();
+          *slot<monitor_thread_tag_t>::value
+              = std::thread (wait_for_shutdown, std::move (ready));
+          started.wait ();
+        }
         std::exit (0);
       },
       ::testing::ExitedWithCode (0), "");
