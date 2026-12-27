@@ -88,6 +88,16 @@ expect_both_length_prefixed ()
 }
 } // namespace
 
+TEST (LumexProtocolDeviceGMessagesTest,
+      GivenTheCommandEntries_WhenRead_ThenEveryRowHasItsExpectedTiming)
+{
+  dev::expect_timings<tables::family_g> ({});
+  dev::expect_timings<tables::device_g> ({ dev::stream ("report_d9", 1000),
+                                           dev::stream ("report_ab", 6000),
+                                           dev::stream ("debug_8e", 600) });
+  dev::expect_timings<tables::old_g> ({});
+}
+
 TEST (
     LumexProtocolDeviceGMessagesTest,
     GivenEveryRowOfEveryLayer_WhenItsMessagesAreEncoded_ThenTheIndexAndDispatchFindTheSameRow)
