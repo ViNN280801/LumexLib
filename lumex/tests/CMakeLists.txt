@@ -186,6 +186,36 @@ lumex_add_subdirectory_if(LUMEX_BUILD_CORE core)
 lumex_add_subdirectory_if(LUMEX_BUILD_XML xml)
 lumex_add_subdirectory_if(LUMEX_BUILD_FUZZERS fuzz)
 
+# Run a selected test from a copy of its executable under a long Unicode
+# path. Derive its CTest prefix from the directory that built the suite.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+    function(_lumex_add_module_path_test target case_name)
+        if(NOT TARGET ${target})
+            return()
+        endif()
+        get_target_property(_suite_dir ${target} SOURCE_DIR)
+        lumex_test_name(_ctest_name long_module_path DIRECTORY "${_suite_dir}")
+        add_test(NAME ${_ctest_name}
+            COMMAND "${CMAKE_COMMAND}"
+                "-DEXE=$<TARGET_FILE:${target}>"
+                "-DCASE=${case_name}"
+                -P "${CMAKE_CURRENT_LIST_DIR}/support/RunModulePath.cmake")
+        if(ARGN)
+            set_tests_properties(${_ctest_name} PROPERTIES ${ARGN})
+        endif()
+    endfunction()
+
+    _lumex_add_module_path_test(LumexUtilityDebugCxx11Tests
+        LumexDebugTest.GivenAnUnexportedFunction_WhenItsModuleIsFound_ThenItIsTheExecutableAtItsFileAddress)
+    _lumex_add_module_path_test(LumexUtilityDumpCxx11Tests
+        LumexCoreDumpExePathTest.GivenRunningExecutable_WhenDefaultDumpDirectory_ThenSucceedsWithDumps)
+    if(NOT LUMEX_LOGGER_CONFIG_FORMAT_NORMALIZED STREQUAL "YAML")
+        _lumex_add_module_path_test(LumexLoggerLoggerCxx11Tests
+            LumexLoggerRereadTest.GivenTheSingleton_WhenAskedForTheTriggerFileDirectory_ThenAFileThereEnablesIt
+            RESOURCE_LOCK lumex_logger_trigger_file)
+    endif()
+endif()
+
 # The C++ data of the units tests (lumex/tests/core/units/oracle) is what the
 # oracle script writes: a catalog test compares every row with it, so a file
 # that was edited by hand, or an oracle that changed without regenerating it,
