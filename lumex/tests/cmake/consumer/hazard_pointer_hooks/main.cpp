@@ -448,6 +448,38 @@ check_thread_exit_evicts_the_cache ()
   CHECK (evictions.load () == 5);
 }
 
+// Run first, while the pool and this thread's cache are empty. The first
+// block supplies one slot to the producer and publishes all the rest at
+// once. A pop before the producer returns must have a credit to consume.
+void
+check_publication_accounts_for_the_whole_chain ()
+{
+  CHECK (engine::statistics ().records == 0);
+  arm (engine::pool_published);
+  std::thread producer (
+      []
+        {
+          t_stalls = true;
+          hp::hazard_pointer const held = hp::make_hazard_pointer ();
+          t_stalls = false;
+        });
+  wait_until_arrived ();
+  auto const before = engine::statistics ();
+  CHECK (before.records > 1);
+  CHECK (before.pooled_records + 1 == before.records);
+  {
+    hp::hazard_pointer const popped = hp::make_hazard_pointer ();
+    auto const during = engine::statistics ();
+    CHECK (during.records == before.records);
+    CHECK (during.pooled_records <= during.records);
+    CHECK (during.pooled_records + 2 == during.records);
+  }
+  release ();
+  producer.join ();
+  auto const after = engine::statistics ();
+  CHECK (after.pooled_records <= after.records);
+}
+
 // A pop holds the lock of the pool and is about to read the link of the slot
 // on top; a push gets in meanwhile, so the pop's compare-exchange fails and
 // the pop takes the pushed slot instead. The slot it read stays in the pool,
@@ -620,6 +652,7 @@ main ()
 {
   engine::set_test_handler (&handler);
   t_records = false;
+  check_publication_accounts_for_the_whole_chain ();
   check_fence_comes_before_the_reload ();
   check_pass_sees_a_stalled_announcement ();
   check_a_reader_after_the_scan_fails_validation ();
