@@ -114,7 +114,7 @@ public:
 
   /** @brief Whether violations throw (`true`) or are reported (`false`). */
   LUMEX_ATTRIBUTE_NODISCARD ("the mode is the point of the call")
-  bool
+  LUMEX_CONSTEXPR_CXX14 bool
   is_strict () const LUMEX_NOEXCEPT
   {
     return _strict;
@@ -125,6 +125,7 @@ protected:
    * @param strict `true`: throw on the first violation. `false`: report it
    * through `report_or_rethrow`.
    */
+  LUMEX_CONSTEXPR_CTOR
   explicit LumexJsonSchemaNormalizer (bool strict) LUMEX_NOEXCEPT
       : _strict (strict)
   {

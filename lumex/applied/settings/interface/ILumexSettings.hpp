@@ -84,6 +84,7 @@
 #include <type_traits>
 
 #include "lumex/core/filesystem/LumexFilesystem"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
 {
@@ -116,9 +117,10 @@ class LUMEX_API ILumexSettings
 {
 public:
   /// @brief Defaulted virtual destructor for polymorphic behavior.
-  virtual ~ILumexSettings () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~ILumexSettings () = default;
 
   /// @brief A default-constructible polymorphic interface.
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   ILumexSettings () = default;
   // A polymorphic settings interface is not copyable.
   ILumexSettings (ILumexSettings const &) = delete;

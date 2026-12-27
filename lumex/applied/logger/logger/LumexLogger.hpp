@@ -469,10 +469,21 @@ struct alignas (LOGGER_ALIGNMENT_LOG_ENTRY) log_entry_t
    * @param message_ Log message.
    * @param timestamp_ Timestamp (defaults to now).
    */
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   log_entry_t (LogLevel level_, std::string message_,
                std::chrono::system_clock::time_point timestamp_
                = std::chrono::system_clock::now ()) LUMEX_NOEXCEPT
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L                             \
+    && LUMEX_HAS_STD_IS_CONSTANT_EVALUATED
+      // GCC 13 rejects destruction of the moved-from parameter during
+      // constant evaluation. Keep the ordinary move for runtime logging.
+      : message (std::is_constant_evaluated () ? std::string (message_)
+                                               : std::move (message_)),
+#else
       : message (std::move (message_)),
+#endif
         timestamp (timestamp_),
         level (level_)
   {

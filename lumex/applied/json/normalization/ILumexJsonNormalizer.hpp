@@ -35,6 +35,7 @@
 
 #include "lumex/core/string_view/view/LumexStringView.hpp"
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
 {
@@ -51,7 +52,8 @@ namespace normalization
 class ILumexJsonNormalizer
 {
 public:
-  virtual ~ILumexJsonNormalizer () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~ILumexJsonNormalizer ()
+      = default;
 
   /**
    * @brief Returns the canonical document. A strict implementation throws

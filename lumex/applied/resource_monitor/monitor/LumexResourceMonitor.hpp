@@ -48,6 +48,7 @@
 
 #include "lumex/applied/resource_monitor/process/LumexProcessMonitor.hpp"
 #include "lumex/core/utility/macros/LumexConstantMacros.hpp"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
 {
@@ -169,6 +170,7 @@ public:
   static void stop ();
 
 private:
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   LumexResourceMonitor () = default;
 };
 } // namespace monitor

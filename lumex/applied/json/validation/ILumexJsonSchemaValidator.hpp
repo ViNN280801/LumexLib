@@ -32,6 +32,7 @@
 #include <exception>
 
 #include "lumex/core/string_view/view/LumexStringView.hpp"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
 {
@@ -49,7 +50,8 @@ namespace validation
 class ILumexJsonSchemaValidator
 {
 public:
-  virtual ~ILumexJsonSchemaValidator () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~ILumexJsonSchemaValidator ()
+      = default;
 
   /**
    * @brief Checks `raw`, including whether it parses. A strict
