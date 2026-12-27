@@ -11,8 +11,10 @@ Usage:
                            [more.csv ...]
 
 More files (for example a run on another machine or compiler) add their
-series to the same charts; a ratio to the baseline of its own process is
-what makes series from different processes and machines comparable.
+series to the same charts. Each ratio uses a baseline from its own block.
+Differences in hardware, scheduling and workload still affect the ratios.
+Shared-pointer reports can use a single 'conditions' header in place of
+the automatic machine details.
 
 Writes next to the first CSV (--prefix puts NAME_ in front of the name of
 every SVG file, not of the Markdown file: the charts of results/msvc/ are
@@ -152,8 +154,9 @@ class Series:
         self.implementation = implementation
         self.label = implementation["label"]
         if several:
+            environment = meta.get("conditions") or meta.get("cpu", "?")
             self.label += " [%s, %s]" % (meta.get("compiler", "?"),
-                                         meta.get("cpu", "?"))
+                                         environment)
         self.color = COLORS.get(self.key) if source == 0 else None
         if self.color is None:
             self.color = FALLBACK_COLORS[index % len(FALLBACK_COLORS)]
@@ -539,6 +542,10 @@ def uncontended(rows, operation):
 
 
 def describe(meta):
+    if "conditions" in meta:
+        return ("%s, %s with %s, median of %s runs"
+                % (meta["conditions"], meta["compiler"], meta["library"],
+                   meta["repetitions"]))
     return ("%s, %s logical CPUs, governor %s; %s, %s; median of %s runs"
             % (meta.get("cpu", "?"), meta.get("logical_cpus", "?"),
                meta.get("governor", "?"), meta.get("compiler", "?"),
@@ -548,6 +555,14 @@ def describe(meta):
 def markdown(metas, series, rows_of):
     lines = ["# Atomic shared pointer benchmark results", ""]
     for index, item in enumerate(metas):
+        if "conditions" in item:
+            lines.append("- Dataset %d covers %s (%s build). "
+                         "Each run used a %s ms "
+                         "warmup and %s ms windows, with %s s between runs."
+                         % (index + 1, describe(item), item["build"],
+                            item["warmup_ms"], item["duration_ms"],
+                            item["settle_seconds"]))
+            continue
         lines.append("- Run %d: %s, %s logical CPUs, governor `%s`, kernel "
                      "`%s` (%s); %s with %s, %s build; %s repetitions, %s s "
                      "pauses, %s ms windows; measured %s in %s minutes, "
@@ -653,7 +668,7 @@ def markdown(metas, series, rows_of):
                         row["ns_p25"], row["ns_p75"],
                         row["ratio_median"]))
             if has_cycles:
-                cells = cells[:-1] + " %.1f | %.1f |" % (
+                cells += " %.1f | %.1f |" % (
                     row["cycles_median"], row["instructions_median"])
             lines.append(cells)
     if any(r["operation"] == "one_writer_stores" for s in series

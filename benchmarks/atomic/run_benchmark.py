@@ -515,7 +515,7 @@ def main(argv):
     machine = machine_info()
     load_start = load_average()
     started = datetime.datetime.now()
-    log("%d repetitions, %.0f s pauses, %d ms windows; %s, %s logical CPUs, "
+    log("%d repetitions, %g s pauses, %d ms windows; %s, %s logical CPUs, "
         "governor %s" % (args.repetitions, args.settle_seconds,
                          args.duration_ms, machine["cpu"],
                          machine["logical_cpus"], machine["governor"]))
