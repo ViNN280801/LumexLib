@@ -32,6 +32,10 @@ class LumexLibTestConan(ConanFile):
             path = os.path.join(share, *relative)
             if not os.path.isfile(path):
                 raise ConanException("the package has no " + path)
+        for directory in (os.path.join(share, "LumexLib"),
+                          os.path.join(self.dependencies["lumex-core"].package_folder, "licenses")):
+            collector = os.path.join(directory, "collect_licenses.cmake")
+            self.run(f'cmake -Dcheck=ON -P "{collector}"')
         if can_run(self):
             cmd = os.path.join(self.cpp.build.bindir, "lumex_consumer")
             self.run(cmd, env="conanrun")
