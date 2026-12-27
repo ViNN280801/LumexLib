@@ -277,6 +277,14 @@ endif()
 # (DLL) rule of every shared library.
 include(GNUInstallDirs)
 
+# Utility and logger expose Threads in their public link interfaces.
+# Import it here so the build report can also inspect its compile options.
+lumex_effective_on(_lumex_utility_on LUMEX_BUILD_UTILITY)
+lumex_effective_on(_lumex_logger_on LUMEX_BUILD_LOGGER)
+if((_lumex_utility_on OR _lumex_logger_on) AND NOT TARGET Threads::Threads)
+    find_package(Threads REQUIRED)
+endif()
+
 add_subdirectory(lumex)
 
 if(LUMEX_BUILD_XML)

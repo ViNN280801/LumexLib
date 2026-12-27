@@ -24,7 +24,6 @@ target_link_libraries(${LUMEX_LOGGER_NAME} PRIVATE ${CMAKE_DL_LIBS})
 # pthread_join), and the inline thread id of the log prefix calls
 # pthread_self in every consumer. Before glibc 2.34 those live in libpthread,
 # so a consumer links it through the logger.
-find_package(Threads REQUIRED)
 target_link_libraries(${LUMEX_LOGGER_NAME} PUBLIC Threads::Threads)
 
 # Exactly one reader is compiled into the logger. The definition is PUBLIC so
