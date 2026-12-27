@@ -59,6 +59,7 @@ lumex_add_cmake_test(require_ok_time_off_without_time_consumers)
 lumex_add_cmake_test(require_ok_string_off_without_string_consumers)
 lumex_add_cmake_test(require_ok_filesystem_off_without_fs_consumers)
 lumex_add_cmake_test(require_ok_only_math)
+lumex_add_cmake_test(require_ok_smart_ptr_without_utility)
 lumex_add_cmake_test(require_ok_only_utility_and_math)
 lumex_add_cmake_test(require_ok_logger_without_core)
 lumex_add_cmake_test(require_ok_logger_and_circular_buffer_without_core)
@@ -259,10 +260,6 @@ lumex_add_cmake_fail_test(require_fail_contracts_without_utility
     "LUMEX_BUILD_CONTRACTS is enabled but requires LUMEX_BUILD_UTILITY")
 lumex_add_cmake_fail_test(require_fail_contracts_invalid_semantic
     "Invalid LUMEX_CONTRACTS_SEMANTIC='FAST'")
-# smart_ptr links utility only (the assert handler); hazard_pointer is checked
-# before it and is switched off in the case.
-lumex_add_cmake_fail_test(require_fail_smart_ptr_without_utility
-    "LUMEX_BUILD_SMART_PTR is enabled but requires LUMEX_BUILD_UTILITY")
 lumex_add_cmake_fail_test(require_fail_serial_without_core
     "LUMEX_BUILD_SERIAL is enabled but requires LUMEX_BUILD_UTILITY")
 lumex_add_cmake_fail_test(require_fail_xml_without_core
@@ -874,7 +871,7 @@ lumex_add_consumer_test(consumer_library_werror_cxx20 library_werror_cxx20)
 # transport builds, runs and leaves them out with LUMEX_BUILD_FRAMING OFF.
 lumex_add_consumer_test(consumer_transport_without_framing
     transport_without_framing)
-# The header-only modules (string, string_view, math, generators, optional, atomic, span) compile
+# The header-only modules, including smart_ptr with debug checks, compile
 # from an install prefix built with LUMEX_BUILD_UTILITY OFF: the core/utility
 # headers they include are installed whatever that option says.
 lumex_add_consumer_test(install_header_only_without_utility

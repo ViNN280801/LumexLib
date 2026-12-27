@@ -218,8 +218,6 @@ function(lumex_check_module_dependencies)
     set(LUMEX_CONTRACTS_SEMANTIC_NORMALIZED
         "${_contracts_semantic_word}" PARENT_SCOPE)
 
-    lumex_require_module(LUMEX_BUILD_SMART_PTR LUMEX_BUILD_UTILITY)
-
     # units links expected, math (the constant pi), string_view and utility
     # (the keyword and attribute macros): its edges are checked last, so a
     # case that switches one of them off stops on the edge it tests first.

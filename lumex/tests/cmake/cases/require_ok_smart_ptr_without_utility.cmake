@@ -1,7 +1,8 @@
 include("${LUMEX_SOURCE_DIR}/lumex/tests/cmake/setup_all_on.cmake")
 set(LUMEX_BUILD_UTILITY OFF)
-# Every module that requires utility and is checked before smart_ptr is
-# off, so that smart_ptr is the one that fails.
+# Keep smart_ptr enabled without the compiled utility library.
+set(LUMEX_BUILD_SMART_PTR ON)
+set(LUMEX_BUILD_UNITS OFF)
 set(LUMEX_BUILD_HAZARD_POINTER OFF)
 set(LUMEX_BUILD_INTERPROCESS OFF)
 set(LUMEX_BUILD_CONTRACTS OFF)
@@ -30,4 +31,3 @@ set(LUMEX_BUILD_SETTINGS OFF)
 set(LUMEX_BUILD_JSON OFF)
 include("${LUMEX_SOURCE_DIR}/cmake/LumexModules.cmake")
 lumex_check_module_dependencies()
-message(FATAL_ERROR "expected lumex_check_module_dependencies to stop")

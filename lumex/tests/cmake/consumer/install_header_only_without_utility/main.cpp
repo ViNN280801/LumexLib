@@ -1,8 +1,11 @@
-// cmake.install_header_only_without_utility: the seven header-only
+// cmake.install_header_only_without_utility: the header-only
 // modules compile and work from an install prefix that has no core/utility
 // module. Their umbrellas include core/utility headers, which LumexLib
 // installs whatever LUMEX_BUILD_UTILITY says. Exit code 0 on success, 1 when
 // a call returns an unexpected value.
+
+// Exercise the debug counters even when the outer build selects Release.
+#undef NDEBUG
 
 #include <csignal>
 #include <cstddef>
@@ -25,6 +28,7 @@
 #include "lumex/core/generators/LumexGenerators"
 #include "lumex/core/math/LumexMath"
 #include "lumex/core/optional/LumexOptional"
+#include "lumex/core/smart_ptr/LumexSmartPtr"
 #include "lumex/core/span/LumexSpan"
 #include "lumex/core/string/LumexString"
 #include "lumex/core/string_view/LumexStringView"
@@ -93,6 +97,12 @@ main (int argc, char **argv)
       std::make_shared<int> (1));
   cell.store (std::make_shared<int> (2));
   check (*cell.load () == 2, "atomic: atomic_shared_ptr");
+
+  namespace sp = lumex::core::smart_ptr;
+  auto const owner = sp::make_shared<int> (7);
+  sp::weak_ptr<int> const observer (owner);
+  auto const copy = observer.lock ();
+  check (copy == owner && copy.use_count () == 2, "smart_ptr: lock");
 
   std::vector<int> const span_source = { 4, 5, 6, 7 };
   lumex::core::span::view::span<int const> const view (span_source);

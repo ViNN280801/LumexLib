@@ -1,8 +1,8 @@
 # core/smart_ptr wiring: a header-only INTERFACE target that links
-# lumex::utility (the assertion handler), the option and its dependency edge,
+# lumex::utility when available, the option and its soft dependency edge,
 # the add_subdirectory order (after utility and hazard_pointer, before the
 # atomic module that will link it softly), the standard suites of the table
-# (C++11, 14, 17, 20) in the module directory and in ctl/, detail/, shared/,
+# (C++11, 14, 17, 20, 23) in the module directory and in ctl/, detail/, shared/,
 # weak/, make/ and interop/, the test that keeps the module's names out of the
 # global namespace, the compile-check fixture, the examples, the package
 # config alias and umbrella, the Conan component, the install of the headers
@@ -44,8 +44,7 @@ if(_sources)
 endif()
 
 # The dependency edge, the option, the module lists.
-_require_text("cmake/LumexModules.cmake"
-    "lumex_require_module(LUMEX_BUILD_SMART_PTR LUMEX_BUILD_UTILITY)")
+_require_text("${_module}" "if(TARGET lumex::utility)")
 _require_text("cmake/LumexModules.cmake" "LUMEX_BUILD_SMART_PTR\n")
 _require_text("cmake/LumexModules.cmake" "LumexCore_smart_ptr")
 _require_text("cmake/LumexOptions.cmake" "option(LUMEX_BUILD_SMART_PTR ")
@@ -111,11 +110,9 @@ foreach(_file LumexSmartPtrGlobalNames.cxx11.tests.cpp
         message(FATAL_ERROR "lumex/tests/core/smart_ptr has no ${_file}")
     endif()
 endforeach()
-# The standards of the suites: every one of the four, because the module is
-# header-only and must work at each (C++17 adds arrays' deduction guides and
-# C++20 the three-way comparison).
+# The shared owner tests also cover constexpr unique_ptr in C++23.
 _require_text("lumex/tests/LumexTestStandards.cmake"
-    "lumex_test_standards_declare(smart_ptr 11 14 17 20)")
+    "lumex_test_standards_declare(smart_ptr 11 14 17 20 23)")
 
 # The negative compile checks, run by the consumer runner at configure time.
 _require_text("lumex/tests/cmake/CMakeLists.txt"

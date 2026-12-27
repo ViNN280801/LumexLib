@@ -1,8 +1,6 @@
 # lumex/core/smart_ptr/CMakeLists.txt
 #
-# Header-only. The headers include the macro and assertion headers of
-# core/utility (LUMEX_SMART_PTR_DEBUG_ASSERT calls lumex_assert_handler, which lives in
-# the compiled utility library), so the target links lumex::utility.
+# Header-only. Debug checks require no compiled handler.
 
 set(LUMEX_SMART_PTR_NAME LumexCore_smart_ptr)
 set(EXPORT_TO LumexCoreTargets)
@@ -15,9 +13,10 @@ target_include_directories(${LUMEX_SMART_PTR_NAME} INTERFACE
     $<INSTALL_INTERFACE:include>
 )
 
-target_link_libraries(${LUMEX_SMART_PTR_NAME} INTERFACE
-    lumex::utility
-)
+# Keep the transitive link for existing 2.x consumers when available.
+if(TARGET lumex::utility)
+    target_link_libraries(${LUMEX_SMART_PTR_NAME} INTERFACE lumex::utility)
+endif()
 
 if(LUMEX_INSTALL)
     install(TARGETS ${LUMEX_SMART_PTR_NAME} EXPORT ${EXPORT_TO})
