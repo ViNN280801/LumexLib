@@ -503,6 +503,8 @@ if(Python3_Interpreter_FOUND AND TARGET LumexCore_utility AND TARGET LumexCore_c
                     -DLUMEX_SOURCE_DIR=${LumexLib_SOURCE_DIR}
                     -DBINARY_DIR=${CMAKE_BINARY_DIR}
                     -DWORK_DIR=${CMAKE_BINARY_DIR}/c/build_info
+                    "-DEXPECTED_LEVEL=${LUMEX_OPTIMIZATION_LEVEL}"
+                    "-DEXPECTED_LTO=${LUMEX_ENABLE_LTO}"
                     "-DLIBRARY=$<TARGET_FILE:LumexCore_utility>"
                     "-DOTHER_LIBRARY=$<TARGET_FILE:LumexCore_contracts>"
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/artifacts/library_build_info_report.cmake
