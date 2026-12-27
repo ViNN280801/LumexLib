@@ -1,4 +1,4 @@
-// 16 hand-written constexpr special members, one per case the checker must
+// 17 hand-written constexpr special members, one per case the checker must
 // see (the test pins the line of each). clang-format stays off: the layout of
 // a case is the case.
 // clang-format off
@@ -32,4 +32,5 @@ struct second
   LUMEX_CONSTEXPR_CXX14 ~second () {}            // C++14 macro on a destructor
 };
 char const letter = u8'a'; constexpr second::second (char) {} // after u8'a'
+LUMEX_CONSTEVAL plain::~plain () {}            // never an immediate function
 // clang-format on

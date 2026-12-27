@@ -1,15 +1,16 @@
 # Scripts/CodeTools/check_constexpr_special_members.py (the
 # lint.constexpr_special_members case): in fixtures/constexpr_special_members/
-# bad/lumex it must report 18 hand-written constexpr special members: 16 in
+# bad/lumex it must report 19 hand-written constexpr special members: 17 in
 # core/demo/Bad.hpp (a constructor, a destructor, one after and one before
 # `explicit`, a defaulted one, LUMEX_CONSTEXPR on a constructor, a name on the
 # line after `constexpr`, an attribute macro between them, LUMEX_CONSTEXPR_
 # FUNCTION on a destructor, an out-of-line template constructor, a macro body,
 # `explicit (condition)`, `__forceinline`, `consteval`, LUMEX_CONSTEXPR_CXX14 on a
-# destructor, a constructor after `u8'a'` on its line)
-# and 2 in core/pending/Pending.hpp. With --skip lumex/core/pending only the 16
+# destructor, a constructor after `u8'a'` on its line, LUMEX_CONSTEVAL on a destructor)
+# and 2 in core/pending/Pending.hpp. With --skip lumex/core/pending only the 17
 # remain. Nothing in fixtures/constexpr_special_members/good/lumex (comments, a
 # string, a raw string, a digit separator, the macros of the special members,
+# LUMEX_CONSTEVAL on an immediate constructor,
 # `constexpr` on functions, variables, a conversion operator, a function
 # pointer, a function name in parentheses, a macro return type, a lambda,
 # `if constexpr`, u8'a'). A planted constexpr constructor and a
@@ -33,8 +34,8 @@ execute_process(
 if(NOT _bad_code EQUAL 1)
     message(FATAL_ERROR "the checker returned ${_bad_code} for the bad fixture, expected 1:\n${_bad_out}")
 endif()
-if(NOT _bad_out MATCHES "18 hand-written constexpr special member\\(s\\)")
-    message(FATAL_ERROR "the checker did not count 18 members in the bad fixture:\n${_bad_out}")
+if(NOT _bad_out MATCHES "19 hand-written constexpr special member\\(s\\)")
+    message(FATAL_ERROR "the checker did not count 19 members in the bad fixture:\n${_bad_out}")
 endif()
 foreach(_where
         "Bad\\.hpp:7: constexpr on a constructor"
@@ -50,9 +51,10 @@ foreach(_where
         "Bad\\.hpp:25: constexpr on a constructor"
         "Bad\\.hpp:29: constexpr on a constructor"
         "Bad\\.hpp:30: constexpr on a constructor"
-        "Bad\\.hpp:31: consteval on a constructor"
+        "Bad\\.hpp:31: consteval on a constructor: use LUMEX_CONSTEVAL"
         "Bad\\.hpp:32: LUMEX_CONSTEXPR_CXX14 on a destructor"
         "Bad\\.hpp:34: constexpr on a constructor"
+        "Bad\\.hpp:35: LUMEX_CONSTEVAL on a destructor"
         "Pending\\.hpp:4: constexpr on a constructor"
         "Pending\\.hpp:5: constexpr on a destructor")
     if(NOT _bad_out MATCHES "${_where}")
@@ -69,7 +71,7 @@ execute_process(
 if(NOT _skip_code EQUAL 1)
     message(FATAL_ERROR "the checker returned ${_skip_code} with a skipped directory, expected 1 (Bad.hpp stays):\n${_skip_out}")
 endif()
-if(NOT _skip_out MATCHES "16 hand-written constexpr special member\\(s\\)"
+if(NOT _skip_out MATCHES "17 hand-written constexpr special member\\(s\\)"
         OR _skip_out MATCHES "Pending\\.hpp")
     message(FATAL_ERROR "--skip did not remove exactly the pending directory:\n${_skip_out}")
 endif()

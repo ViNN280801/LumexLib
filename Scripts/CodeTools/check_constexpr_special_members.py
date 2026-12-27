@@ -16,7 +16,7 @@ Detection (a token scan, not a regular expression over lines):
      does not borrow the first token of the next line.
   2. For every token `constexpr`, `consteval`, `LUMEX_CONSTEXPR`,
      `LUMEX_CONSTEXPR_FUNCTION`, `LUMEX_CONSTEXPR_VIRTUAL_FUNCTION` (and
-     `LUMEX_CONSTEXPR_CXX14` on a destructor only) the
+     `LUMEX_CONSTEXPR_CXX14` or `LUMEX_CONSTEVAL` on a destructor only) the
      scanner skips what may stand between it and the declarator: `explicit`
      (with its condition), `inline`, `__forceinline`, `virtual`, `friend`,
      `[[...]]`, `__attribute__ ((...))`,
@@ -34,10 +34,8 @@ Detection (a token scan, not a regular expression over lines):
 A raw `constexpr` on a function, a variable, a lambda or a conversion operator
 is therefore never reported.
 
-Not scanned: lumex/tests, lumex/examples and any 3rdparty directory. A source
-tree that is not finished yet lists its directories with --skip (relative to
-the --dir parent, for example `lumex/core/string`); the CMake test keeps that
-list, one line per module, and an entry goes when the module is done.
+Not scanned: lumex/tests, lumex/examples and any 3rdparty directory. The CMake
+test covers all modules. Use --skip to narrow a local check.
 
 Usage (from LumexLib/):
   python Scripts/CodeTools/check_constexpr_special_members.py
@@ -69,7 +67,8 @@ PLAIN_SPECIFIERS = {"explicit", "inline", "virtual", "friend", "__forceinline",
 # Spellings that mark a constructor or destructor constexpr: the raw keyword
 # (`consteval` too), the macros of functions, and the macro of the C++14 body
 # on a destructor (a destructor is constexpr from C++20 only).
-TRIGGERS = {RAW, "consteval"} | FUNCTION_MACROS | {"LUMEX_CONSTEXPR_CXX14"}
+CTOR_ONLY = {"LUMEX_CONSTEXPR_CXX14", "LUMEX_CONSTEVAL"}
+TRIGGERS = {RAW, "consteval"} | FUNCTION_MACROS | CTOR_ONLY
 NOT_A_NAME = {"operator", "decltype", "sizeof", "alignof", "alignas", "typeof",
               "int", "char", "short", "long", "unsigned", "signed", "float",
               "double", "bool", "void", "wchar_t", "char8_t", "char16_t",
@@ -310,7 +309,7 @@ def findings(text: str) -> List[Tuple[int, str, str]]:
                                         names if number == 0 else None)
             if not kind:
                 continue
-            if word == "LUMEX_CONSTEXPR_CXX14" and kind != "destructor":
+            if word in CTOR_ONLY and kind == "constructor":
                 continue
             found.append((line, word, kind))
     return found
@@ -326,7 +325,7 @@ def main() -> int:
     parser.add_argument("--dir", type=Path, default=default_root())
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--skip", action="append", default=[],
-                        help="directory not done yet, relative to the "
+                        help="directory to omit, relative to the "
                              "parent of --dir (lumex/core/string)")
     args = parser.parse_args()
 
@@ -338,7 +337,11 @@ def main() -> int:
         text = path.read_text(encoding="utf-8", errors="replace")
         for line, word, kind in findings(text):
             total += 1
-            if word in (RAW, "consteval"):
+            if word == "consteval" and kind == "constructor":
+                advice = "use LUMEX_CONSTEVAL to retain immediate evaluation"
+            elif word == "LUMEX_CONSTEVAL":
+                advice = "a destructor cannot be consteval"
+            elif word in (RAW, "consteval"):
                 advice = ("use LUMEX_CONSTEXPR_CTOR, LUMEX_CONSTEXPR_DTOR or "
                           "the DEFAULTED / VIRTUAL form")
             elif word == "LUMEX_CONSTEXPR_CXX14":

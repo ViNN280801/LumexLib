@@ -16,6 +16,8 @@ struct plain
   plain () {}
   LUMEX_CONSTEXPR_DTOR ~plain () {}
   LUMEX_CONSTEXPR_CTOR explicit plain (int) {}
+  LUMEX_CONSTEVAL explicit plain (double) {}
+  LUMEX_CONSTEXPR_CXX14 plain (short) {}
   plain (plain const &) = default;
   constexpr plain
   make (int) const
