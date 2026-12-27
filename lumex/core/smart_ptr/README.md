@@ -1,6 +1,6 @@
 # LumexSmartPtr: shared_ptr and weak_ptr with an own control block {#lumex_smart_ptr}
 
-`lumex::core::smart_ptr` (target `lumex::smart_ptr`, header-only, requires `lumex::utility`) provides `shared_ptr<T>`, `weak_ptr<T>`, `enable_shared_from_this<T>`, `make_shared`, `allocate_shared`, the four pointer casts, `owner_less`, `get_deleter`, `bad_weak_ptr` and the explicit conversions `from_std` / `to_std` to and from `std::shared_ptr`: the interface of the C++17 `<memory>` smart pointers ([util.smartptr]) from C++11 on, arrays `T[]` and `T[N]` included. They are the module's own classes on every standard and toolchain, never aliases of the `std` ones: the point of the family is its own control block, which the split-count engine of `core/atomic` is built on. `unique ()` (removed in C++20) and the array forms of `make_shared` (C++20) are not provided.
+`lumex::core::smart_ptr` (target `lumex::smart_ptr`, header-only) provides `shared_ptr<T>`, `weak_ptr<T>`, `enable_shared_from_this<T>`, `make_shared`, `allocate_shared`, the four pointer casts, `owner_less`, `get_deleter`, `bad_weak_ptr` and the explicit conversions `from_std` / `to_std` to and from `std::shared_ptr`: the interface of the C++17 `<memory>` smart pointers ([util.smartptr]) from C++11 on, arrays `T[]` and `T[N]` included. They are the module's own classes on every standard and toolchain, never aliases of the `std` ones: the point of the family is its own control block, which the split-count engine of `core/atomic` is built on. `unique ()` (removed in C++20) and the array forms of `make_shared` (C++20) are not provided.
 
 ```cpp
 #include "lumex/core/smart_ptr/LumexSmartPtr"
@@ -20,6 +20,8 @@ std::shared_ptr<Session> standard = sp::to_std (session);     // explicit wrappi
 sp::shared_ptr<Session> back = sp::from_std (standard);       // unwraps to the original
 ```
 
+Debug checks print the failed condition and abort without calling the compiled assertion handler. Defining `NDEBUG` removes the checks. Use the same setting in translation units that share the headers. A CMake installation with `LUMEX_BUILD_UTILITY=OFF` includes the utility headers needed here. When the utility target exists, `lumex::smart_ptr` retains its transitive link for existing 2.x clients.
+
 ## Origin
 
 The interface follows [util.smartptr] of the C++17 draft; the observable behavior of every operation the standard fixes is checked against `std::shared_ptr` on the toolchain (the tests run each scenario on both and compare). The control block is designed from the split reference count of Anthony Williams (the external counter of a lock-free `atomic<shared_ptr>`) and of Folly's `AtomicSharedPtr`: ideas only, no source text of either is copied; `THIRD-PARTY-NOTICES.md` credits them. The two proven corrections to those designs are in the protocol below.
@@ -34,7 +36,7 @@ The interface follows [util.smartptr] of the C++17 draft; the observable behavio
 | `shared/LumexEnableSharedFromThis.hpp` | `enable_shared_from_this` |
 | `shared/LumexBadWeakPtr.hpp` | `bad_weak_ptr` (derives from `std::bad_weak_ptr`) |
 | `make/LumexMakeShared.hpp` | `make_shared`, `allocate_shared` |
-| `interop/LumexSmartPtrStd.hpp` | `from_std`, `to_std` |
+| `interop/LumexSmartPtrStd.hpp` | `from_std`, `to_std`, `weak_from_std`, `weak_to_std`, `weak_adapter` |
 | `ctl/LumexSmartPtrCounter.hpp` | `split_counter`: the packed `{count:32, ext:32}` word |
 | `ctl/LumexSmartPtrCtlBase.hpp` | `ctl_base`: the 32-byte control block |
 | `ctl/LumexSmartPtrCtlKinds.hpp` | `ctl_ptr` (pointer and deleter), `ctl_inplace` (object in the block), `ctl_holder` (out-of-window alias of a strong owner), `ctl_weak_holder` (out-of-window alias of a weak pointer) |
@@ -57,15 +59,38 @@ The names are in `lumex::core::smart_ptr` and nowhere else (`LumexSmartPtrGlobal
 | `get_deleter<D> (p)` | Finds a deleter given to a constructor (not the implicit `delete`, not `make_shared`) |
 | `owner_less<>` | `owner_less<shared_ptr<T>>`, `owner_less<weak_ptr<T>>`, transparent `owner_less<void>` |
 | `from_std (p)`, `to_std (p)` | Explicit wrapping; a round trip returns the original pointer |
+| `weak_from_std (w)`, `weak_to_std (w)` | Return a `weak_adapter` with `expired ()`, `use_count ()` and `lock ()` |
 
 Differences from `std::shared_ptr`, on purpose:
 
 - No implicit conversion to or from `std::shared_ptr`, no mixed comparison, no mixed `owner_before`. `from_std` / `to_std` wrap with an allocation and the result has its own `use_count` and owner.
 - `shared_ptr<T> (Y *)` and `make_shared` reject, with a `static_assert`, a class that derives from `std::enable_shared_from_this` and not from the module's `enable_shared_from_this` (the standard base cannot be set by this class; a class may derive from both, and each family fills its own). `LUMEX_SMART_PTR_ALLOW_STD_ENABLE_SHARED_FROM_THIS` turns the check off.
 - `bad_weak_ptr` is the module's class derived from `std::bad_weak_ptr`.
-- Allocators with fancy pointers are not supported (a `static_assert` says so). `get_deleter` and the unwrapping by `from_std` / `to_std` use a type identity that is per shared library.
-- A weak pointer does not cross the families (lock, convert, make a weak pointer from the result).
+- `get_deleter` and the unwrapping by `from_std` / `to_std` use a type identity that is per shared library.
 - `use_count ()` is `long`; counts are 32 bit (a debug assertion checks 2^31 - 1).
+
+## Weak interoperation
+
+Array interoperation requires `std::shared_ptr<T>::element_type` and `sp::shared_ptr<T>::element_type` to agree. C++17 added standard array support. Some earlier libraries expose `int[]` as the element type of `std::shared_ptr<int[]>`, so its stored pointer has type `int (*)[]`. The module stores `int *`. In such configurations the weak adapter factories exclude these arrays, and shared conversions have the same restriction. The module's own array pointers remain available from C++11.
+
+```cpp
+std::weak_ptr<Session> source = standard;
+auto imported = sp::weak_from_std (source);
+sp::shared_ptr<Session> locked = imported.lock ();
+
+auto exported = sp::weak_to_std (observer);
+std::shared_ptr<Session> other = exported.lock ();
+```
+
+The adapter stores only the source weak pointer. It observes the source control block, including its expiry and owner count. Creating a destination weak pointer from a temporary wrapper would let it expire immediately. A native destination weak pointer needs a destination owner that the caller keeps alive.
+
+`lock ()` first promotes the source atomically. An empty or expired source yields an empty shared pointer without an allocation. A successful promotion preserves the stored pointer, including a null alias with a live owner. Each lock can allocate a separate wrapper and throw `std::bad_alloc`. Unwrapping an existing owner can reuse its original block. Expiry of a source wrapper is final even when another family still owns the object. Exporting through an adapter does not initialize `std::enable_shared_from_this` on the stored pointer.
+
+## Allocator pointers
+
+The allocator passed to `allocate_shared` or a `shared_ptr` constructor can use a fancy pointer. Its rebind to the incomplete block type must expose a pointer whose `operator-> ()` returns the raw block address without accessing an object there. Default construction, copying, assignment and destruction of that pointer must be nonthrowing. Raw allocators must rebind to raw pointers. The stored object pointer returned by `get ()` remains raw.
+
+The block retains the original fancy pointer for deallocation. On a construction failure the allocator receives it back immediately. Otherwise the last weak reference releases the block, independently of the object's destruction. Raw-pointer blocks retain their original layout.
 
 ## Control block
 
