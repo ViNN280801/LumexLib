@@ -21,6 +21,22 @@ namespace field = lumex::core::protocol::field;
 namespace tables = lumex_tests::device_c;
 } // namespace
 
+TEST (LumexProtocolDeviceCMessagesTest,
+      GivenTheCommandEntries_WhenRead_ThenEveryRowHasItsExpectedTiming)
+{
+  dev::timings_t const timings = { dev::timeout ("param_set_fa", 400, 3),
+                                   dev::timeout ("param_get_f4", 400, 3),
+                                   dev::timeout ("param_set_67", 400, 3),
+                                   dev::timeout ("param_get_4b", 400, 3),
+                                   dev::timeout ("param_set_47", 400, 3),
+                                   dev::timeout ("param_get_44", 400, 3),
+                                   dev::stream ("stream_dd", 100),
+                                   dev::timeout ("write_8e", 400) };
+  dev::expect_timings<tables::device_c> (timings);
+  dev::expect_timings<tables::device_c_rx> (timings);
+  dev::expect_timings<tables::c_i2c> ({});
+}
+
 TEST (
     LumexProtocolDeviceCMessagesTest,
     GivenEveryRowOfEveryLayer_WhenItsMessagesAreEncoded_ThenTheIndexAndDispatchFindTheSameRow)
