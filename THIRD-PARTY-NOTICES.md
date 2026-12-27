@@ -2,6 +2,16 @@
 
 LumexLib is released under the MIT license in [LICENSE](LICENSE). It contains code derived from, or ships the sources of, the projects below. Their notices are reproduced or referenced here as their licenses require.
 
+## Checking a distribution
+
+The default installation directory for these notices is `share/LumexLib`. It also contains `licenses.txt`, the text of the LumexLib license, this document and the licenses of the dependencies shipped with the selected modules. Conan includes the same set in its `licenses` directory. The individual inputs are listed in `license-files.sha256`. Its first line records the checksum of the list so that the collector detects missing entries.
+
+Run `cmake -Dcheck=ON -P collect_licenses.cmake` in that directory to check the inputs and the collection. Run `cmake -P collect_licenses.cmake` to rebuild `licenses.txt` or pass `-Doutput=<file>` before `-P` to write a separate copy. These commands use CMake 3.16 or later and work without a source checkout.
+
+Package each build in an empty installation prefix or distribution directory. A repeat installation can leave earlier libraries, headers and documentation in place. Keeping their notices requires the same installation layout and the previous `license-files.sha256` manifest with its original inputs. Always start in an empty directory when changing the layout or replacing an older package that lacks this inventory.
+
+Linux releases and MinGW archives add notices for compiler libraries copied into the package. To use custom texts, set `LUMEX_RUNTIME_LICENSE_DIR` in the packaging environment and provide a complete text for each copied runtime, named after the library with `.txt` appended. For example, use `libstdc++.so.6.txt` for `libstdc++.so.6`.
+
 ## pugixml
 
 The XML module (`lumex/xml/`, the `lumex::xml` target) is derived from pugixml (https://github.com/zeux/pugixml): the DOM classes, the parser and writers, and the XPath implementation with its allocator. The XML code is compiled into the LumexXml library, so this notice goes with every copy of LumexLib.
@@ -22,7 +32,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## JSON for Modern C++ (nlohmann/json) 3.12.0
 
-Vendored as a single header in `3rdparty/nlohmann/json.hpp` (MIT, Copyright (c) 2013-2025 Niels Lohmann); the notice is in the header itself. It is used by field reflection, the JSON logger configuration and `LumexSettingsJSON`, and is not installed with LumexLib: a consumer supplies its own copy.
+The JSON settings implementation and the logger with JSON configuration compile code from `3rdparty/nlohmann/json.hpp`. Packages containing those binaries include the MIT notices in `licenses/nlohmann/MIT.txt`. The header uses integer sequence templates from Google Abseil for C++11. Their copyright notice and the Apache License 2.0 are in `licenses/nlohmann/Abseil.txt` and `licenses/nlohmann/Apache-2.0.txt`. The header itself is not installed. Consumers of header-only JSON facilities supply their own copy.
+
+## HTML documentation
+
+When Doxygen's JavaScript assets are installed, `licenses/doxygen/JavaScript.txt` collects their notices, including the plugins bundled in `jquery.js`. The comments also remain in the original scripts.
 
 ## GoogleTest 1.12.1 and 1.18.0
 
