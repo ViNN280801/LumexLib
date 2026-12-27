@@ -19,8 +19,8 @@
 # directory for targets of the subdirectories, and add_custom_command (TARGET)
 # only accepts a target of the calling directory. So cmake/PublishDistr.cmake
 # and cmake/InstallBuildInfo.cmake call this over the files they ship. The
-# report is kept while it is newer than every library; a failure is a warning,
-# never a failed build.
+# report is kept while it is newer than every library and the requested
+# optimization settings. Report generation failures produce a warning.
 
 # lumex_build_info_python_problem(<out> <found> <version>)
 #
@@ -52,7 +52,8 @@ function(lumex_write_build_info utils_dir source_dir binary_dir python output)
   endif()
   set(_files)
   set(_current TRUE)
-  if(NOT EXISTS "${output}")
+  set(_options "${binary_dir}/LumexLib-build-info-options.txt")
+  if(NOT EXISTS "${output}" OR (EXISTS "${_options}" AND "${_options}" IS_NEWER_THAN "${output}"))
     set(_current FALSE)
   endif()
   foreach(_file IN LISTS ARGN)
@@ -60,9 +61,8 @@ function(lumex_write_build_info utils_dir source_dir binary_dir python output)
       continue()
     endif()
     list(APPEND _files "${_file}")
-    # publish_distr runs on every build: a report newer than every library is
-    # current (a change of flags relinks the library; the context files are
-    # rewritten by every configure and are no measure).
+    # The context files are rewritten by every configure, so their timestamps
+    # cannot tell us whether this build changed.
     if(_current AND "${_file}" IS_NEWER_THAN "${output}")
       set(_current FALSE)
     endif()
