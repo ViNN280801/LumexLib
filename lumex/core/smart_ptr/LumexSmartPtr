@@ -42,7 +42,8 @@
  * @brief Smart pointer module: `shared_ptr`, `weak_ptr`,
  * `enable_shared_from_this`, `make_shared`, `allocate_shared`, the pointer
  * casts, `owner_less`, `bad_weak_ptr` and the explicit conversions to and
- * from `std::shared_ptr`, with the module's own control block.
+ * from `std::shared_ptr`, including the weak adapters `weak_from_std` and
+ * `weak_to_std`.
  * @details Link <tt>%lumex::smart_ptr</tt> (header-only). Works from C++11.
  * The classes have the interface of the C++17 `std::shared_ptr` family
  * (arrays included; the array forms of `make_shared` of C++20 are not

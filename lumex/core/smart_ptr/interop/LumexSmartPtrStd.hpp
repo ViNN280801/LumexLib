@@ -59,20 +59,24 @@
  *
  * Unwrapping needs the module's header on both sides and the same copy of
  * the header-only code (the identity of the wrapper is a per-library type
- * identity). Weak pointers do not cross: lock first, convert, and make the
- * weak pointer from the result.
+ * identity). `weak_from_std` and `weak_to_std` keep a source weak pointer
+ * and convert its owner only when `lock ()` succeeds. For array types,
+ * conversions require matching `element_type` in both shared pointer
+ * families. Standard libraries provide this from C++17.
  */
 #ifndef LUMEX_CORE_SMART_PTR_INTEROP_SMART_PTR_STD_HPP
 #define LUMEX_CORE_SMART_PTR_INTEROP_SMART_PTR_STD_HPP
 
 #include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "lumex/core/smart_ptr/ctl/LumexSmartPtrCtlKinds.hpp"
 #include "lumex/core/smart_ptr/detail/LumexSmartPtrAccess.hpp"
 #include "lumex/core/smart_ptr/detail/LumexSmartPtrTraits.hpp"
 #include "lumex/core/smart_ptr/shared/LumexSharedPtr.hpp"
+#include "lumex/core/smart_ptr/weak/LumexWeakPtr.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -234,6 +238,100 @@ to_std (shared_ptr<T> const &p)
   return std::shared_ptr<T> (
       stored, detail::lumex_owner_deleter (
                   shared_ptr<void> (p, static_cast<void *> (nullptr))));
+}
+
+namespace detail
+{
+template <class T>
+shared_ptr<T>
+convert_locked_owner (std::shared_ptr<T> owner)
+{
+  return ::lumex::core::smart_ptr::from_std (std::move (owner));
+}
+
+template <class T>
+std::shared_ptr<T>
+convert_locked_owner (shared_ptr<T> const &owner)
+{
+  // Wrap only the control block, then alias the stored pointer. Concurrent
+  // locks must never initialize std::enable_shared_from_this on the pointee.
+  shared_ptr<void> const erased (owner, nullptr);
+  return std::shared_ptr<T> (to_std (erased), owner.get ());
+}
+
+template <class Weak>
+using adapted_owner = decltype (detail::convert_locked_owner (
+    std::declval<Weak const &> ().lock ()));
+
+template <class Weak>
+using matching_elements = std::is_same<
+    typename decltype (std::declval<Weak const &> ().lock ())::element_type,
+    typename adapted_owner<Weak>::element_type>;
+} // namespace detail
+
+/**
+ * @brief Observes a source owner and promotes it into the other family.
+ * @tparam Weak A `std::weak_ptr<T>` or a `weak_ptr<T>` of this module.
+ * @details The adapter retains only a weak reference. Counts and expiry
+ * refer to the source control block, even when it belongs to a wrapper.
+ * Two successful locks can create separate destination control blocks.
+ */
+template <class Weak> class weak_adapter
+{
+  static_assert (detail::matching_elements<Weak>::value,
+                 "smart_ptr: weak adapters require matching element_type "
+                 "in both shared pointer families");
+  Weak source_;
+
+public:
+  /// Copies the weak reference without promoting it.
+  explicit weak_adapter (Weak const &source) LUMEX_NOEXCEPT : source_ (source)
+  {
+  }
+
+  /// The number of owners in the source family.
+  long
+  use_count () const LUMEX_NOEXCEPT
+  {
+    return source_.use_count ();
+  }
+
+  /// True if the source is empty or has expired.
+  bool
+  expired () const LUMEX_NOEXCEPT
+  {
+    return source_.expired ();
+  }
+
+  /**
+   * @brief Locks the source once and converts the resulting shared pointer.
+   * @return An empty owner on failure, otherwise a shared pointer in the
+   * other family with the same stored pointer, including a null alias.
+   * @throws std::bad_alloc If wrapping a live owner fails.
+   */
+  detail::adapted_owner<Weak>
+  lock () const
+  {
+    return detail::convert_locked_owner (source_.lock ());
+  }
+};
+
+/// Observes @p source and returns a `shared_ptr<T>` on promotion.
+template <class T>
+typename std::enable_if<detail::matching_elements<std::weak_ptr<T>>::value,
+                        weak_adapter<std::weak_ptr<T>>>::type
+weak_from_std (std::weak_ptr<T> const &source) LUMEX_NOEXCEPT
+{
+  return weak_adapter<std::weak_ptr<T>> (source);
+}
+
+/// Observes @p source and returns a `std::shared_ptr<T>` on promotion.
+template <class T>
+typename std::enable_if<detail::matching_elements<weak_ptr<T>>::value,
+                        weak_adapter<weak_ptr<T>>>::type
+weak_to_std (weak_ptr<T> const &source) LUMEX_NOEXCEPT
+{
+  return weak_adapter<weak_ptr<T>> (source);
 }
 } // namespace smart_ptr
 } // namespace core
