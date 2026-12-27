@@ -17,6 +17,26 @@
 
 namespace sp = lumex::core::smart_ptr;
 
+#if defined(LUMEX_SP_BAD_CASE) && LUMEX_SP_BAD_CASE == 32
+template <class T> class throwing_pointer
+{
+public:
+  throwing_pointer () noexcept (false) {}
+  T *operator->() const noexcept;
+};
+
+template <class T> class unsafe_allocator
+{
+public:
+  using value_type = T;
+  using pointer = throwing_pointer<T>;
+  unsafe_allocator () = default;
+  template <class U> unsafe_allocator (unsafe_allocator<U> const &) noexcept {}
+  pointer allocate (std::size_t);
+  void deallocate (pointer, std::size_t) noexcept;
+};
+#endif
+
 namespace
 {
 class Animal
@@ -219,6 +239,9 @@ main ()
   // get_deleter needs the deleter type explicitly.
   sp::shared_ptr<int> p (new int (1));
   sink (sp::get_deleter (p));
+#elif LUMEX_SP_BAD_CASE == 32
+  // Block storage must retain its allocation pointer without throwing.
+  sink (sp::allocate_shared<int> (unsafe_allocator<int> (), 1));
 #else
 #error "LUMEX_SP_BAD_CASE is not one of the cases"
 #endif
