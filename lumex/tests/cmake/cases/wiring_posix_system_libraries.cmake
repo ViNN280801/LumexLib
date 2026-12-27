@@ -65,7 +65,12 @@ _require_text("conanfile.py" "utility.system_libs.append(\"pthread\")")
 _require_text("conanfile.py" "utility.system_libs.append(\"dl\")")
 _require_text("conanfile.py" "exceptions.system_libs.append(\"dl\")")
 _require_text("conanfile.py" "logger.system_libs.append(\"dl\")")
-_require_text("conanfile.py" "logger.system_libs.append(\"pthread\")")
+_require_regex("conanfile.py"
+    "logger = self\\._component\\([ \t\r\n]*\"applied_logger\", \"logger\","
+    "the Conan logger component is not applied_logger")
+_require_regex("conanfile.py"
+    "if not windows:[ \t\r\n]*(#[^\n]*\n[ \t]*)*logger\\.system_libs\\.append\\(\"pthread\"\\)"
+    "applied_logger must expose pthread on non-Windows platforms")
 
 # An example that starts std::thread itself must link Threads::Threads (the
 # logger workflow failed with undefined pthread_create on glibc 2.28), and
