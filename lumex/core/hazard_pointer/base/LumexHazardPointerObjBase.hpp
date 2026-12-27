@@ -136,6 +136,8 @@ template <class D> struct is_final_class
 #endif
 };
 
+template <class D> bool const is_final_class<D>::value;
+
 // Holds the deleter; an empty deleter takes no space.
 template <class D, bool = std::is_empty<D>::value && !is_final_class<D>::value>
 class deleter_storage

@@ -146,6 +146,8 @@ template <class Y> struct is_std_esft_only
                         esft_none_t>::value;
 };
 
+template <class Y> bool const is_std_esft_only<Y>::value;
+
 /**
  * @brief Rejects, with a `static_assert`, a class that derives from
  * `std::enable_shared_from_this` and not from the module's own base.

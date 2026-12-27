@@ -124,6 +124,8 @@ template <class T> struct is_final_class
 #endif
 };
 
+template <class T> bool const is_final_class<T>::value;
+
 /**
  * @brief Stores a `T` that is usually empty (a deleter, an allocator).
  * @details The primary template holds a member. The specialization for an
