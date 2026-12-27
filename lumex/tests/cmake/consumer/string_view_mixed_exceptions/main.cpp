@@ -1,8 +1,12 @@
 // Built with exceptions: at () must throw std::out_of_range and operator<<
-// must set the badbit, whichever unit the linker meets first.
+// must set the badbit. The same access in lib.cpp must terminate in either
+// link order.
 // Exit code 0 on success.
 #include <cstdio>
+#include <cstdlib>
+#include <exception>
 #include <ostream>
+#include <sstream>
 #include <stdexcept>
 #include <streambuf>
 
@@ -28,29 +32,45 @@ struct failing_buf : std::streambuf
     throw std::runtime_error ("buffer");
   }
 };
+
+// Installed only for the last call. An uncaught out_of_range from the
+// throwing copy would also terminate, but with an exception in flight.
+[[noreturn]] void
+terminate_handler ()
+{
+  if (std::current_exception ())
+    {
+      std::fputs ("lib_at threw an exception\n", stderr);
+      std::_Exit (1);
+    }
+  std::puts ("string_view mixed_exceptions: ok");
+  std::fflush (stdout);
+  std::_Exit (0);
+}
 } // namespace
 
 int
-main (int argc, char **)
+main ()
 {
   using lumex::core::string_view::view::lumex_string_view;
   int failures = 0;
   lumex_string_view const view ("abc");
-  if (argc > 5) // never taken: only keeps the call of the other unit linked
+  std::ostringstream sink;
+  lib_print (sink, view);
+  if (sink.str () != "abc")
     {
-      failing_buf unused;
-      std::ostream sink (&unused);
-      lib_print (sink, view);
+      std::fputs ("lib_print failed\n", stderr);
+      ++failures;
     }
-  if (lib_first (view) != 'a')
+  if (lib_at (view, 0) != 'a')
     {
-      std::fputs ("lib_first failed\n", stderr);
+      std::fputs ("lib_at failed\n", stderr);
       ++failures;
     }
   bool threw = false;
   try
     {
-      LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (view.at (99));
+      LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (view.at (view.size ()));
     }
   catch (std::out_of_range const &)
     {
@@ -77,7 +97,11 @@ main (int argc, char **)
       std::fputs ("operator<< did not set the badbit\n", stderr);
       ++failures;
     }
-  if (failures == 0)
-    std::puts ("string_view mixed_exceptions: ok");
-  return failures == 0 ? 0 : 1;
+  if (failures != 0)
+    return 1;
+
+  std::set_terminate (terminate_handler);
+  lib_at (view, view.size ());
+  std::fputs ("lib_at returned for an out-of-range index\n", stderr);
+  return 1;
 }

@@ -1,14 +1,12 @@
 // Built with -fno-exceptions (see CMakeLists.txt): uses at () and operator<<.
-#include <sstream>
-
-#include "lumex/core/string_view/LumexStringView"
-
 #include "lib.hpp"
 
+// Keep the call in this translation unit, outside any shared inline helper.
 char
-lib_first (lumex::core::string_view::view::lumex_string_view view)
+lib_at (lumex::core::string_view::view::lumex_string_view view,
+        std::size_t index)
 {
-  return view.empty () ? '\0' : view.at (0);
+  return view.at (index);
 }
 
 void
