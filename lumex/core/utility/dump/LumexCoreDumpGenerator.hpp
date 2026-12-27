@@ -101,6 +101,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include <atomic>
@@ -1099,6 +1100,12 @@ public:
   core_dump_generator &operator= (core_dump_generator &&) = delete;
   ~core_dump_generator () LUMEX_NOEXCEPT
   {
+    // Stop new handlers before the directory and snapshot storage are
+    // destroyed. A unique_ptr may clear its pointer before calling delete.
+    if (s_instance && s_instance.get () != this)
+      return;
+    s_initialized.store (false, std::memory_order_release);
+    s_activeSnapshot.store (nullptr, std::memory_order_release);
 #if (LUMEX_OS_IS_UNIX() || LUMEX_OS_IS_ANDROID())
     // Stop instant systemd monitor thread
     if (s_monitorThread.joinable ())
@@ -1141,8 +1148,7 @@ public:
    * @note A successful call also fills the instance: its directory, its
    * configuration and its initialized flag are those of the static state, so
    * `instance ().get_instance_dump_directory ()` equals `get_dump_directory
-   * ()` and `instance ().is_instance_initialized ()` is `true` (the instance
-   * object itself is created by the first `instance ()` call).
+   * ()` and `instance ().is_instance_initialized ()` is `true`.
    */
   static void initialize (std::string const &dumpDirectory = "",
                           DumpType dumpType = DumpType::DEFAULT_AUTO,
@@ -1227,12 +1233,8 @@ public:
   /**
    * @brief Get the singleton instance
    *
-   * @details The first call creates the instance and fills it from the static
-   * state that `initialize ()` set: the dump directory, the configuration and
-   * the initialized flag, so the instance API (`get_instance_dump_directory`,
-   * `get_instance_configuration`, `is_instance_initialized`,
-   * `get_optional_dump_directory`, `generate_instance_dump`) works at once.
-   * `set_dump_type ()` refreshes the configuration of an existing instance.
+   * @details `initialize ()` creates the instance before starting the monitor.
+   * It owns shutdown even when the application only uses static functions.
    * @return Reference to the singleton instance
    * @note This method is thread-safe
    * @throws std::runtime_error if not initialized
@@ -1385,17 +1387,16 @@ public:
   // Instance methods for better encapsulation
   /**
    * @brief Get the dump directory for this instance
-   * @return The dump directory that `initialize ()` set (the instance holds a
-   * copy of it)
-   * @note This method is thread-safe
+   * @return The directory set by `initialize ()`. It stays unchanged until
+   * the generator is destroyed, including across calls to `set_dump_type ()`.
    */
   std::string const &get_instance_dump_directory () const noexcept;
 
   /**
    * @brief Get the current configuration for this instance
-   * @return The configuration of the static state, as `initialize ()` set it
-   * and `set_dump_type ()` last replaced it (the instance holds a copy of it)
-   * @note This method is thread-safe
+   * @return An immutable snapshot valid until the generator is destroyed.
+   * @note Concurrent calls to `set_dump_type ()` leave the returned object
+   * unchanged. Call again to obtain the latest configuration.
    */
   dump_configuration const &get_instance_configuration () const noexcept;
 
@@ -1426,9 +1427,7 @@ public:
   bool generate_instance_dump (std::string const &reason,
                                std::error_code &errorCode) noexcept;
 
-  // Template overloads for any type that converts implicitly to `std::string`
-  // (from C++17 also to `std::string_view`); the same SFINAE constraint as
-  // the setters of `dump_configuration`, in every standard.
+  // Apply the same string constraints as the setters of `dump_configuration`.
   template <typename T,
             typename std::enable_if<
                 traits::string::is_string_convertible<T>::value, int>::type
@@ -1526,9 +1525,7 @@ public:
   }
 
 private:
-  // Private constructor for singleton pattern: an instance that is not filled
-  // yet (nothing in the library constructs one: instance () goes through
-  // _create_instance ()).
+  // An uninitialized instance.
   core_dump_generator () = default;
 
   // Private constructor with initialization: an instance that holds a copy of
@@ -1543,23 +1540,23 @@ private:
   /**
    * @brief Creates the instance from the static state and stores it in
    * `s_instance`.
-   * @details The directory (`s_dumpDirectory`) and the configuration
-   * (`s_currentConfig`) are copied under `s_mutex`, and the instance is marked
-   * initialized. `instance ()` calls it once; it installs no handler and
-   * touches no system file.
+   * @details The caller holds `s_mutex`. This step installs no handlers.
    */
   static void _create_instance ();
 
   /**
-   * @brief Copies the static state into the existing instance, if there is
-   * one.
-   * @details Called by `initialize ()` and `set_dump_type ()` after they wrote
-   * `s_dumpDirectory` and `s_currentConfig`, with `s_mutex` held (the caller's
-   * lock; the function takes only the mutex of the instance, so the lock order
-   * is always `s_mutex`, then the instance mutex). Does nothing before
-   * `instance ()` created the object, which then copies the state itself.
+   * @brief Refreshes the unpublished instance when initialization is retried.
+   * @details The caller holds `s_mutex`. Once published, the initial
+   * configuration and directory must stay immutable.
    */
   static void _refresh_instance ();
+
+  // Prepare the owner of shutdown and the initial snapshot under s_mutex
+  // before any platform handler or monitor can start.
+  static dump_configuration const &_prepare_instance ();
+
+  // Copy while locked for DEFAULT_AUTO. Let the caller handle copy failures.
+  static dump_configuration _configuration_for_dump (DumpType type);
 
   // Member variables
   LUMEX_DUMP_DATA_API static std::unique_ptr<core_dump_generator> s_instance;
@@ -1574,6 +1571,12 @@ private:
   LUMEX_DUMP_DATA_API static bool s_initialized;
 #endif
   LUMEX_DUMP_DATA_API static dump_configuration s_currentConfig;
+  // DEFAULT_AUTO is reserved for the initial snapshot. All later requests
+  // resolve to concrete types. Every published node outlives the instance.
+  LUMEX_DUMP_DATA_API static std::map<DumpType, dump_configuration>
+      s_typeSnapshots;
+  LUMEX_DUMP_DATA_API static std::atomic<dump_configuration const *>
+      s_activeSnapshot;
   LUMEX_DUMP_DATA_API static std::string s_originalCorePattern;
 
 #if (LUMEX_OS_IS_UNIX() || LUMEX_OS_IS_ANDROID())
@@ -2115,6 +2118,8 @@ core_dump_generator::initialize (dump_configuration const &config,
                           + " bytes",
                       false);
 
+      auto const &initial = _prepare_instance ();
+
       // Initialize platform-specific handlers
       _platform_initialize ();
 
@@ -2122,16 +2127,12 @@ core_dump_generator::initialize (dump_configuration const &config,
       if (handleExceptions)
         _setup_exception_handling ();
 
-      // Set initialized flag with release semantics to ensure all previous
-      // operations are visible
+      s_activeSnapshot.store (&initial, std::memory_order_release);
 #if __cplusplus >= 201103L
       s_initialized.store (true, std::memory_order_release);
 #else
       s_initialized = true;
 #endif
-      // The instance holds a copy of the directory and the configuration: put
-      // the state that was just written into it (s_mutex is held).
-      _refresh_instance ();
       _log_message ("CoreDumpGenerator initialized successfully", false);
     }
   catch (std::exception const &exc)
@@ -2154,23 +2155,15 @@ inline core_dump_generator &
 core_dump_generator::instance ()
 {
 #if __cplusplus >= 201103L
-  // Double-checked locking pattern for thread safety
   if (!s_initialized.load (std::memory_order_acquire))
     throw std::runtime_error (
         "CoreDumpGenerator not initialized. Call initialize() first.");
 
-  std::call_once (
-      s_initFlag,
-      [] ()
-        {
-          // Additional check inside call_once for extra safety
-          if (!s_initialized.load (std::memory_order_acquire))
-            throw std::runtime_error (
-                "CoreDumpGenerator not initialized. Call initialize() first.");
-          // The instance is built from the state initialize () wrote, so its
-          // directory, configuration and initialized flag are set.
-          _create_instance ();
-        });
+  // Older callers may initialize only the static state. Keep the same lock
+  // order as initialize () when creating the instance on their behalf.
+  std::lock_guard<std::mutex> lock (s_mutex);
+  if (!s_instance)
+    std::call_once (s_initFlag, _create_instance);
 #else
   // C++98/03 fallback - not thread-safe
   if (!s_instance)
@@ -2208,14 +2201,14 @@ core_dump_generator::generate_dump (std::string const &reason,
         "CoreDumpGenerator not initialized. Call initialize() first.");
 #endif
 
+  if (!dump_factory::is_supported (dumpType))
+    throw std::invalid_argument ("Dump type not supported on this platform");
+
   try
     {
-      dump_configuration config = s_currentConfig;
-      if (dumpType != DumpType::DEFAULT_AUTO)
-        {
-          config = dump_factory::create_configuration (dumpType);
-          config.set_directory (s_dumpDirectory); // Preserve current directory
-        }
+      dump_configuration const config = _configuration_for_dump (dumpType);
+      if (!dump_factory::is_supported (config.get_type ()))
+        return false;
 
       std::string filename = _generate_dump_filename (config.get_type ());
       _log_message ("Generating dump: " + reason, false);
@@ -2252,6 +2245,9 @@ core_dump_generator::generate_dump (dump_configuration const &config,
     throw std::runtime_error (
         "CoreDumpGenerator not initialized. Call initialize() first.");
 #endif
+
+  if (!dump_factory::is_supported (config.get_type ()))
+    return false;
 
   try
     {
@@ -2310,11 +2306,11 @@ core_dump_generator::generate_dump (std::string const &reason,
           return false;
         }
 
-      dump_configuration config = s_currentConfig;
-      if (dumpType != DumpType::DEFAULT_AUTO)
+      dump_configuration const config = _configuration_for_dump (dumpType);
+      if (!dump_factory::is_supported (config.get_type ()))
         {
-          config = dump_factory::create_configuration (dumpType);
-          config.set_directory (s_dumpDirectory); // Preserve current directory
+          errorCode = std::make_error_code (std::errc::invalid_argument);
+          return false;
         }
 
       std::string filename = _generate_dump_filename (config.get_type ());
@@ -2356,15 +2352,27 @@ core_dump_generator::generate_dump (std::string const &reason,
 inline std::string
 core_dump_generator::get_dump_directory () noexcept
 {
-  return s_dumpDirectory; // s_dumpDirectory is only modified during
-                          // initialization, which is single-threaded
+  std::lock_guard<std::mutex> lock (s_mutex);
+  return s_dumpDirectory;
 }
 
 inline dump_configuration
 core_dump_generator::get_current_configuration () noexcept
 {
-  return s_currentConfig; // s_currentConfig is only modified during
-                          // initialization, which is single-threaded
+  return _configuration_for_dump (DumpType::DEFAULT_AUTO);
+}
+
+inline dump_configuration
+core_dump_generator::_configuration_for_dump (DumpType type)
+{
+  if (type == DumpType::DEFAULT_AUTO)
+    {
+      std::lock_guard<std::mutex> lock (s_mutex);
+      return s_currentConfig;
+    }
+  dump_configuration config = dump_factory::create_configuration (type);
+  config.set_directory (s_dumpDirectory);
+  return config;
 }
 
 inline bool
@@ -2388,22 +2396,40 @@ core_dump_generator::set_dump_type (DumpType dumpType)
       return false;
     }
 
-  s_currentConfig = dump_factory::create_configuration (dumpType);
-  s_currentConfig.set_directory (
-      s_dumpDirectory); // Preserve current directory
-  _refresh_instance ();
+  DumpType const type = dumpType == DumpType::DEFAULT_AUTO
+                            ? dump_factory::get_default_dump_type ()
+                            : dumpType;
+  auto snapshot = s_typeSnapshots.find (type);
+  if (snapshot == s_typeSnapshots.end ())
+    {
+      auto config = dump_factory::create_configuration (type);
+      config.set_directory (s_dumpDirectory);
+      snapshot = s_typeSnapshots.emplace (type, std::move (config)).first;
+    }
+  s_currentConfig = dump_configuration (snapshot->second);
+  s_activeSnapshot.store (&snapshot->second, std::memory_order_release);
+  if (s_instance)
+    s_instance->_invalidate_cache ();
   return true;
 }
 
 inline void
 core_dump_generator::_create_instance ()
 {
-  // One critical section for the copy and the assignment, so that a
-  // set_dump_type () that runs meanwhile cannot leave the new instance with
-  // the configuration it replaced.
-  std::lock_guard<std::mutex> lock (s_mutex);
   s_instance.reset (
       new core_dump_generator (s_dumpDirectory, s_currentConfig));
+}
+
+inline dump_configuration const &
+core_dump_generator::_prepare_instance ()
+{
+  if (s_instance)
+    _refresh_instance ();
+  else
+    std::call_once (s_initFlag, _create_instance);
+  auto &initial = s_typeSnapshots[DumpType::DEFAULT_AUTO];
+  initial = s_currentConfig;
+  return initial;
 }
 
 inline void
@@ -2420,9 +2446,8 @@ core_dump_generator::_refresh_instance ()
 inline DumpType
 core_dump_generator::get_current_dump_type () noexcept
 {
-  return s_currentConfig
-      .get_type (); // s_currentConfig is only modified during
-                    // initialization, which is single-threaded
+  std::lock_guard<std::mutex> lock (s_mutex);
+  return s_currentConfig.get_type ();
 }
 
 inline void
@@ -2562,8 +2587,8 @@ core_dump_generator::get_instance_dump_directory () const noexcept
 inline dump_configuration const &
 core_dump_generator::get_instance_configuration () const noexcept
 {
-  std::lock_guard<std::mutex> lock (m_instanceMutex);
-  return m_currentConfig;
+  auto const *snapshot = s_activeSnapshot.load (std::memory_order_acquire);
+  return snapshot ? *snapshot : m_currentConfig;
 }
 
 inline bool
@@ -2576,28 +2601,15 @@ core_dump_generator::is_instance_initialized () const noexcept
 inline bool
 core_dump_generator::generate_instance_dump (std::string const &reason)
 {
-  std::lock_guard<std::mutex> lock (m_instanceMutex);
-
-  if (!m_isInitialized)
-    return false;
-
-  try
-    {
-      return generate_dump (reason, m_currentConfig.get_type ());
-    }
-  catch (...)
-    {
-      return false;
-    }
+  std::error_code code;
+  return generate_instance_dump (reason, code);
 }
 
 inline bool
 core_dump_generator::generate_instance_dump (
     std::string const &reason, std::error_code &errorCode) noexcept
 {
-  std::lock_guard<std::mutex> lock (m_instanceMutex);
-
-  if (!m_isInitialized)
+  if (!is_instance_initialized ())
     {
       errorCode = std::make_error_code (std::errc::invalid_argument);
       return false;
@@ -2605,7 +2617,8 @@ core_dump_generator::generate_instance_dump (
 
   try
     {
-      return generate_dump (reason, m_currentConfig.get_type (), errorCode);
+      return generate_dump (reason, get_instance_configuration ().get_type (),
+                            errorCode);
     }
   catch (...)
     {
@@ -2662,7 +2675,7 @@ core_dump_generator::_update_cache () const noexcept
   std::lock_guard<std::mutex> lock (m_instanceMutex);
   if (!m_cacheValid)
     {
-      m_cachedDumpType = m_currentConfig.get_type ();
+      m_cachedDumpType = get_instance_configuration ().get_type ();
       m_cachedDumpDirectory = m_dumpDirectory;
       m_cachedDumpTypeValid = true;
       m_cachedDumpDirectoryValid = true;
@@ -2876,6 +2889,10 @@ inline LONG WINAPI
 core_dump_generator::_windows_exception_handler (
     EXCEPTION_POINTERS *pExInfo) noexcept
 {
+  auto const *snapshot = s_activeSnapshot.load (std::memory_order_acquire);
+  if (!snapshot)
+    return EXCEPTION_CONTINUE_SEARCH;
+
   HANDLE hFile = INVALID_HANDLE_VALUE; // Initialize to invalid handle for
                                        // RAII-style cleanup
 
@@ -2888,8 +2905,8 @@ core_dump_generator::_windows_exception_handler (
 
       // Generate filename using thread-safe time formatting with dump type
       std::string timeStr = format_time ("%d.%m.%Y.%H.%M.%S");
-      std::string dumpTypeStr
-          = dump_type_to_string (s_currentConfig.get_type ());
+      DumpType const selected = snapshot->get_type ();
+      std::string dumpTypeStr = dump_type_to_string (selected);
 
       // Sanitize time string to prevent command injection
       std::string sanitizedTimeStr;
@@ -3009,8 +3026,7 @@ core_dump_generator::_windows_exception_handler (
       eInfo.ClientPointers = FALSE;
 
       // Get dump type using centralized mapping
-      MINIDUMP_TYPE dumpType
-          = _get_minidump_type (s_currentConfig.get_type ());
+      MINIDUMP_TYPE dumpType = _get_minidump_type (selected);
 
       // Validate dump type flags
       if (!_is_valid_minidump_type (dumpType))
@@ -4675,39 +4691,22 @@ core_dump_generator::_setup_exception_handling ()
 inline void
 core_dump_generator::_unhandled_exception_handler ()
 {
+  auto const *snapshot = s_activeSnapshot.load (std::memory_order_acquire);
+  if (!snapshot)
+    std::abort ();
+
   try
     {
       _log_message ("Unhandled C++ exception detected", true);
 
-      // Generate dump for the exception with proper synchronization
-      // Use atomic load to safely check initialization status
-#if __cplusplus >= 201103L
-      bool isInitialized = s_initialized.load (std::memory_order_acquire);
-#else
-      bool isInitialized = s_initialized;
-#endif
-
-      if (isInitialized)
-        {
-          // Create a local copy of configuration to avoid accessing
-          // potentially destroyed static data
-          dump_configuration localConfig = s_currentConfig;
-          std::string filename
-              = _generate_dump_filename ("unhandled_exception");
-          _log_message ("Generating exception dump: " + filename, false);
+      std::string filename = _generate_dump_filename ("unhandled_exception");
+      _log_message ("Generating exception dump: " + filename, false);
 
 #if LUMEX_OS_IS_WINDOWS()
-          _create_windows_dump (filename, localConfig);
+      _create_windows_dump (filename, *snapshot);
 #elif (LUMEX_OS_IS_UNIX() || LUMEX_OS_IS_ANDROID())
-          _generate_core_dump ();
+      _generate_core_dump ();
 #endif
-        }
-      else
-        {
-          _log_message (
-              "CoreDumpGenerator not initialized, skipping dump generation",
-              true);
-        }
     }
   catch (...)
     {

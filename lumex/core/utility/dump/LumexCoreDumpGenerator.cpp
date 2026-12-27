@@ -38,6 +38,10 @@
  */
 
 #define LUMEX_IMPLEMENTATION
+#include <atomic>
+#include <map>
+#include <memory>
+
 #include "lumex/core/utility/dump/LumexCoreDumpGenerator.hpp"
 
 #if defined(__clang__)
@@ -82,7 +86,6 @@ namespace dump
 // a C++17 inline variable defined in one translation unit only is emitted
 // there only when that unit odr-uses it, and ELF shared libraries then
 // export no symbol for the constant-initialized members.
-std::unique_ptr<core_dump_generator> core_dump_generator::s_instance = nullptr;
 std::size_t const core_dump_generator::KB_32;
 std::size_t const core_dump_generator::KB_64;
 std::size_t const core_dump_generator::KB_128;
@@ -104,6 +107,10 @@ bool core_dump_generator::s_initialized = false;
 #endif
 std::string core_dump_generator::s_originalCorePattern;
 dump_configuration core_dump_generator::s_currentConfig;
+std::map<DumpType, dump_configuration> core_dump_generator::s_typeSnapshots;
+std::atomic<dump_configuration const *> core_dump_generator::s_activeSnapshot{
+  nullptr
+};
 
 std::map<int, void (*) (int)> core_dump_generator::s_customSignalHandlers;
 std::mutex core_dump_generator::s_customHandlersMutex;
@@ -232,6 +239,10 @@ std::map<DumpType, std::size_t> const dump_factory::s_estimatedSizes = {
   { DumpType::DEFAULT_UNIX, 0 },
   { DumpType::DEFAULT_AUTO, 0 }
 };
+
+// Destruction runs in reverse definition order. The generator must join
+// the monitor and restore the original core pattern while both still exist.
+std::unique_ptr<core_dump_generator> core_dump_generator::s_instance = nullptr;
 
 } // namespace dump
 } // namespace utility
