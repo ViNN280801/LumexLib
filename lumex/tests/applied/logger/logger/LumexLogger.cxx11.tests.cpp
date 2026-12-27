@@ -23,18 +23,21 @@
 // `get_applied_config_view()`), always saving and restoring any global
 // singleton state a test touches so test order never matters.
 
+#include <array>
+#include <cstdint>
 #include <memory>
+#include <ostream>
 #include <string>
 #include <type_traits>
 #include <unordered_set>
-
-#include <cstdint>
+#include <utility>
 
 #include <gtest/gtest.h>
 
 #include "lumex/applied/logger/LumexLogger"
 #include "lumex/applied/logger/config/LumexLoggerConfigFormat.hpp"
 #include "lumex/core/utility/assert/LumexAssert.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -119,6 +122,134 @@ TEST (FunctionNameModeTest, HasFourDistinctModesIncludingNormal)
 }
 
 // --- logger_stringify (hygienic, prefixed name - item 3 of the migration) --
+
+namespace
+{
+struct unprintable_t
+{
+};
+
+struct rvalue_only_t
+{
+};
+
+std::ostream &
+operator<< (std::ostream &out, rvalue_only_t &&)
+{
+  return out << "rvalue";
+}
+
+struct deferred_marker_t
+{
+};
+
+struct append_marker_t
+{
+  void
+  operator() (std::ostream *out) const
+  {
+    *out << '!';
+  }
+};
+
+// The proxy writes once on destruction. Moving it transfers the callback
+// even when the compiler does not elide the return object.
+using insertion_proxy_t = std::unique_ptr<std::ostream, append_marker_t>;
+
+insertion_proxy_t
+operator<< (std::ostream &out, deferred_marker_t)
+{
+  return insertion_proxy_t (std::addressof (out));
+}
+
+template <typename... Args>
+auto accepts_logger_arguments (int)
+    -> decltype (logger_stringify_checked (std::declval<Args> ()...),
+                 std::true_type{});
+
+template <typename... Args> std::false_type accepts_logger_arguments (...);
+} // namespace
+
+namespace lumex
+{
+namespace applied
+{
+namespace logger
+{
+namespace logger
+{
+// The original concept accepts the decayed type even when the argument is
+// an lvalue. A specialization can supply the missing lvalue behavior.
+template <>
+inline std::string
+logger_stringify<rvalue_only_t &> (rvalue_only_t &)
+{
+  return "lvalue";
+}
+
+#if !LUMEX_HAS_CONCEPTS
+template <>
+inline std::string
+logger_stringify<unprintable_t> (unprintable_t &&)
+{
+  return "specialized";
+}
+#endif
+} // namespace logger
+} // namespace logger
+} // namespace applied
+} // namespace lumex
+
+TEST (LoggerStringifyTest, KeepsExplicitSpecializations)
+{
+  rvalue_only_t value;
+  EXPECT_EQ ("lvalue", logger_stringify (value));
+  EXPECT_EQ ("rvalue", logger_stringify (rvalue_only_t{}));
+#if !LUMEX_HAS_CONCEPTS
+  EXPECT_EQ ("specialized", logger_stringify (unprintable_t{}));
+#endif
+}
+
+TEST (LoggerStringifyTest, RejectsInvalidInsertionsDuringOverloadResolution)
+{
+  EXPECT_TRUE (decltype (accepts_logger_arguments<> (0))::value);
+  EXPECT_TRUE ((decltype (accepts_logger_arguments<int, std::string const &> (
+      0))::value));
+  EXPECT_FALSE (decltype (accepts_logger_arguments<unprintable_t> (0))::value);
+  EXPECT_FALSE ((decltype (accepts_logger_arguments<int, unprintable_t, int> (
+      0))::value));
+  EXPECT_FALSE (
+      (decltype (accepts_logger_arguments<std::array<int, 2>> (0))::value));
+  EXPECT_FALSE (
+      decltype (accepts_logger_arguments<rvalue_only_t &> (0))::value);
+  EXPECT_TRUE (decltype (accepts_logger_arguments<rvalue_only_t> (0))::value);
+  EXPECT_EQ ("", logger_stringify_checked ());
+  EXPECT_EQ ("arvalueb", logger_stringify_checked ("a", rvalue_only_t{}, "b"));
+}
+
+TEST (LoggerStringifyTest, KeepsInsertionProxiesUntilTheEndOfTheExpression)
+{
+  EXPECT_EQ ("b!", logger_stringify (deferred_marker_t{}, "b"));
+  EXPECT_EQ ("b!", logger_stringify_checked (deferred_marker_t{}, "b"));
+}
+
+TEST (LoggerStringifyTest, ForwardsExplicitArrayArguments)
+{
+  using literal_t = char const (&)[4];
+  char text[] = "abc";
+  EXPECT_EQ ("abc", logger_stringify<literal_t> ("abc"));
+  EXPECT_EQ ("abc", logger_stringify_checked<literal_t> ("abc"));
+  EXPECT_EQ ("abc", logger_stringify_checked<char[4]> (std::move (text)));
+}
+
+TEST (LoggerStringifyTest, ExplicitTemplateArgumentsKeepTheirFunctionTypes)
+{
+  std::string (*empty) () = &logger_stringify<>;
+  std::string (*write) (int &, int &&) = &logger_stringify<int &, int>;
+  int value = 42;
+  EXPECT_EQ ("", empty ());
+  EXPECT_EQ ("421", write (value, 1));
+}
 
 TEST (LoggerStringifyTest, EmptyArgsProduceEmptyString)
 {
