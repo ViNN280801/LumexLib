@@ -42,9 +42,7 @@
 namespace lumex_dump_test
 {
 /**
- * @brief A user type with an implicit conversion to `std::string`, the
- * stand-in for a string view of a library without `std::string_view`
- * (`lumex_string_view` is not linked into the utility tests).
+ * @brief A user type with an implicit conversion to `std::string`.
  */
 struct implicit_text
 {

@@ -47,6 +47,7 @@
 #if __cplusplus < 201703L
 #include "lumex/core/optional/opt/LumexOptional.hpp"
 #endif
+#include "lumex/core/string_view/view/LumexBasicStringView.hpp"
 #include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/dump/LumexCoreDumpGenerator.hpp"
 #include "lumex/core/utility/ranges/LumexIteratorRange.hpp"
@@ -346,6 +347,11 @@ TEST (
   EXPECT_FALSE (generator.generate_instance_dump (implicit_text ("reason")));
   EXPECT_FALSE (generator.generate_instance_dump (derived_text ("reason")));
   EXPECT_FALSE (generator.generate_instance_dump ());
+  lumex::core::string_view::view::lumex_string_view const view ("reason", 3);
+  std::error_code code;
+  EXPECT_FALSE (generator.generate_instance_dump (view));
+  EXPECT_FALSE (generator.generate_instance_dump (view, code));
+  EXPECT_TRUE (code == std::errc::invalid_argument);
 }
 
 TEST (

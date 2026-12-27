@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lumex/core/string_view/view/LumexBasicStringView.hpp"
 #include "lumex/core/utility/traits/LumexTypeTraits.hpp"
 
 namespace traits = lumex::core::utility::traits;
@@ -108,7 +109,7 @@ struct final_derived_t final : base_t
 {
 };
 
-/** Converts implicitly to std::string, like lumex_string_view does. */
+/** Converts implicitly to std::string. */
 struct to_string_t
 {
   operator std::string () const { return std::string (); }
@@ -381,10 +382,24 @@ TEST (LumexTypeTraitsTwinsTest,
   EXPECT_TRUE (
       traits::string::is_string_convertible<char const (&)[4]>::value);
   EXPECT_TRUE (traits::string::is_string_convertible<char[4]>::value);
-  // A class with an implicit conversion operator, as lumex_string_view has.
   EXPECT_TRUE (traits::string::is_string_convertible<to_string_t>::value);
   EXPECT_TRUE (
       traits::string::is_string_convertible<to_string_t const &>::value);
+}
+
+TEST (LumexTypeTraitsTwinsTest,
+      GivenLumexViews_WhenIsStringConvertible_ThenOnlyReadableNarrowViews)
+{
+  using lumex::core::string_view::view::lumex_string_view;
+  using lumex::core::string_view::view::lumex_wstring_view;
+  EXPECT_TRUE (
+      traits::string::is_string_convertible<lumex_string_view>::value);
+  EXPECT_TRUE (
+      traits::string::is_string_convertible<lumex_string_view const &>::value);
+  EXPECT_FALSE (traits::string::is_string_convertible<
+                lumex_string_view volatile &>::value);
+  EXPECT_FALSE (
+      traits::string::is_string_convertible<lumex_wstring_view>::value);
 }
 
 TEST (LumexTypeTraitsTwinsTest,

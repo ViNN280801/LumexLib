@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lumex/core/string_view/view/LumexBasicStringView.hpp"
 #include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/traits/LumexOneOf.hpp"
 #include "lumex/core/utility/traits/LumexTypeTraits.hpp"
@@ -181,6 +182,10 @@ TEST (LumexTypeTraitsTopicsTest,
   EXPECT_TRUE (traits::string::StringLike<std::string>);
   EXPECT_TRUE (traits::string::StringLike<char const *>);
   EXPECT_TRUE (traits::string::StringLike<std::string_view>);
+  EXPECT_TRUE (traits::string::StringLike<
+               lumex::core::string_view::view::lumex_string_view const &>);
+  EXPECT_FALSE (traits::string::StringLike<
+                lumex::core::string_view::view::lumex_wstring_view>);
   EXPECT_TRUE ((traits::string::StringLike<char const (&)[4]>));
   EXPECT_FALSE (traits::string::StringLike<int>);
   EXPECT_FALSE (traits::string::StringLike<std::wstring>);

@@ -5,8 +5,7 @@
 // add_memory_filter and the two generate_instance_dump overloads. Before the
 // C++11 port they were constrained by the concept StringLike and existed only
 // from C++20; now they are SFINAE members of every standard, constrained by
-// traits::string::is_string_convertible (an implicit conversion to
-// std::string, and from C++17 to std::string_view). The detectors below ask
+// traits::string::is_string_convertible. The detectors below ask
 // the compiler instead of compiling a rejected call. What each member does
 // with the accepted types is run on a dump_configuration; the instance
 // overloads are run on a generator in LumexCoreDumpInstance. std::string_view
@@ -21,6 +20,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lumex/core/string_view/view/LumexBasicStringView.hpp"
 #include "lumex/core/utility/dump/LumexCoreDumpGenerator.hpp"
 #include "lumex/core/utility/traits/LumexTypeTraits.hpp"
 #include "lumex/tests/core/utility/dump/LumexCoreDumpTestTypes.hpp"
@@ -79,6 +79,30 @@ TEST (LumexCoreDumpConfigStringsTest,
                  "std::string const &");
   static_assert (accepted_by_all<std::string &&>::value, "std::string &&");
   SUCCEED ();
+}
+
+TEST (LumexCoreDumpConfigStringsTest,
+      GivenLumexView_WhenSettingText_ThenOnlyItsCharactersAreCopied)
+{
+  using lumex::core::string_view::view::lumex_string_view;
+  using lumex::core::string_view::view::lumex_wstring_view;
+  static_assert (accepted_by_all<lumex_string_view>::value,
+                 "the narrow view works with all string arguments");
+  static_assert (rejected_by_all<lumex_wstring_view>::value,
+                 "the wide view requires a character conversion");
+  expect_setters_store (lumex_string_view ("part.rest", 4), "part");
+  expect_setters_reject (lumex_string_view ("bad\nname"));
+
+  dump_configuration config;
+  // An empty name or directory selects the default. A filter needs text.
+  ASSERT_TRUE (config.set_filename ("old.dump"));
+  ASSERT_TRUE (config.set_directory ("old_dir"));
+  EXPECT_TRUE (config.set_filename (lumex_string_view ()));
+  EXPECT_TRUE (config.set_directory (lumex_string_view ()));
+  EXPECT_TRUE (config.get_filename ().empty ());
+  EXPECT_TRUE (config.get_directory ().empty ());
+  EXPECT_FALSE (config.add_memory_filter (lumex_string_view ()));
+  EXPECT_TRUE (config.get_memory_filters ().empty ());
 }
 
 TEST (LumexCoreDumpConfigStringsTest,
