@@ -186,6 +186,9 @@ struct dispatch_table<P, Visitor,
  * @brief Decodes `message` of layer `P` as the row its key names and calls
  * `visitor.template request<Row> (record)` (`tx`) or `visitor.template
  * reply<Row> (value)` (`rx`); see the file description.
+ * @param message Message bytes, including the key.
+ * @param direction Selects the request or reply decoder.
+ * @param visitor Receives the decoded request or reply.
  * @param context The session values the decoders read, or `nullptr`.
  * @return Nothing when the visitor was called; `unknown_frame` when no row
  * has the key of the message (or it has none), the decode error otherwise.

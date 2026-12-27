@@ -589,6 +589,7 @@ template <typename Row> struct reply_message_of
 /**
  * @brief Appends what precedes the fields of a message of `Row` in layer
  * `P`: the header and the key (see the file description).
+ * @param out Buffer to append the header and key to.
  * @param context The session values the header may read, or `nullptr`.
  */
 template <typename P, typename Row>
@@ -727,6 +728,7 @@ decode_reply_message (bytes_view_t message,
  * @brief Appends the sample reply message of `Row` in layer `P`: the header
  * and the key, then `field::sample_value` of the reply (nothing for a row
  * without a reply); what a simulated device answers by default.
+ * @param out Buffer to append the sample reply to.
  * @param context The session values the header and the fields may read.
  */
 template <typename P, typename Row>

@@ -239,7 +239,7 @@ struct key_at_digits
   }
 
   /**
-   * @brief Appends `Offset` characters `'0'` and the key as `Digits` digits
+   * @brief Appends `Offset` ASCII zeros and the key as `Digits` digits
    * in radix `Radix` (upper case), zero-padded.
    * @return false (and nothing appended) when the key is no integer or
    * composite key, or needs more than `Digits` digits.
@@ -360,6 +360,7 @@ template <typename H, typename = void> struct header_key_width
   }
 };
 
+/// @cond LUMEX_INTERNAL
 template <typename H>
 struct header_key_width<H, typename std::enable_if<(H::key_width > 0)>::type>
 {
@@ -369,6 +370,7 @@ struct header_key_width<H, typename std::enable_if<(H::key_width > 0)>::type>
     return H::key_width;
   }
 };
+/// @endcond
 
 // The bytes of the largest integer or composite key type of the table.
 template <typename... Rows> struct widest_key;

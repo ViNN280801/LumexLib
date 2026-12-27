@@ -537,6 +537,7 @@ role_name (descriptor_role role) LUMEX_NOEXCEPT
 
 /**
  * @brief The descriptor of field `F` named `name`.
+ * @param name Field name stored in the descriptor.
  * @param role What the field is to its parent.
  */
 template <typename F>

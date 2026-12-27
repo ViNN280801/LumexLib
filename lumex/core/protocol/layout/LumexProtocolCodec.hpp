@@ -221,6 +221,7 @@ template <typename Row> struct reply_value_of
 /**
  * @brief Decodes `message` as field `Field` (a field, a layout, a field
  * list) in layout `Layout`; the whole message must be the field.
+ * @param message Bytes to decode.
  * @param context The session values (`union_by_context_`), or `nullptr`.
  */
 template <typename Layout, typename Field>
@@ -443,9 +444,8 @@ struct rows_aligned<Layout, ::lumex::core::protocol::dsl::type_list<Rows...>>
 
 /**
  * @brief Whether every request and reply of protocol `P` satisfies the
- * alignment policy of its layout: `static_assert
- * (layout::is_aligned<P>::value,
- * "...")` checks a whole table at once.
+ * alignment policy of its layout. Check a whole table with
+ * `static_assert (layout::is_aligned<P>::value, "...")`.
  */
 template <typename P>
 struct is_aligned

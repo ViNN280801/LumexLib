@@ -174,9 +174,9 @@ struct row_t
   describe_hook_t describe_reply;
   /// The text key of a tokenized layout, null for another layout.
   text_key_hook_t text_key;
-  /// What a dialogue reply is, for the export: the kind's own
-  /// `lumex_reply_text ()` (`"ack_nak (ACK: one field; NAK: message `NAK`)"`),
-  /// `""` for another reply or a kind without it.
+  /// The description returned by the dialogue reply kind's
+  /// `lumex_reply_text ()`, or an empty string for other replies and
+  /// dialogue kinds without that function.
   char const *reply_kind;
 };
 
@@ -918,8 +918,11 @@ public:
 
   /**
    * @brief The log line of `frame` (see the file description).
+   * @param frame Bytes of the frame to describe.
+   * @param direction Whether the frame was sent or received.
    * @param session The values identification learned, for the decoders that
    * depend on them; may be `nullptr`.
+   * @param options Formatting options for the log line.
    */
   std::string describe (::lumex::core::protocol::layout::bytes_view_t frame,
                         frame_direction direction,
