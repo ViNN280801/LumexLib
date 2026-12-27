@@ -32,7 +32,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-_LIBRARY = re.compile(r"^(?:lib)?(Lumex[A-Za-z0-9_]+)\.(?:dll|so|dylib)")
+# ELF versions follow .so, while Mach-O versions precede .dylib.
+_LIBRARY = re.compile(
+    r"(?:lib)?(Lumex[A-Za-z0-9_]+)(?:\.dll|\.so(?:\.[0-9]+)*|(?:\.[0-9]+)*\.dylib)"
+)
 
 
 def load_generator(utils_dir: Path):
@@ -47,7 +50,7 @@ def load_generator(utils_dir: Path):
 
 
 def library_target(path: Path) -> Optional[str]:
-    match = _LIBRARY.match(path.name)
+    match = _LIBRARY.fullmatch(path.name)
     return match.group(1) if match else None
 
 

@@ -103,7 +103,11 @@ function(lumex_write_build_info utils_dir source_dir binary_dir python output)
     set(_current FALSE)
   endif()
   foreach(_file IN LISTS ARGN)
-    if(IS_SYMLINK "${_file}" OR NOT EXISTS "${_file}")
+    # Both the install glob and the Distr copy can include separate symbols.
+    # Count the same library names as the Python writer before checking age.
+    get_filename_component(_name "${_file}" NAME)
+    if(NOT _name MATCHES "^(lib)?Lumex[A-Za-z0-9_]+([.]dll|[.]so([.][0-9]+)*|([.][0-9]+)*[.]dylib)$"
+       OR IS_SYMLINK "${_file}" OR IS_DIRECTORY "${_file}" OR NOT EXISTS "${_file}")
       continue()
     endif()
     list(APPEND _files "${_file}")
