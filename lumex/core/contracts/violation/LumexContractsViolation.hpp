@@ -256,7 +256,8 @@ public:
                 detail::has_violation_accessors<Violation>::value
                 && !std::is_same<typename std::decay<Violation>::type,
                                  contract_violation>::value>::type>
-  explicit contract_violation (Violation const &other) LUMEX_NOEXCEPT
+  LUMEX_CONSTEXPR_CTOR explicit contract_violation (Violation const &other)
+      LUMEX_NOEXCEPT
       : m_comment (other.comment () != nullptr ? other.comment () : ""),
         m_kind (static_cast<assertion_kind> (other.kind ())),
         m_semantic (static_cast<evaluation_semantic> (other.semantic ())),

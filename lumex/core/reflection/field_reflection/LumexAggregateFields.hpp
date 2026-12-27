@@ -571,7 +571,7 @@ struct names_source
 
 // A character of an identifier. A byte of a multibyte UTF-8 sequence counts,
 // so that an identifier written in UTF-8 is read whole.
-inline bool
+inline LUMEX_CONSTEXPR_FUNCTION bool
 is_ident_char (char ch) LUMEX_NOEXCEPT
 {
   return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
@@ -580,7 +580,7 @@ is_ident_char (char ch) LUMEX_NOEXCEPT
 }
 
 // An identifier does not start with a digit.
-inline bool
+inline LUMEX_CONSTEXPR_FUNCTION bool
 is_ident_start (char ch) LUMEX_NOEXCEPT
 {
   return is_ident_char (ch) && !(ch >= '0' && ch <= '9');
@@ -609,7 +609,7 @@ is_ident_start (char ch) LUMEX_NOEXCEPT
 // floating-point template argument is followed by a digit, and an ellipsis by
 // a dot. Such text can only stand before the member, and the last operator
 // wins anyway.
-inline std::size_t
+inline LUMEX_CONSTEXPR_CXX14 std::size_t
 member_name_begin (char const *pretty, std::size_t len) LUMEX_NOEXCEPT
 {
   std::size_t begin = len;
@@ -634,7 +634,7 @@ member_name_begin (char const *pretty, std::size_t len) LUMEX_NOEXCEPT
 // Copies the name of the member out of the pretty string into dest, which is
 // always NUL-terminated (dest_size characters at most, the name is cut if it
 // does not fit). A string without a member gives an empty name.
-inline void
+inline LUMEX_CONSTEXPR_CXX14 void
 copy_parsed_name (char *dest, std::size_t dest_size,
                   char const *pretty) LUMEX_NOEXCEPT
 {
@@ -750,6 +750,7 @@ template <typename T> union fake_object_wrapper_t
 {
   T value;
   char none = 0;
+  LUMEX_CONSTEXPR_DTOR
   ~fake_object_wrapper_t () LUMEX_NOEXCEPT {}
 };
 
@@ -775,7 +776,7 @@ fake_object () LUMEX_NOEXCEPT
 // from different aggregates into the same string unless the type is a
 // template argument alongside the pointer.
 template <typename Agg, auto Pointer>
-char const *
+LUMEX_CONSTEXPR_FUNCTION char const *
 nttp_pretty () LUMEX_NOEXCEPT
 {
   LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (sizeof (Agg));
@@ -785,7 +786,7 @@ nttp_pretty () LUMEX_NOEXCEPT
 // The pretty string of the I-th field of Agg: the LUMEX_FUNCTION_NAME of
 // nttp_pretty with the pointer to that field as the template argument.
 template <typename Agg, std::size_t I>
-char const *
+LUMEX_CONSTEXPR_FUNCTION char const *
 field_pretty () LUMEX_NOEXCEPT
 {
   return nttp_pretty<
@@ -801,7 +802,8 @@ template <typename Agg, std::size_t I> struct parsed_field_name
 {
   char buf[128];
 
-  parsed_field_name () LUMEX_NOEXCEPT
+  LUMEX_CONSTEXPR_CTOR
+  parsed_field_name () LUMEX_NOEXCEPT : buf{}
   {
     copy_parsed_name (buf, sizeof (buf), field_pretty<Agg, I> ());
   }
