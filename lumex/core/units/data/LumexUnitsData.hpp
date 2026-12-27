@@ -2451,6 +2451,11 @@ constexpr std::size_t shadow_count
 
 LUMEX_UNITS_CATALOG (LUMEX_UNITS_ROW_CHECK)
 
+// The corrected pressure symbols add two aliases. Keep the new tables and
+// their readers together when an application links objects built against
+// different editions. The unit IDs and descriptor types remain shared.
+inline namespace catalog_2025
+{
 /**
  * @brief The storage of the tables: static constexpr arrays of a class
  * template, which a header may define in every translation unit (before C++17
@@ -2520,6 +2525,8 @@ shadow_at (std::size_t index) noexcept
 {
   return catalog_storage_t<>::shadows[index];
 }
+
+} // namespace catalog_2025
 
 /** @brief The edition of the SI Brochure that the international column
  * follows. */

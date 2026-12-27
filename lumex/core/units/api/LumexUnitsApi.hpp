@@ -299,6 +299,8 @@ struct symbol_buffer_t
 #endif
 };
 
+inline namespace catalog_2025
+{
 /**
  * @brief The descriptor of a unit.
  * @param id A unit of the catalog.
@@ -411,6 +413,8 @@ canonical_symbol_u8 (prefix_id id, script in) LUMEX_NOEXCEPT
   return to_u8_buffer (symbol.data (), symbol.size ());
 }
 #endif
+
+} // namespace catalog_2025
 
 /** @brief The name of a domain (the part of ISO/IEC 80000). */
 LUMEX_ATTRIBUTE_NODISCARD ("The name of the domain is lost")
@@ -549,6 +553,8 @@ symbol_in (prefix_descriptor_t const &prefix, script in) LUMEX_NOEXCEPT
   return in == script::international ? prefix.international : prefix.russian;
 }
 
+inline namespace catalog_2025
+{
 // A bare symbol or alias of a unit.
 template <class View>
 inline bool
@@ -665,6 +671,8 @@ lookup_in (View text, script in) LUMEX_NOEXCEPT
     return found;
   return lumex::core::expected::result::failure (lookup_error::unknown_symbol);
 }
+
+} // namespace catalog_2025
 
 // A product of two positive 64-bit integers, false when it overflows.
 inline bool
@@ -1585,6 +1593,8 @@ multiply_add_dekker (double value, double high, double low) LUMEX_NOEXCEPT
 } // namespace route_detail
 } // namespace route
 
+inline namespace catalog_2025
+{
 /**
  * @brief Looks a symbol up in one script.
  * @details The text is a bare symbol or alias of a unit, or a prefix and a
@@ -1715,6 +1725,8 @@ format_symbol (prefixed_unit_t unit, script in) LUMEX_NOEXCEPT
     }
   return buffer;
 }
+
+} // namespace catalog_2025
 
 /**
  * @brief The value of a prefixed unit in the coherent SI unit of its
