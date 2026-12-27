@@ -1,37 +1,22 @@
-# The license and the third-party notices (pugixml, from which lumex/xml is
-# derived) go with every copy: CMake installs both into share/LumexLib, and
-# the Conan recipe exports both and copies them into the package licenses.
-
-set(_files LICENSE THIRD-PARTY-NOTICES.md)
-
-foreach(_file IN LISTS _files)
-    if(NOT EXISTS "${LUMEX_SOURCE_DIR}/${_file}")
-        message(FATAL_ERROR "${_file} is missing from the repository root")
+# The installed tree and the archives exercise the collector itself. Check
+# the entry points that can bypass or omit it when staging a distribution.
+function(_require_license_rule path text)
+    file(READ "${LUMEX_SOURCE_DIR}/${path}" _contents)
+    string(FIND "${_contents}" "${text}" _position)
+    if(_position EQUAL -1)
+        message(FATAL_ERROR "${path} lacks the license rule '${text}'")
     endif()
+endfunction()
+
+_require_license_rule("THIRD-PARTY-NOTICES.md" "Arseny Kapoulkine")
+_require_license_rule("CMakeLists.txt" "install(SCRIPT \"\${CMAKE_CURRENT_BINARY_DIR}/LumexLicenses.cmake\")")
+_require_license_rule("CMakeLists.txt" "DESTINATION \"\${CMAKE_INSTALL_DATADIR}/\${PROJECT_NAME}\"")
+_require_license_rule("cmake/LumexModules.cmake" "-Dlicense_destination=\${_distr_dir}/share/LumexLib")
+foreach(_dir bin lib)
+    _require_license_rule("create_release.sh" "collect_licenses \"\${build}\" \"\${prefix_dir}\" ${_dir}")
 endforeach()
-
-file(READ "${LUMEX_SOURCE_DIR}/THIRD-PARTY-NOTICES.md" _notices)
-if(NOT _notices MATCHES "Arseny Kapoulkine")
-    message(FATAL_ERROR "THIRD-PARTY-NOTICES.md lacks the pugixml notice")
-endif()
-
-file(READ "${LUMEX_SOURCE_DIR}/CMakeLists.txt" _root)
-string(REGEX MATCH
-       "install\\([ \t\r\n]*FILES[^)]*/LICENSE\"[^)]*/THIRD-PARTY-NOTICES\\.md\"[^)]*CMAKE_INSTALL_DATADIR[^)]*\\)"
-       _install "${_root}")
-if(_install STREQUAL "")
-    message(FATAL_ERROR
-        "CMakeLists.txt does not install LICENSE and THIRD-PARTY-NOTICES.md"
-        " into CMAKE_INSTALL_DATADIR")
-endif()
-
-file(READ "${LUMEX_SOURCE_DIR}/conanfile.py" _conan)
-foreach(_file IN LISTS _files)
-    string(FIND "${_conan}" "\"${_file}\"" _pos)
-    if(_pos EQUAL -1)
-        message(FATAL_ERROR "conanfile.py does not name ${_file}")
-    endif()
+foreach(_input LICENSE THIRD-PARTY-NOTICES.md Scripts/ReleaseTools/*)
+    _require_license_rule("conanfile.py" "\"${_input}\"")
 endforeach()
-if(NOT _conan MATCHES "for name in \\(\"LICENSE\", \"THIRD-PARTY-NOTICES.md\"\\)")
-    message(FATAL_ERROR "conanfile.py package() does not copy both files")
-endif()
+_require_license_rule("conanfile.py" "src=os.path.join(self.package_folder, \"share\", \"LumexLib\")")
+_require_license_rule("conanfile.py" "dst=os.path.join(self.package_folder, \"licenses\")")

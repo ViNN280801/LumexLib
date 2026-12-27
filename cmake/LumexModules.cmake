@@ -350,6 +350,49 @@ function(lumex_install_dev_artifacts)
     endforeach()
 endfunction()
 
+# Use the same inputs as the header and library install rules. A parent
+# supplying its own target also installs the headers and their notices.
+function(lumex_configure_licenses)
+    set(_missing_licenses "")
+    foreach(_name asio boost_context hidapi)
+        set(_license_${_name} "")
+        set(_target lumex_3rdparty_${_name})
+        if(TARGET LumexApplied_transport AND TARGET ${_target})
+            get_target_property(_dirs ${_target} INTERFACE_LUMEX_3RDPARTY_INSTALL_DIRS)
+            if(_dirs)
+                get_target_property(_license ${_target} INTERFACE_LUMEX_3RDPARTY_LICENSE)
+                if(_license)
+                    list(GET _license 0 _license_${_name})
+                else()
+                    list(APPEND _missing_licenses "${_name}")
+                endif()
+            endif()
+        endif()
+    endforeach()
+    set(_license_json "")
+    set(_license_shared_json OFF)
+    if(TARGET nlohmann_json)
+        get_target_property(_header nlohmann_json INTERFACE_LUMEX_JSON_HEADER)
+        foreach(_target LumexApplied_settings LumexApplied_logger)
+            if(_header AND TARGET ${_target})
+                get_target_property(_links ${_target} LINK_LIBRARIES)
+                if("nlohmann_json::nlohmann_json" IN_LIST _links)
+                    set(_license_json "${_header}")
+                    get_target_property(_type ${_target} TYPE)
+                    if(_type STREQUAL "SHARED_LIBRARY")
+                        set(_license_shared_json ON)
+                    endif()
+                endif()
+            endif()
+        endforeach()
+    endif()
+    set(_license_html "")
+    if(LUMEX_INSTALL AND LUMEX_BUILD_DOCUMENTATION)
+        set(_license_html "${DOXYGEN_OUTPUT_DIR}/html")
+    endif()
+    configure_file(cmake/LumexLicenses.cmake.in LumexLicenses.cmake @ONLY)
+endfunction()
+
 # POST_BUILD-style Distr folder, same shape as PeakExpertCE:
 #   <LumexLib>/<platform>/Distr<Config>
 # Copies only Lumex shared libraries (and CRT next to them). Test and
@@ -408,6 +451,11 @@ function(lumex_add_publish_distr_target)
             -Dcopy_runtime_script=${PROJECT_SOURCE_DIR}/CMakeRoutines/deployment/CopyRuntimeDependencies.cmake
             -Dcxx_compiler=${CMAKE_CXX_COMPILER}
             -P ${PROJECT_SOURCE_DIR}/cmake/PublishDistr.cmake
+        COMMAND ${CMAKE_COMMAND}
+            -Dshared_only=ON
+            "-Dlicense_destination=${_distr_dir}/share/LumexLib"
+            "-Druntime_dir=${_distr_dir}"
+            -P "${CMAKE_CURRENT_BINARY_DIR}/LumexLicenses.cmake"
         DEPENDS ${_deps}
         COMMENT "Publishing Lumex shared libraries to Distr"
         VERBATIM

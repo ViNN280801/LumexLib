@@ -26,6 +26,8 @@ function(lumex_setup_nlohmann_json)
 
     if(NOT TARGET nlohmann_json)
         add_library(nlohmann_json INTERFACE)
+        set_property(TARGET nlohmann_json PROPERTY
+            INTERFACE_LUMEX_JSON_HEADER "${_nlohmann_hdr}")
         add_library(nlohmann_json::nlohmann_json ALIAS nlohmann_json)
         target_include_directories(nlohmann_json INTERFACE
             $<BUILD_INTERFACE:${_nlohmann_root}>

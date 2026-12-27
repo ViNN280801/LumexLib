@@ -385,14 +385,10 @@ if(LUMEX_INSTALL)
         ${CMAKE_INSTALL_LIBDIR}/cmake/LumexLib
     )
 
-    # The license and the notices of the code LumexLib derives from (pugixml).
-    install(
-        FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
-        "${CMAKE_CURRENT_SOURCE_DIR}/THIRD-PARTY-NOTICES.md"
-        DESTINATION
-        ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}
-    )
+    # Collect again on every install, including CPack and Conan staging.
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/LumexLicenses.cmake")
+    install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/LumexLicenses/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}")
 
     # The optional parts of the package, as sources under share/ (user,
     # 2026-11-05): share/examples and share/benchmarks, one directory per
@@ -538,6 +534,11 @@ elseif(LUMEX_BUILD_DOCUMENTATION)
         DEPENDS "${DOXYGEN_OUTPUT_DIR}/html/index.html"
         COMMENT "Doxygen documentation generated"
     )
+endif()
+
+if(LUMEX_INSTALL OR LUMEX_IS_TOP_LEVEL)
+    # The license inputs depend on the modules and the chosen Doxygen output.
+    lumex_configure_licenses()
 endif()
 
 if(LUMEX_BUILD_DOCUMENTATION AND LUMEX_INSTALL)
