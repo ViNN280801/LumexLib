@@ -54,8 +54,8 @@
  *
  * The international symbols follow the SI Brochure, 9th edition, version 4.01,
  * the Russian ones GOST 8.417-2024; the measured values (the dalton) are those
- * of CODATA 2022. The rows that the two amendments of 2025 to the GOST may
- * touch were not checked against them.
+ * of CODATA 2022. The Russian pressure symbols follow the correction in
+ * IUS 5-2025. Lookup also accepts the previous spellings.
  */
 #include "api/LumexUnitsApi.hpp"
 #include "data/LumexUnitsData.hpp"

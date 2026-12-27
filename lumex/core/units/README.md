@@ -49,6 +49,8 @@ The gram, not the kilogram, is the catalog unit of mass, so that the prefixes at
 | `convert_point (x, from, to)` | A temperature (the degree Celsius, the kelvin, with prefixes) as a point on a scale: the value times the factor, plus the exact offset 273.15 K converted to the unit of the result. It returns `first + offset`, two roundings, so the single-rounding guarantee below does not cover it |
 | `convert_difference (x, from, to)` | A difference between two values of one quantity kind: the same product as `convert` and no offset. It does not refuse affine units, so it also serves the degree Celsius, and any other linear difference |
 
+When linking objects compiled against different catalog editions, each object uses the spellings and alias count of its own headers. The tables and their readers use an inline namespace so that the linker keeps both editions. Unit IDs and descriptor types are shared.
+
 Rules of the lookup, each pinned by a test:
 
 - A bare symbol wins over a generated pair: the Russian `Тл` is the tesla, not the teralitre. The twelve shadowed pairs (the symbols of the gauss `Гс`, `Gs`, the gram-force, the gilbert, the arcsecond `as`, the foot, the nit, the gon) are in `LUMEX_UNITS_SHADOWED`, which a test recomputes from the catalog; they are reached by their `unit_id` and `prefix_id`.
