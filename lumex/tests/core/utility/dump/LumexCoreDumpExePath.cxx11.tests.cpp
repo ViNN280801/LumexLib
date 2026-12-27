@@ -11,6 +11,9 @@
 #include <string>
 
 #include <gtest/gtest.h>
+#if defined(__linux__)
+#include <unistd.h>
+#endif
 
 #include "lumex/core/utility/dump/LumexCoreDumpGenerator.hpp"
 #if defined(__clang__)
@@ -89,12 +92,50 @@ TEST (LumexCoreDumpExePathTest,
 }
 
 TEST (LumexCoreDumpExePathTest,
+      GivenRootExecutable_WhenResolvingTheDefault_ThenUseTheRoot)
+{
+  std::string directory = "left over";
+  bool const ok = lumex::core::utility::dump::detail::default_dump_directory (
+      directory,
+      [] (bool &refused) -> std::string
+        {
+          refused = false;
+          return slot<directory_of_path_tag>::value ("/server");
+        });
+  EXPECT_TRUE (ok);
+  EXPECT_EQ (directory, "/dumps");
+}
+
+TEST (LumexCoreDumpExePathTest,
+      GivenRefusedPath_WhenResolvingTheDefault_ThenClearAndFail)
+{
+  std::string directory = "left over";
+  bool const ok = lumex::core::utility::dump::detail::default_dump_directory (
+      directory,
+      [] (bool &refused) -> std::string
+        {
+          refused = true;
+          return std::string ();
+        });
+  EXPECT_FALSE (ok);
+  EXPECT_TRUE (directory.empty ());
+}
+
+TEST (LumexCoreDumpExePathTest,
       GivenRunningExecutable_WhenDefaultDumpDirectory_ThenSucceedsWithDumps)
 {
   std::string directory = "left over";
   EXPECT_TRUE (slot<default_directory_tag>::value (directory));
   ASSERT_GT (directory.size (), std::string ("/dumps").size () - 1);
   EXPECT_EQ (directory.substr (directory.size () - 6), "/dumps");
+#if defined(__linux__)
+  char path[4096];
+  ssize_t const length = readlink ("/proc/self/exe", path, sizeof (path));
+  ASSERT_GT (length, 0);
+  ASSERT_LT (static_cast<std::size_t> (length), sizeof (path));
+  std::string const exe (path, static_cast<std::size_t> (length));
+  EXPECT_EQ (directory, exe.substr (0, exe.rfind ('/')) + "/dumps");
+#endif
 }
 
 #if defined(__clang__)

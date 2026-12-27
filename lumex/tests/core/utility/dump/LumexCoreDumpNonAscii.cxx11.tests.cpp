@@ -51,6 +51,14 @@ template <typename Tag, typename Tag::type Member> struct reveal
 template <typename Tag, typename Tag::type Member>
 reveal<Tag, Member> const reveal<Tag, Member>::instance;
 
+struct narrow_path_tag
+{
+  using type = std::string (*) (std::wstring const &);
+};
+
+template struct reveal<narrow_path_tag,
+                       &core_dump_generator::_convert_wide_string_to_narrow>;
+
 struct create_directory_tag
 {
   using type = bool (*) (std::string const &);
@@ -96,6 +104,18 @@ make_parent (std::string const &suffix)
   return files::make_directory (parent) ? parent : std::string ();
 }
 } // namespace
+
+TEST (LumexCoreDumpNonAsciiTest,
+      GivenAnUnpairedSurrogate_WhenConvertingTheModulePath_ThenRefuseIt)
+{
+  std::wstring path = L"C:\\odd";
+  path.push_back (static_cast<wchar_t> (0xD800));
+  path += L"\\app.exe";
+  EXPECT_TRUE (slot<narrow_path_tag>::value (path).empty ());
+  path[6] = L'\uFFFD';
+  EXPECT_EQ (slot<narrow_path_tag>::value (path),
+             "C:\\odd\xEF\xBF\xBD\\app.exe");
+}
 
 TEST (LumexCoreDumpNonAsciiTest,
       GivenCyrillicPath_WhenCreateDirectoryRecursive_ThenItExistsUnderItsName)
