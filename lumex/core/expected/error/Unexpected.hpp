@@ -240,7 +240,8 @@ public:
             typename = typename std::enable_if<
                 std::is_constructible<ErrorType, Args...>::value>::type>
   LUMEX_CONSTEXPR_CTOR explicit unexpected (
-      lumex::core::expected::result::in_place_tag /* unused */, Args &&...args)
+      lumex::core::expected::result::in_place_tag /* unused */,
+      Args &&...args)
       LUMEX_NOEXCEPT_IF (
           std::is_nothrow_constructible<ErrorType, Args...>::value)
       : m_error (std::forward<Args> (args)...)
@@ -261,7 +262,8 @@ public:
                 ErrorType, std::initializer_list<U> &, Args...>::value>::type>
   LUMEX_CONSTEXPR_CTOR explicit unexpected (
       lumex::core::expected::result::in_place_tag /* unused */,
-      std::initializer_list<U> list, Args &&...args)
+      std::initializer_list<U> list,
+      Args &&...args)
       LUMEX_NOEXCEPT_IF (
           std::is_nothrow_constructible<ErrorType, std::initializer_list<U> &,
                                         Args...>::value)

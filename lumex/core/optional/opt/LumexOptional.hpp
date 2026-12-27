@@ -400,7 +400,9 @@ public:
               detail::negation<std::is_convertible<U const &, T>>>::value,
           int>::type
       = 0>
-  LUMEX_OPTIONAL_CONSTEXPR_CXX20 explicit optional (optional<U> const &rhs)
+  LUMEX_OPTIONAL_CONSTEXPR_CXX20 explicit optional (
+      optional<U> const
+          &rhs)
       LUMEX_NOEXCEPT_IF (std::is_nothrow_constructible<T, U const &>::value)
       : m_p ()
   {
@@ -568,9 +570,8 @@ public:
                     && std::is_move_constructible<T>::value,
                 int>::type
             = 0>
-      constexpr
-      operator StdOptional ()
-      && LUMEX_NOEXCEPT_IF (std::is_nothrow_move_constructible<T>::value)
+  constexpr
+  operator StdOptional () && LUMEX_NOEXCEPT_IF (std::is_nothrow_move_constructible<T>::value)
   {
     return m_p.m_engaged ? std::optional<T> (static_cast<T &&> (m_p.m_u.value))
                          : std::optional<T> ();
@@ -1035,7 +1036,7 @@ public:
   LUMEX_OPTIONAL_CONSTEXPR_CXX20 void
   swap (optional &other)
       LUMEX_NOEXCEPT_IF (std::is_nothrow_move_constructible<T>::value
-                             &&detail::is_nothrow_swappable<T>::value)
+                         && detail::is_nothrow_swappable<T>::value)
   {
     static_assert (std::is_move_constructible<T>::value
                        && detail::is_swappable<T>::value,
@@ -1620,8 +1621,8 @@ template <typename T>
 LUMEX_OPTIONAL_CONSTEXPR_CXX20
     typename std::enable_if<std::is_move_constructible<T>::value
                             && detail::is_swappable<T>::value>::type
-    swap (optional<T> &lhs, optional<T> &rhs)
-        LUMEX_NOEXCEPT_IF (noexcept (lhs.swap (rhs)))
+    swap (optional<T> &lhs,
+          optional<T> &rhs) LUMEX_NOEXCEPT_IF (noexcept (lhs.swap (rhs)))
 {
   lhs.swap (rhs);
 }

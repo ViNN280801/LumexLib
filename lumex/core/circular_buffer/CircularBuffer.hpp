@@ -1733,8 +1733,8 @@ public:
    * @note This function is `noexcept` under allocator-dependent conditions.
    */
   friend void
-  swap (circular_buffer &other_1, circular_buffer &other_2)
-      LUMEX_NOEXCEPT_IF (is_swap_noexcept)
+  swap (circular_buffer &other_1,
+        circular_buffer &other_2) LUMEX_NOEXCEPT_IF (is_swap_noexcept)
   {
     other_1.swap (other_2);
   }

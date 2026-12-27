@@ -184,8 +184,9 @@ public:
   template <typename... Args,
             typename = typename std::enable_if<
                 std::is_constructible<ErrorType, Args...>::value>::type>
-  LUMEX_CONSTEXPR_CTOR explicit expected (unexpect_t /*unused*/,
-                                          Args &&...args)
+  LUMEX_CONSTEXPR_CTOR explicit expected (
+      unexpect_t /*unused*/,
+      Args &&...args)
       LUMEX_NOEXCEPT_IF (
           std::is_nothrow_constructible<ErrorType, Args...>::value)
       : base_type (detail::error_tag (), detail::fwd<Args> (args)...)
@@ -204,9 +205,9 @@ public:
   template <typename U, typename... Args,
             typename = typename std::enable_if<std::is_constructible<
                 ErrorType, std::initializer_list<U> &, Args...>::value>::type>
-  LUMEX_CONSTEXPR_CTOR explicit expected (unexpect_t /*unused*/,
-                                          std::initializer_list<U> list,
-                                          Args &&...args)
+  LUMEX_CONSTEXPR_CTOR explicit expected (
+      unexpect_t /*unused*/, std::initializer_list<U> list,
+      Args &&...args)
       LUMEX_NOEXCEPT_IF (
           std::is_nothrow_constructible<ErrorType, std::initializer_list<U> &,
                                         Args...>::value)
@@ -261,7 +262,8 @@ public:
           int>::type
       = 0>
   LUMEX_EXPECTED_CONSTEXPR_CXX20 explicit expected (
-      expected<U, G> const &other)
+      expected<U, G> const
+          &other)
       LUMEX_NOEXCEPT_IF (
           std::is_nothrow_constructible<ErrorType, G const &>::value)
       : base_type (detail::convert_tag (), other)
@@ -311,7 +313,9 @@ public:
               && !std::is_convertible<G, ErrorType>::value,
           int>::type
       = 0>
-  LUMEX_EXPECTED_CONSTEXPR_CXX20 explicit expected (expected<U, G> &&other)
+  LUMEX_EXPECTED_CONSTEXPR_CXX20 explicit expected (
+      expected<U, G>
+          &&other)
       LUMEX_NOEXCEPT_IF (std::is_nothrow_constructible<ErrorType, G>::value)
       : base_type (detail::convert_tag (), detail::mv (other))
   {
@@ -338,8 +342,8 @@ public:
                 int>::type
             = 0>
   LUMEX_EXPECTED_CONSTEXPR_CXX20
-  expected (S const &other)
-      LUMEX_NOEXCEPT_IF (std::is_nothrow_copy_constructible<ErrorType>::value)
+  expected (S const &other) LUMEX_NOEXCEPT_IF (
+      std::is_nothrow_copy_constructible<ErrorType>::value)
       : base_type (detail::convert_tag (), other)
   {
   }
@@ -360,8 +364,8 @@ public:
                 int>::type
             = 0>
   LUMEX_EXPECTED_CONSTEXPR_CXX20
-  expected (S &&other)
-      LUMEX_NOEXCEPT_IF (std::is_nothrow_move_constructible<ErrorType>::value)
+  expected (S &&other) LUMEX_NOEXCEPT_IF (
+      std::is_nothrow_move_constructible<ErrorType>::value)
       : base_type (detail::convert_tag (), detail::mv (other))
   {
   }
@@ -406,10 +410,9 @@ public:
                     && std::is_move_constructible<ErrorType>::value,
                 int>::type
             = 0>
-      LUMEX_EXPECTED_CONSTEXPR_CXX20
-      operator S ()
-      && LUMEX_NOEXCEPT_IF (
-          std::is_nothrow_move_constructible<ErrorType>::value)
+  LUMEX_EXPECTED_CONSTEXPR_CXX20
+  operator S () && LUMEX_NOEXCEPT_IF (
+      std::is_nothrow_move_constructible<ErrorType>::value)
   {
     return m_has_value ? S ()
                        : S (std::unexpect,
@@ -444,10 +447,8 @@ public:
             bool Ok = detail::is_std_expected_of<S, void, ErrorType>::value
                       && std::is_move_constructible<ErrorType>::value,
             typename std::enable_if<Ok, int>::type = 0>
-      LUMEX_EXPECTED_CONSTEXPR_CXX20 S
-      to_std ()
-      && LUMEX_NOEXCEPT_IF (
-          std::is_nothrow_move_constructible<ErrorType>::value)
+  LUMEX_EXPECTED_CONSTEXPR_CXX20 S
+  to_std () && LUMEX_NOEXCEPT_IF ( std::is_nothrow_move_constructible<ErrorType>::value)
   {
     return m_has_value ? S ()
                        : S (std::unexpect,
@@ -886,7 +887,7 @@ public:
   LUMEX_ATTRIBUTE_ALWAYS_INLINE LUMEX_EXPECTED_CONSTEXPR_CXX20 void
   swap (expected &other)
       LUMEX_NOEXCEPT_IF (std::is_nothrow_move_constructible<ErrorType>::value
-                             &&detail::is_nothrow_swappable<ErrorType>::value)
+                         && detail::is_nothrow_swappable<ErrorType>::value)
   {
     this->swap_storage (other);
   }

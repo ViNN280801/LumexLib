@@ -257,9 +257,10 @@ public:
           int>::type
       = 0>
   LUMEX_CONSTEXPR_CTOR
-  span (Iterator first, Sentinel last)
-      LUMEX_NOEXCEPT_IF (noexcept (std::declval<Sentinel &> ()
-                                   - std::declval<Iterator &> ()))
+  span (Iterator first,
+        Sentinel last)
+      LUMEX_NOEXCEPT_IF (
+          noexcept (std::declval<Sentinel &> () - std::declval<Iterator &> ()))
       : m_storage (LUMEX_SPAN_CHECKED (
                        static_cast<difference_type> (last - first) >= 0,
                        detail::iterator_address (
@@ -278,9 +279,10 @@ public:
           long>::type
       = 0>
   explicit LUMEX_CONSTEXPR_CTOR
-  span (Iterator first, Sentinel last)
-      LUMEX_NOEXCEPT_IF (noexcept (std::declval<Sentinel &> ()
-                                   - std::declval<Iterator &> ()))
+  span (Iterator first,
+        Sentinel last)
+      LUMEX_NOEXCEPT_IF (
+          noexcept (std::declval<Sentinel &> () - std::declval<Iterator &> ()))
       : m_storage (LUMEX_SPAN_CHECKED (
                        static_cast<difference_type> (last - first) >= 0
                            && static_cast<size_type> (last - first) == Extent,
@@ -365,8 +367,8 @@ public:
                             = 0>
   LUMEX_CONSTEXPR_CTOR
   span (Range &&range) LUMEX_NOEXCEPT_IF (
-      noexcept (detail::range_data (std::declval<Range &> ())) && noexcept (
-          std::declval<Range &> ().size ()))
+      noexcept (detail::range_data (std::declval<Range &> ()))
+      && noexcept (std::declval<Range &> ().size ()))
       : m_storage (detail::range_data (range),
                    static_cast<size_type> (range.size ()))
   {
@@ -381,8 +383,8 @@ public:
                             = 0>
   explicit LUMEX_CONSTEXPR_CTOR
   span (Range &&range) LUMEX_NOEXCEPT_IF (
-      noexcept (detail::range_data (std::declval<Range &> ())) && noexcept (
-          std::declval<Range &> ().size ()))
+      noexcept (detail::range_data (std::declval<Range &> ()))
+      && noexcept (std::declval<Range &> ().size ()))
       : m_storage (LUMEX_SPAN_CHECKED (static_cast<size_type> (range.size ())
                                            == Extent,
                                        detail::range_data (range)),

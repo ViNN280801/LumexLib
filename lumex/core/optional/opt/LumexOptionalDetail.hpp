@@ -934,7 +934,7 @@ template <typename T> struct opt_copy_assign_base<T, 2> : opt_move_ctor_base<T>
   LUMEX_OPTIONAL_CONSTEXPR_CXX20 opt_copy_assign_base &
   operator= (opt_copy_assign_base const &other)
       LUMEX_NOEXCEPT_IF (std::is_nothrow_copy_constructible<T>::value
-                             &&std::is_nothrow_copy_assignable<T>::value)
+                         && std::is_nothrow_copy_assignable<T>::value)
   {
     if (this->m_engaged && other.m_engaged)
       this->m_u.value = other.m_u.value;
@@ -1004,7 +1004,7 @@ struct opt_move_assign_base<T, 2> : opt_copy_assign_base<T>
   LUMEX_OPTIONAL_CONSTEXPR_CXX20 opt_move_assign_base &
   operator= (opt_move_assign_base &&other)
       LUMEX_NOEXCEPT_IF (std::is_nothrow_move_constructible<T>::value
-                             &&std::is_nothrow_move_assignable<T>::value)
+                         && std::is_nothrow_move_assignable<T>::value)
   {
     if (this->m_engaged && other.m_engaged)
       this->m_u.value = detail::mv (other.m_u.value);

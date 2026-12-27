@@ -124,10 +124,11 @@ struct are_object_pointers
 /** @brief The comparison is `left < right`. */
 template <typename T, typename U>
 LUMEX_CONSTEXPR auto
-compare_less (T &&left, U &&right, std::false_type)
-    LUMEX_NOEXCEPT_IF (noexcept (static_cast<T &&> (left)
-                                 < static_cast<U &&> (right)))
-        -> decltype (static_cast<T &&> (left) < static_cast<U &&> (right))
+compare_less (T &&left, U &&right,
+              std::false_type)
+    LUMEX_NOEXCEPT_IF (
+        noexcept (static_cast<T &&> (left) < static_cast<U &&> (right)))
+    -> decltype (static_cast<T &&> (left) < static_cast<U &&> (right))
 {
   return static_cast<T &&> (left) < static_cast<U &&> (right);
 }
@@ -183,9 +184,8 @@ struct less
    */
   template <typename T, typename U>
   LUMEX_CONSTEXPR auto
-  operator() (T &&left, U &&right) const
-      LUMEX_NOEXCEPT_IF (noexcept (static_cast<T &&> (left)
-                                   < static_cast<U &&> (right)))
+  operator() (T &&left, U &&right) const LUMEX_NOEXCEPT_IF (
+      noexcept (static_cast<T &&> (left) < static_cast<U &&> (right)))
           -> decltype (static_cast<T &&> (left) < static_cast<U &&> (right))
   {
     return detail::compare_less (static_cast<T &&> (left),

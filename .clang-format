@@ -9,3 +9,9 @@
 # - GNU
 
 BasedOnStyle: GNU
+
+# A comma inside a template argument list also separates macro arguments.
+Macros:
+  - LUMEX_NOEXCEPT_IF(a)=noexcept(a)
+  - LUMEX_NOEXCEPT_IF(a,b)=noexcept(a,b)
+  - LUMEX_NOEXCEPT_IF(a,b,c)=noexcept(a,b,c)

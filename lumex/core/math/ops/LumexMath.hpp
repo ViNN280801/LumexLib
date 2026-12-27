@@ -484,8 +484,8 @@ template <typename T>
 LUMEX_ATTRIBUTE_NODISCARD ("return value must be used")
 LUMEX_CONSTEXPR
     typename std::enable_if<std::is_floating_point<T>::value, bool>::type
-    is_nan_inf (T value) LUMEX_NOEXCEPT_IF (
-        noexcept (std::isnan (value)) && noexcept (std::isinf (value)))
+    is_nan_inf (T value) LUMEX_NOEXCEPT_IF (noexcept (std::isnan (value))
+                                            && noexcept (std::isinf (value)))
 {
   return std::isnan (value) || std::isinf (value);
 }

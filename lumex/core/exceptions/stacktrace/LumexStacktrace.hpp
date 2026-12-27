@@ -428,8 +428,7 @@ public:
    * @details Constructs an empty stacktrace. The `noexcept` specification
    *          depends on the `container_type`'s default constructor.
    */
-  lumex_basic_stacktrace () LUMEX_NOEXCEPT_IF (noexcept (container_type ()))
-      = default;
+  lumex_basic_stacktrace () LUMEX_NOEXCEPT_IF (noexcept (container_type ())) = default;
 
   /**
    * @brief Constructs a `lumex_basic_stacktrace` with a specific allocator.
@@ -824,8 +823,9 @@ operator>= (lumex_basic_stacktrace<Allocator1> const &lhs,
  */
 template <typename Allocator>
 void
-swap (lumex_basic_stacktrace<Allocator> &lhs,
-      lumex_basic_stacktrace<Allocator> &rhs)
+swap (
+    lumex_basic_stacktrace<Allocator> &lhs,
+    lumex_basic_stacktrace<Allocator> &rhs)
     LUMEX_NOEXCEPT_IF (noexcept (lhs.swap (rhs)))
 {
   lhs.swap (rhs);
