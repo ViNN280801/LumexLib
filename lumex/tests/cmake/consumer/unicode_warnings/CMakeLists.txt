@@ -60,27 +60,15 @@ function(add_case target std)
         CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 endfunction()
 
-# The umbrella also includes utf/LumexUtf.hpp, whose utf32_decoder casts a
-# std::uint32_t expression to std::uint32_t at two places (GCC -Wuseless-cast).
-# That is not the header under test here: GCC compiles the umbrella cases
-# without -Wuseless-cast until it is fixed, and the cases of the validation
-# header alone keep it.
-function(add_umbrella_case target std)
-    add_case(${target} ${std} LUMEX_FIXTURE_UNICODE_UMBRELLA ${ARGN})
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        target_compile_options(${target} PRIVATE -Wno-useless-cast)
-    endif()
-endfunction()
-
 foreach(_std 11 20)
     add_case(unicode_warnings_validate_cxx${_std} ${_std})
     add_case(unicode_warnings_validate_no_simd_cxx${_std} ${_std}
         LUMEX_UNICODE_UTF8_VALIDATE_NO_SIMD)
-    add_umbrella_case(unicode_warnings_umbrella_cxx${_std} ${_std})
-    add_umbrella_case(unicode_warnings_umbrella_no_simd_cxx${_std} ${_std}
-        LUMEX_UNICODE_UTF8_VALIDATE_NO_SIMD)
+    add_case(unicode_warnings_umbrella_cxx${_std} ${_std}
+        LUMEX_FIXTURE_UNICODE_UMBRELLA)
+    add_case(unicode_warnings_umbrella_no_simd_cxx${_std} ${_std}
+        LUMEX_FIXTURE_UNICODE_UMBRELLA LUMEX_UNICODE_UTF8_VALIDATE_NO_SIMD)
 endforeach()
 
-# run_consumer.cmake runs <CASE>_consumer: the C++11 build with the vector
-# routines.
-add_case(unicode_warnings_consumer 11)
+# Run the C++11 umbrella case with the vector routines and the UTF-32 decoder.
+add_case(unicode_warnings_consumer 11 LUMEX_FIXTURE_UNICODE_UMBRELLA)

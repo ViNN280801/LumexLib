@@ -1,6 +1,7 @@
 // Every overload of the UTF-8 validation, and the routines behind them that
 // this build has, called in a translation unit that a strict consumer compiles
-// (see CMakeLists.txt). Exit code 0 when every check held.
+// (see CMakeLists.txt). The umbrella cases also instantiate the UTF-32
+// decoder. Exit code 0 when every check held.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -52,6 +53,11 @@ main ()
   bad += "tail";
 
   bool ok = true;
+#if defined(LUMEX_FIXTURE_UNICODE_UMBRELLA)
+  std::uint32_t const units[] = { 0xD800, 0xE000, 0x10FFFF, 0x110000 };
+  ok = utf::utf32_decoder<false>::process (units, 4, 0, utf::utf32_counter{})
+       == 2;
+#endif
   ok = check_chars (text.data (), text.size (), text.size ()) && ok;
   ok = check_chars (bad.data (), bad.size (), text.size ()) && ok;
   ok = check_bytes (reinterpret_cast<std::uint8_t const *> (bad.data ()),

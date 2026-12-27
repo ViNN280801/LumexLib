@@ -1666,3 +1666,20 @@ TEST (UtfWcharTest,
   EXPECT_EQ (decode_recording<wchar_selector<4>::decoder> (text).all, text);
   EXPECT_EQ (units16.size (), 4U);
 }
+
+TEST (UtfWcharTest,
+      GivenSurrogatePairs_WhenDecodedByBothWidths_ThenOnlyUtf16CombinesThem)
+{
+  std::vector<std::uint16_t> const units16
+      = { 0xD7FF, 0xD800, 0xDC00, 0xE000, 0xDBFF, 0xDFFF, 0xFFFF };
+  std::vector<std::uint32_t> const units32 (units16.begin (), units16.end ());
+  recorder_t const narrow
+      = decode_recording<wchar_selector<2>::decoder> (units16);
+  recorder_t const wide
+      = decode_recording<wchar_selector<4>::decoder> (units32);
+
+  EXPECT_EQ (narrow.low_calls, points ({ 0xD7FF, 0xE000, 0xFFFF }));
+  EXPECT_EQ (wide.low_calls, narrow.low_calls);
+  EXPECT_EQ (narrow.high_calls, points ({ 0x10000, 0x10FFFF }));
+  EXPECT_TRUE (wide.high_calls.empty ());
+}
