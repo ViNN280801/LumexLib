@@ -166,6 +166,7 @@ template <typename E> struct enum_distance
   std::uint64_t magnitude;
   bool negative;
 
+  LUMEX_CONSTEXPR_CXX14
   explicit enum_distance (E value) LUMEX_NOEXCEPT : magnitude (0),
                                                     negative (false)
   {

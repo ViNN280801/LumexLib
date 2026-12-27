@@ -62,6 +62,7 @@
 #include <type_traits>
 
 #include "lumex/core/span/LumexSpan"
+#include "lumex/core/string_view/view/LumexBasicStringView.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #if defined(__clang__)
@@ -156,10 +157,12 @@ public:
   }
 
   /// @brief The characters of a NUL-terminated string (an argument).
+  LUMEX_CONSTEXPR_CTOR
   text_view (char const *c_string)
       LUMEX_NOEXCEPT // NOLINT(google-explicit-constructor)
       : m_data (c_string),
-        m_size (c_string == nullptr ? 0u : std::strlen (c_string))
+        m_size (::lumex::core::string_view::view::lumex_string_view (c_string)
+                    .size ())
   {
   }
 
@@ -392,7 +395,7 @@ union alternative_union<Head, Tail...>
 template <std::size_t I> struct alternative_at
 {
   template <typename Union>
-  static auto
+  static LUMEX_CONSTEXPR_FUNCTION auto
   get (Union &storage) LUMEX_NOEXCEPT
       -> decltype (alternative_at<I - 1>::get (storage.tail))
   {
@@ -403,7 +406,7 @@ template <std::size_t I> struct alternative_at
 template <> struct alternative_at<0>
 {
   template <typename Union>
-  static auto
+  static LUMEX_CONSTEXPR_FUNCTION auto
   get (Union &storage) LUMEX_NOEXCEPT -> decltype ((storage.head))
   {
     return storage.head;
@@ -445,10 +448,11 @@ public:
   };
 
   /// @brief Holds a value-initialized first alternative.
+  LUMEX_CONSTEXPR_CTOR
   alternatives () LUMEX_NOEXCEPT : m_index (0), m_storage () {}
 
   /// @brief Which alternative is held (0-based, in the order of `T...`).
-  std::size_t
+  LUMEX_CONSTEXPR_FUNCTION std::size_t
   index () const LUMEX_NOEXCEPT
   {
     return m_index;
@@ -456,7 +460,7 @@ public:
 
   /// @brief Alternative `I` (only when `index () == I`).
   template <std::size_t I>
-  typename type_at<I>::type const &
+  LUMEX_CONSTEXPR_FUNCTION typename type_at<I>::type const &
   get () const LUMEX_NOEXCEPT
   {
     return detail::alternative_at<I>::get (m_storage);

@@ -120,6 +120,7 @@ struct describe_options_t
 
   /// @brief The defaults: no raw values, dumps of up to 256 bytes, texts of
   /// up to 256 characters.
+  LUMEX_CONSTEXPR_CTOR
   describe_options_t () LUMEX_NOEXCEPT : show_raw (false),
                                          dump_limit (256),
                                          text_limit (256)

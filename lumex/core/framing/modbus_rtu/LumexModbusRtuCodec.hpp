@@ -88,6 +88,7 @@
 #include "lumex/core/contracts/LumexContracts"
 #include "lumex/core/crc/LumexCrc"
 #include "lumex/core/framing/codec/LumexFramingCodec.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -122,6 +123,9 @@ struct modbus_function_t
 
 /// @brief The function table of the master side: the replies to functions
 /// 1-6, 15 and 16.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+LUMEX_CONSTEXPR_FUNCTION
+#endif
 inline std::vector<modbus_function_t>
 modbus_rtu_responses ()
 {
@@ -173,6 +177,9 @@ modbus_rtu_requests ()
 /// @brief The options of `modbus_rtu_codec`.
 struct modbus_rtu_options_t : codec::codec_options_t
 {
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   modbus_rtu_options_t () { max_frame_size = Constants::KMAX_ADU_SIZE; }
 
   /// The length rules per function code.
@@ -192,6 +199,9 @@ public:
   using options_type = modbus_rtu_options_t;
 
   /// @pre `options.max_frame_size >= 5` (the shortest frame).
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit modbus_rtu_codec (options_type const &options = options_type ())
       : options_ (options)
   {

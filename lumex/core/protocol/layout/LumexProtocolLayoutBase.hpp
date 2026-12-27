@@ -246,10 +246,10 @@ decimal_to_bits (std::uint64_t magnitude, bool negative, std::size_t bytes,
 
 /// The decimal digits of `value` into `out` (no padding): the count (at
 /// most 20).
-inline std::size_t
+inline LUMEX_CONSTEXPR_CXX14 std::size_t
 decimal_digits (std::uint64_t value, char *out) LUMEX_NOEXCEPT
 {
-  char reversed[20];
+  char reversed[20]{};
   std::size_t count = 0;
   do
     {

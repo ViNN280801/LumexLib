@@ -64,6 +64,7 @@
 #include <type_traits>
 
 #include "lumex/core/framing/codec/LumexFramingCodec.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #if defined(__clang__)
@@ -155,12 +156,18 @@ public:
   using options_type = typename Outer::options_type;
 
   /// @brief The outer codec with these options, default stages.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit pipeline (options_type const &options = options_type ())
       : outer_ (options)
   {
   }
 
   /// @brief The outer codec with these options and these stages.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   pipeline (options_type const &options, Stages const &...stages)
       : outer_ (options), stages_ (stages...)
   {

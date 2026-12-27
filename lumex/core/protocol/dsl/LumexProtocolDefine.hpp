@@ -232,11 +232,12 @@
 #define LUMEX_PROTOCOL_DETAIL_NAMED_VALUE(value_, layout_using_, names_)      \
   template <typename LumexRecord> struct value_ : LumexRecord                 \
   {                                                                           \
-    layout_using_                                                             \
+    layout_using_ LUMEX_CONSTEXPR_CTOR                                        \
     value_ ()                                                                 \
         : LumexRecord ()                                                      \
     {                                                                         \
     }                                                                         \
+    LUMEX_CONSTEXPR_CTOR                                                      \
     value_ (LumexRecord const &fields) : LumexRecord (fields) {}              \
     LUMEX_PROTOCOL_PP_EACH (LUMEX_PROTOCOL_DETAIL_ACCESSOR, ~,                \
                             LUMEX_PP_UNWRAP names_)                           \

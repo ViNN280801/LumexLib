@@ -99,6 +99,7 @@
 #include "lumex/core/framing/codec/LumexFramingErrc.hpp"
 #include "lumex/core/span/LumexSpan"
 #include "lumex/core/utility/bit/LumexByteOrder.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -312,6 +313,9 @@ deliver (Sink &sink, std::error_code error)
 class frame_buffer
 {
 public:
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit frame_buffer (std::size_t max_size) : max_size_ (max_size) {}
 
   /// @brief Appends a byte; false (and the dropping state) past the limit.
@@ -357,6 +361,9 @@ public:
     return bytes_.empty ();
   }
 
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
   std::size_t
   max_size () const LUMEX_NOEXCEPT
   {

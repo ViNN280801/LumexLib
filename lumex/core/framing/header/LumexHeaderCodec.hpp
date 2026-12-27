@@ -94,6 +94,7 @@
 #include "lumex/core/contracts/LumexContracts"
 #include "lumex/core/framing/codec/LumexFramingCodec.hpp"
 #include "lumex/core/framing/stage/LumexFramingStages.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -167,6 +168,9 @@ public:
   /// @pre `max_frame_size > 0`; the preambles are equally long and not
   /// empty; the length field (1, 2 or 4 bytes) lies between the preamble and
   /// the end of the header; `check_from` is inside the header.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit header_codec (options_type const &options) : options_ (options)
   {
     LUMEX_CONTRACT_ASSERT (options.max_frame_size > 0);

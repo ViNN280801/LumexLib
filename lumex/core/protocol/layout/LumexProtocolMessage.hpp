@@ -106,6 +106,7 @@
 #include "lumex/core/protocol/layout/LumexProtocolCodec.hpp"
 #include "lumex/core/protocol/layout/LumexProtocolLayoutBase.hpp"
 #include "lumex/core/protocol/layout/LumexProtocolTextLayouts.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #if defined(__clang__)
@@ -439,6 +440,9 @@ template <typename Row> struct sample_reply<Row, true>
 class buffer_rollback
 {
 public:
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit buffer_rollback (bytes_t &out) LUMEX_NOEXCEPT
       : m_out (out),
         m_start (out.size ()),
@@ -446,6 +450,9 @@ public:
   {
   }
 
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_DTOR
+#endif
   ~buffer_rollback ()
   {
     if (!m_kept)
@@ -456,6 +463,9 @@ public:
   buffer_rollback &operator= (buffer_rollback const &) = delete;
 
   /// Keeps what was appended.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
   void
   keep () LUMEX_NOEXCEPT
   {

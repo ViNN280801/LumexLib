@@ -71,6 +71,7 @@
 #include "lumex/core/protocol/dsl/LumexProtocolEntry.hpp"
 #include "lumex/core/protocol/field/LumexProtocolContext.hpp"
 #include "lumex/core/protocol/registry/LumexProtocolRegistry.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #if defined(__clang__)
@@ -100,6 +101,10 @@ class session_context_t
 {
 public:
   /// @brief An empty context: nothing identified yet.
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L                             \
+    && LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   session_context_t () : m_firmware (0) {}
 
   /// @brief Sets the model name (`"A200"`); empty means unknown.
@@ -125,6 +130,10 @@ public:
   }
 
   /// @brief The firmware version, 0 when unknown.
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L                             \
+    && LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
   std::uint32_t
   firmware () const LUMEX_NOEXCEPT
   {

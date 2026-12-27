@@ -71,6 +71,7 @@
 
 #include "lumex/core/contracts/LumexContracts"
 #include "lumex/core/framing/codec/LumexFramingCodec.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -99,6 +100,9 @@ public:
   using options_type = length_prefix_options_t;
 
   /// @pre `options.max_frame_size > 0` and `options.width` is 1, 2 or 4.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit length_prefix_codec (options_type const &options = options_type ())
       : options_ (options), frame_ (options.max_frame_size)
   {

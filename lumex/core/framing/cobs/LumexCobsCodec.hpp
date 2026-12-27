@@ -89,6 +89,7 @@
 
 #include "lumex/core/contracts/LumexContracts"
 #include "lumex/core/framing/codec/LumexFramingCodec.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -121,7 +122,7 @@ struct cobs_options_t : codec::codec_options_t
 
 /// @brief The largest encoded size of a payload of `payload_size` bytes,
 /// without the delimiter.
-inline std::size_t
+inline LUMEX_CONSTEXPR_FUNCTION std::size_t
 cobs_encoded_bound (std::size_t payload_size) LUMEX_NOEXCEPT
 {
   return payload_size + payload_size / Constants::KFULL_GROUP_SIZE + 1;
@@ -134,6 +135,9 @@ public:
   using options_type = cobs_options_t;
 
   /// @pre `options.max_frame_size > 0`.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit cobs_codec (options_type const &options = options_type ())
       : options_ (options),
         encoded_ (cobs_encoded_bound (options.max_frame_size))

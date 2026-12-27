@@ -101,6 +101,7 @@ struct key_text
   char const *data;
   std::size_t size;
 
+  LUMEX_CONSTEXPR_CTOR
   explicit key_text (::lumex::core::protocol::dsl::text_key const &key)
       LUMEX_NOEXCEPT : buffer (),
                        data (key.text),
@@ -108,20 +109,21 @@ struct key_text
   {
   }
 
-  explicit key_text (char key) LUMEX_NOEXCEPT : buffer (),
+  LUMEX_CONSTEXPR_CTOR
+  explicit key_text (char key) LUMEX_NOEXCEPT : buffer{ key },
                                                 data (buffer),
                                                 size (1)
   {
-    buffer[0] = key;
   }
 
   template <typename T>
-  explicit key_text (T key,
-                     typename std::enable_if<std::is_integral<T>::value
-                                             || std::is_enum<T>::value>::type
-                         * = nullptr) LUMEX_NOEXCEPT : buffer (),
-                                                       data (buffer),
-                                                       size (0)
+  LUMEX_CONSTEXPR_CXX14 explicit key_text (
+      T key,
+      typename std::enable_if<std::is_integral<T>::value
+                              || std::is_enum<T>::value>::type * = nullptr)
+      LUMEX_NOEXCEPT : buffer (),
+                       data (buffer),
+                       size (0)
   {
     std::int64_t const value = static_cast<std::int64_t> (key);
     std::uint64_t const magnitude

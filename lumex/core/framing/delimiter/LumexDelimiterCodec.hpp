@@ -90,6 +90,7 @@
 
 #include "lumex/core/contracts/LumexContracts"
 #include "lumex/core/framing/codec/LumexFramingCodec.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -110,6 +111,9 @@ namespace detail
 class pattern_matcher
 {
 public:
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit pattern_matcher (codec::bytes_t const &pattern)
       : pattern_ (pattern), fallback_ (pattern.size (), 0)
   {
@@ -193,6 +197,9 @@ public:
   /// @pre `options.max_frame_size > 0`, `options.rx_delimiter` and
   /// `options.tx_suffix` are not empty; `options.rx_start` is not longer
   /// than `max_frame_size` and has no byte of `rx_delimiter`.
+#if LUMEX_HAS_STD_CONSTEXPR_VECTOR
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit delimiter_codec (options_type const &options = options_type ())
       : options_ (options),
         frame_ (options.max_frame_size + options.rx_delimiter.size ()),
