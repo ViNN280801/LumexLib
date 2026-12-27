@@ -54,8 +54,9 @@
  *   model `std::atomic_thread_fence`, so the reference counters use an
  *   `acq_rel` read-modify-write there instead of `release` plus an acquire
  *   fence (see `ctl/LumexSmartPtrCounter.hpp`).
- * - `LUMEX_SMART_PTR_DEBUG_ASSERT (cond)` is `LUMEX_ASSERT (cond)` unless
- *   `NDEBUG` is defined, and nothing otherwise.
+ * - `LUMEX_SMART_PTR_DEBUG_ASSERT (cond)` prints the failed check and
+ *   aborts without calling a compiled handler. With `NDEBUG` it ignores
+ *   the condition.
  * - `LUMEX_SMART_PTR_ALLOW_STD_ENABLE_SHARED_FROM_THIS`: define it before the
  *   first include to turn the `static_assert` that rejects
  *   `shared_ptr<T> (Y *)` for a class derived from
@@ -67,9 +68,9 @@
 #ifndef LUMEX_CORE_SMART_PTR_DETAIL_SMART_PTR_CONFIG_HPP
 #define LUMEX_CORE_SMART_PTR_DETAIL_SMART_PTR_CONFIG_HPP
 
+#include <cstdio>
 #include <cstdlib>
 
-#include "lumex/core/utility/assert/LumexAssert.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 // The compiler's fact, not the switch of the library: the `try` blocks of the
@@ -104,7 +105,13 @@
 #if defined(NDEBUG)
 #define LUMEX_SMART_PTR_DEBUG_ASSERT(cond) static_cast<void> (0)
 #else
-#define LUMEX_SMART_PTR_DEBUG_ASSERT(cond) LUMEX_ASSERT (cond)
+#define LUMEX_SMART_PTR_DEBUG_ASSERT(cond)                                    \
+  ((cond)                                                                     \
+       ? static_cast<void> (0)                                                \
+       : (std::fprintf (stderr,                                               \
+                        "LUMEX_SMART_PTR_DEBUG_ASSERT: %s failed at %s:%d\n", \
+                        #cond, __FILE__, __LINE__),                           \
+          std::abort ()))
 #endif
 
 #endif // !LUMEX_CORE_SMART_PTR_DETAIL_SMART_PTR_CONFIG_HPP
