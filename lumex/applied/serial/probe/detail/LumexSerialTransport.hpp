@@ -45,6 +45,8 @@
 #include <cstdint>
 #include <string>
 
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
+
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
 {
 namespace applied
@@ -91,7 +93,8 @@ struct transport_result_t
 class serial_transport_t
 {
 public:
-  virtual ~serial_transport_t () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~serial_transport_t ()
+      = default;
 
   /// @brief True while the port is open.
   virtual bool is_open () const = 0;

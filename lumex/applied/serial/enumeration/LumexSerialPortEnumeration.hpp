@@ -89,6 +89,7 @@
 #include <vector>
 
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -162,6 +163,9 @@ struct serial_port_info_t
   std::string device_details;
   std::string system_error;
 
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   serial_port_info_t () : state (serial_port_state::available) {}
 };
 

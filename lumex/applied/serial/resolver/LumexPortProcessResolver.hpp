@@ -103,7 +103,8 @@ struct port_holder_info_t
 class system_error_formatter
 {
 public:
-  virtual ~system_error_formatter () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~system_error_formatter ()
+      = default;
 
   /**
    * @brief Convert `err_code` to a human-readable string.
@@ -125,7 +126,8 @@ public:
 class port_holder_resolver
 {
 public:
-  virtual ~port_holder_resolver () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~port_holder_resolver ()
+      = default;
 
   /**
    * @brief Resolve the holder of `port_path`.
@@ -186,6 +188,7 @@ public:
       std::string const &port_display_name) LUMEX_NOEXCEPT;
 
 private:
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   port_process_resolver () = default;
 
   static system_error_formatter const &error_formatter () LUMEX_NOEXCEPT;

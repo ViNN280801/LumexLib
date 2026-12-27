@@ -109,6 +109,7 @@ struct operation_mark
   static int const requested = 1;
   static int const settled = 2;
 
+  LUMEX_CONSTEXPR_CTOR
   operation_mark () LUMEX_NOEXCEPT : bits (0) {}
 
   std::atomic<int> bits;

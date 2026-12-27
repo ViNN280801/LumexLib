@@ -1962,7 +1962,9 @@ std::shared_ptr<simulator_api> make_datagram_simulator (
 // body of set_nak and refuse_with can say that the row has no NAK).
 struct no_nak_t
 {
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   no_nak_t () = default;
+  LUMEX_CONSTEXPR_CTOR
   explicit no_nak_t (int) LUMEX_NOEXCEPT {}
 };
 
