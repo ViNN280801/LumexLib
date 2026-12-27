@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 1485" width="940" height="1485" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" text-rendering="geometricPrecision" shape-rendering="geometricPrecision">
+<title>Uncontended: one thread, private object</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20.0" y="30.0" font-size="18" text-anchor="start" font-weight="600" fill="#1a202c">Uncontended: one thread, private object</text>
+<text x="20.0" y="52.0" font-size="12" text-anchor="start" font-weight="normal" fill="#4a5568">Linux x86-64, shared desktop, two physical cores, GCC 13.2 with libstdc++ 13, median of 100 runs</text>
+<text x="20.0" y="69.0" font-size="12" text-anchor="start" font-weight="normal" fill="#4a5568">Median ns per operation, ratio to the uncontended uint64 CAS in brackets; whiskers: 25th-75th percentile</text>
+<line x1="20.0" y1="91.0" x2="44.0" y2="91.0" stroke="#0072B2" stroke-width="2.5"/>
+<circle cx="32.0" cy="91.0" r="3.5" fill="#0072B2"/>
+<text x="50.0" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-based, C++11</text>
+<line x1="243.6" y1="91.0" x2="267.6" y2="91.0" stroke="#56B4E9" stroke-width="2.5" stroke-dasharray="7 4"/>
+<circle cx="255.6" cy="91.0" r="3.5" fill="#56B4E9"/>
+<text x="273.6" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-based, C++20</text>
+<line x1="467.2" y1="91.0" x2="491.2" y2="91.0" stroke="#CC79A7" stroke-width="2.5" stroke-dasharray="2 4"/>
+<circle cx="479.2" cy="91.0" r="3.5" fill="#CC79A7"/>
+<text x="497.2" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-free, C++11</text>
+<line x1="684.2" y1="91.0" x2="708.2" y2="91.0" stroke="#D55E00" stroke-width="2.5"/>
+<circle cx="696.2" cy="91.0" r="3.5" fill="#D55E00"/>
+<text x="714.2" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-free, C++20</text>
+<line x1="20.0" y1="113.0" x2="44.0" y2="113.0" stroke="#F0E442" stroke-width="2.5" stroke-dasharray="9 3 2 3"/>
+<circle cx="32.0" cy="113.0" r="3.5" fill="#F0E442"/>
+<text x="50.0" y="117.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-free, C++20, deferred</text>
+<line x1="303.0" y1="113.0" x2="327.0" y2="113.0" stroke="#009E73" stroke-width="2.5" stroke-dasharray="4 4"/>
+<circle cx="315.0" cy="113.0" r="3.5" fill="#009E73"/>
+<text x="333.0" y="117.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib common name, C++20 (lock-free)</text>
+<line x1="612.4" y1="113.0" x2="636.4" y2="113.0" stroke="#999999" stroke-width="2.5"/>
+<circle cx="624.4" cy="113.0" r="3.5" fill="#999999"/>
+<text x="642.4" y="117.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib std-backed, C++20 (wraps std)</text>
+<line x1="20.0" y1="135.0" x2="44.0" y2="135.0" stroke="#E69F00" stroke-width="2.5" stroke-dasharray="7 4"/>
+<circle cx="32.0" cy="135.0" r="3.5" fill="#E69F00"/>
+<text x="50.0" y="139.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">std::atomic, libstdc++ 13</text>
+<rect x="20" y="167.0" width="900" height="180.0" fill="#f7fafc"/>
+<text x="24.0" y="261.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">load()</text>
+<text x="24.0" y="441.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">store()</text>
+<rect x="20" y="527.0" width="900" height="180.0" fill="#f7fafc"/>
+<text x="24.0" y="621.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">exchange()</text>
+<text x="24.0" y="801.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">compare_exchange_strong()</text>
+<rect x="20" y="887.0" width="900" height="180.0" fill="#f7fafc"/>
+<text x="24.0" y="981.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">load_one_writer()</text>
+<text x="24.0" y="1161.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">one_writer_stores()</text>
+<rect x="20" y="1247.0" width="900" height="180.0" fill="#f7fafc"/>
+<text x="24.0" y="1341.0" font-size="12" text-anchor="start" font-weight="600" fill="#1a202c">load_store()</text>
+<line x1="210.0" y1="167" x2="210.0" y2="1427.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="210.0" y="1445.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#4a5568">0</text>
+<line x1="322.0" y1="167" x2="322.0" y2="1427.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="322.0" y="1445.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#4a5568">20</text>
+<line x1="434.0" y1="167" x2="434.0" y2="1427.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="434.0" y="1445.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#4a5568">40</text>
+<line x1="546.0" y1="167" x2="546.0" y2="1427.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="546.0" y="1445.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#4a5568">60</text>
+<line x1="658.0" y1="167" x2="658.0" y2="1427.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="658.0" y="1445.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#4a5568">80</text>
+<line x1="770.0" y1="167" x2="770.0" y2="1427.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="770.0" y="1445.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#4a5568">100</text>
+<line x1="210.0" y1="167" x2="210.0" y2="1427.0" stroke="#a0aec0" stroke-width="1"/>
+<text x="490.0" y="1467.0" font-size="12" text-anchor="middle" font-weight="normal" fill="#2d3748">nanoseconds per operation (lower is better)</text>
+<rect x="210.0" y="179.0" width="96.5" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 17.2 ns (2.6x CAS)</title></rect>
+<path d="M306.1 187.0H307.5M306.1 183.0V191.0M307.5 183.0V191.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="313.5" y="191.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.2 ns (2.6x CAS)</text>
+<rect x="210.0" y="199.0" width="89.0" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 15.9 ns (2.4x CAS)</title></rect>
+<path d="M298.7 207.0H299.8M298.7 203.0V211.0M299.8 203.0V211.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="305.8" y="211.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">15.9 ns (2.4x CAS)</text>
+<rect x="210.0" y="219.0" width="92.9" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.7 227.0H303.7M302.7 223.0V231.0M303.7 223.0V231.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.7" y="231.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="239.0" width="93.0" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.7 247.0H303.6M302.7 243.0V251.0M303.6 243.0V251.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.6" y="251.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="259.0" width="93.1" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.7 267.0H304.0M302.7 263.0V271.0M304.0 263.0V271.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="310.0" y="271.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="279.0" width="93.0" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.7 287.0H303.7M302.7 283.0V291.0M303.7 283.0V291.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.7" y="291.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="299.0" width="89.6" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 16.0 ns (2.4x CAS)</title></rect>
+<path d="M299.3 307.0H300.2M299.3 303.0V311.0M300.2 303.0V311.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="306.2" y="311.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.0 ns (2.4x CAS)</text>
+<rect x="210.0" y="319.0" width="89.6" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 16.0 ns (2.4x CAS)</title></rect>
+<path d="M299.3 327.0H300.4M299.3 323.0V331.0M300.4 323.0V331.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="306.4" y="331.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.0 ns (2.4x CAS)</text>
+<rect x="210.0" y="359.0" width="107.1" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 19.1 ns (2.8x CAS)</title></rect>
+<path d="M316.4 367.0H318.0M316.4 363.0V371.0M318.0 363.0V371.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="324.0" y="371.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">19.1 ns (2.8x CAS)</text>
+<rect x="210.0" y="379.0" width="101.2" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 18.1 ns (2.7x CAS)</title></rect>
+<path d="M310.7 387.0H311.9M310.7 383.0V391.0M311.9 383.0V391.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="317.9" y="391.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">18.1 ns (2.7x CAS)</text>
+<rect x="210.0" y="399.0" width="196.9" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 35.2 ns (5.2x CAS)</title></rect>
+<path d="M406.3 407.0H408.0M406.3 403.0V411.0M408.0 403.0V411.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="414.0" y="411.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">35.2 ns (5.2x CAS)</text>
+<rect x="210.0" y="419.0" width="195.4" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 34.9 ns (5.2x CAS)</title></rect>
+<path d="M404.4 427.0H406.7M404.4 423.0V431.0M406.7 423.0V431.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="412.7" y="431.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">34.9 ns (5.2x CAS)</text>
+<rect x="210.0" y="439.0" width="321.5" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 57.4 ns (8.6x CAS)</title></rect>
+<path d="M530.0 447.0H534.6M530.0 443.0V451.0M534.6 443.0V451.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="540.6" y="451.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">57.4 ns (8.6x CAS)</text>
+<rect x="210.0" y="459.0" width="194.8" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 34.8 ns (5.2x CAS)</title></rect>
+<path d="M403.3 467.0H406.3M403.3 463.0V471.0M406.3 463.0V471.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="412.3" y="471.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">34.8 ns (5.2x CAS)</text>
+<rect x="210.0" y="479.0" width="99.3" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 17.7 ns (2.6x CAS)</title></rect>
+<path d="M309.0 487.0H310.3M309.0 483.0V491.0M310.3 483.0V491.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="316.3" y="491.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.7 ns (2.6x CAS)</text>
+<rect x="210.0" y="499.0" width="99.9" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 17.8 ns (2.7x CAS)</title></rect>
+<path d="M309.6 507.0H310.8M309.6 503.0V511.0M310.8 503.0V511.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="316.8" y="511.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.8 ns (2.7x CAS)</text>
+<rect x="210.0" y="539.0" width="108.9" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 19.5 ns (2.9x CAS)</title></rect>
+<path d="M318.5 547.0H319.9M318.5 543.0V551.0M319.9 543.0V551.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="325.9" y="551.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">19.5 ns (2.9x CAS)</text>
+<rect x="210.0" y="559.0" width="102.0" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 18.2 ns (2.7x CAS)</title></rect>
+<path d="M311.8 567.0H313.1M311.8 563.0V571.0M313.1 563.0V571.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="319.1" y="571.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">18.2 ns (2.7x CAS)</text>
+<rect x="210.0" y="579.0" width="242.7" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 43.3 ns (6.5x CAS)</title></rect>
+<path d="M452.0 587.0H455.4M452.0 583.0V591.0M455.4 583.0V591.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="461.4" y="591.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">43.3 ns (6.5x CAS)</text>
+<rect x="210.0" y="599.0" width="243.8" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 43.5 ns (6.5x CAS)</title></rect>
+<path d="M452.6 607.0H456.1M452.6 603.0V611.0M456.1 603.0V611.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="462.1" y="611.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">43.5 ns (6.5x CAS)</text>
+<rect x="210.0" y="619.0" width="366.4" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 65.4 ns (9.7x CAS)</title></rect>
+<path d="M574.6 627.0H578.9M574.6 623.0V631.0M578.9 623.0V631.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="584.9" y="631.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">65.4 ns (9.7x CAS)</text>
+<rect x="210.0" y="639.0" width="243.5" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 43.5 ns (6.5x CAS)</title></rect>
+<path d="M452.5 647.0H455.4M452.5 643.0V651.0M455.4 643.0V651.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="461.4" y="651.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">43.5 ns (6.5x CAS)</text>
+<rect x="210.0" y="659.0" width="100.2" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 17.9 ns (2.7x CAS)</title></rect>
+<path d="M309.7 667.0H311.1M309.7 663.0V671.0M311.1 663.0V671.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="317.1" y="671.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.9 ns (2.7x CAS)</text>
+<rect x="210.0" y="679.0" width="99.2" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 17.7 ns (2.6x CAS)</title></rect>
+<path d="M309.0 687.0H310.2M309.0 683.0V691.0M310.2 683.0V691.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="316.2" y="691.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.7 ns (2.6x CAS)</text>
+<rect x="210.0" y="719.0" width="246.1" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 44.0 ns (6.5x CAS)</title></rect>
+<path d="M455.1 727.0H457.6M455.1 723.0V731.0M457.6 723.0V731.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="463.6" y="731.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">44.0 ns (6.5x CAS)</text>
+<rect x="210.0" y="739.0" width="229.2" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 40.9 ns (6.1x CAS)</title></rect>
+<path d="M438.3 747.0H441.3M438.3 743.0V751.0M441.3 743.0V751.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="447.3" y="751.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">40.9 ns (6.1x CAS)</text>
+<rect x="210.0" y="759.0" width="347.0" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 62.0 ns (9.3x CAS)</title></rect>
+<path d="M556.3 767.0H560.1M556.3 763.0V771.0M560.1 763.0V771.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="566.1" y="771.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">62.0 ns (9.3x CAS)</text>
+<rect x="210.0" y="779.0" width="350.4" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 62.6 ns (9.3x CAS)</title></rect>
+<path d="M559.0 787.0H563.7M559.0 783.0V791.0M563.7 783.0V791.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="569.7" y="791.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">62.6 ns (9.3x CAS)</text>
+<rect x="210.0" y="799.0" width="482.6" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 86.2 ns (12.8x CAS)</title></rect>
+<path d="M690.9 807.0H696.8M690.9 803.0V811.0M696.8 803.0V811.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="702.8" y="811.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">86.2 ns (12.8x CAS)</text>
+<rect x="210.0" y="819.0" width="350.5" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 62.6 ns (9.3x CAS)</title></rect>
+<path d="M558.9 827.0H563.8M558.9 823.0V831.0M563.8 823.0V831.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="569.8" y="831.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">62.6 ns (9.3x CAS)</text>
+<rect x="210.0" y="839.0" width="291.4" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 52.0 ns (7.8x CAS)</title></rect>
+<path d="M500.1 847.0H504.2M500.1 843.0V851.0M504.2 843.0V851.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="510.2" y="851.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">52.0 ns (7.8x CAS)</text>
+<rect x="210.0" y="859.0" width="290.6" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 51.9 ns (7.7x CAS)</title></rect>
+<path d="M499.6 867.0H503.1M499.6 863.0V871.0M503.1 863.0V871.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="509.1" y="871.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">51.9 ns (7.7x CAS)</text>
+<rect x="210.0" y="899.0" width="96.3" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 17.2 ns (2.6x CAS)</title></rect>
+<path d="M306.1 907.0H307.2M306.1 903.0V911.0M307.2 903.0V911.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="313.2" y="911.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.2 ns (2.6x CAS)</text>
+<rect x="210.0" y="919.0" width="88.8" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 15.9 ns (2.4x CAS)</title></rect>
+<path d="M298.6 927.0H299.4M298.6 923.0V931.0M299.4 923.0V931.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="305.4" y="931.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">15.9 ns (2.4x CAS)</text>
+<rect x="210.0" y="939.0" width="92.8" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.6 947.0H303.6M302.6 943.0V951.0M303.6 943.0V951.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.6" y="951.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="959.0" width="93.0" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.6 967.0H303.5M302.6 963.0V971.0M303.5 963.0V971.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.5" y="971.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="979.0" width="92.8" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.6 987.0H303.9M302.6 983.0V991.0M303.9 983.0V991.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.9" y="991.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="999.0" width="93.1" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 16.6 ns (2.5x CAS)</title></rect>
+<path d="M302.6 1007.0H303.9M302.6 1003.0V1011.0M303.9 1003.0V1011.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="309.9" y="1011.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.6 ns (2.5x CAS)</text>
+<rect x="210.0" y="1019.0" width="89.7" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 16.0 ns (2.4x CAS)</title></rect>
+<path d="M299.3 1027.0H300.3M299.3 1023.0V1031.0M300.3 1023.0V1031.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="306.3" y="1031.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.0 ns (2.4x CAS)</text>
+<rect x="210.0" y="1039.0" width="89.7" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 16.0 ns (2.4x CAS)</title></rect>
+<path d="M299.3 1047.0H300.4M299.3 1043.0V1051.0M300.4 1043.0V1051.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="306.4" y="1051.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">16.0 ns (2.4x CAS)</text>
+<rect x="210.0" y="1079.0" width="106.9" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 19.1 ns (2.8x CAS)</title></rect>
+<path d="M316.5 1087.0H317.9M316.5 1083.0V1091.0M317.9 1083.0V1091.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="323.9" y="1091.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">19.1 ns (2.8x CAS)</text>
+<rect x="210.0" y="1099.0" width="101.1" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 18.0 ns (2.7x CAS)</title></rect>
+<path d="M310.7 1107.0H311.8M310.7 1103.0V1111.0M311.8 1103.0V1111.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="317.8" y="1111.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">18.0 ns (2.7x CAS)</text>
+<rect x="210.0" y="1119.0" width="197.6" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 35.3 ns (5.3x CAS)</title></rect>
+<path d="M406.9 1127.0H409.4M406.9 1123.0V1131.0M409.4 1123.0V1131.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="415.4" y="1131.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">35.3 ns (5.3x CAS)</text>
+<rect x="210.0" y="1139.0" width="193.5" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 34.6 ns (5.2x CAS)</title></rect>
+<path d="M402.5 1147.0H405.1M402.5 1143.0V1151.0M405.1 1143.0V1151.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="411.1" y="1151.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">34.6 ns (5.2x CAS)</text>
+<rect x="210.0" y="1159.0" width="321.3" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 57.4 ns (8.6x CAS)</title></rect>
+<path d="M529.7 1167.0H533.9M529.7 1163.0V1171.0M533.9 1163.0V1171.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="539.9" y="1171.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">57.4 ns (8.6x CAS)</text>
+<rect x="210.0" y="1179.0" width="194.7" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 34.8 ns (5.2x CAS)</title></rect>
+<path d="M403.4 1187.0H406.5M403.4 1183.0V1191.0M406.5 1183.0V1191.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="412.5" y="1191.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">34.8 ns (5.2x CAS)</text>
+<rect x="210.0" y="1199.0" width="99.2" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 17.7 ns (2.6x CAS)</title></rect>
+<path d="M308.9 1207.0H310.0M308.9 1203.0V1211.0M310.0 1203.0V1211.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="316.0" y="1211.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.7 ns (2.6x CAS)</text>
+<rect x="210.0" y="1219.0" width="100.0" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 17.9 ns (2.7x CAS)</title></rect>
+<path d="M309.7 1227.0H310.8M309.7 1223.0V1231.0M310.8 1223.0V1231.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="316.8" y="1231.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">17.9 ns (2.7x CAS)</text>
+<rect x="210.0" y="1259.0" width="213.4" height="16" rx="2" fill="#0072B2"><title>LumexLib lock-based, C++11: 38.1 ns (5.7x CAS)</title></rect>
+<path d="M422.3 1267.0H425.1M422.3 1263.0V1271.0M425.1 1263.0V1271.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="431.1" y="1271.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">38.1 ns (5.7x CAS)</text>
+<rect x="210.0" y="1279.0" width="197.7" height="16" rx="2" fill="#56B4E9"><title>LumexLib lock-based, C++20: 35.3 ns (5.3x CAS)</title></rect>
+<path d="M407.3 1287.0H409.1M407.3 1283.0V1291.0M409.1 1283.0V1291.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="415.1" y="1291.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">35.3 ns (5.3x CAS)</text>
+<rect x="210.0" y="1299.0" width="276.1" height="16" rx="2" fill="#CC79A7"><title>LumexLib lock-free, C++11: 49.3 ns (7.4x CAS)</title></rect>
+<path d="M485.2 1307.0H488.1M485.2 1303.0V1311.0M488.1 1303.0V1311.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="494.1" y="1311.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">49.3 ns (7.4x CAS)</text>
+<rect x="210.0" y="1319.0" width="275.8" height="16" rx="2" fill="#D55E00"><title>LumexLib lock-free, C++20: 49.2 ns (7.3x CAS)</title></rect>
+<path d="M485.0 1327.0H489.3M485.0 1323.0V1331.0M489.3 1323.0V1331.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="495.3" y="1331.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">49.2 ns (7.3x CAS)</text>
+<rect x="210.0" y="1339.0" width="404.7" height="16" rx="2" fill="#F0E442"><title>LumexLib lock-free, C++20, deferred: 72.3 ns (10.8x CAS)</title></rect>
+<path d="M613.0 1347.0H618.4M613.0 1343.0V1351.0M618.4 1343.0V1351.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="624.4" y="1351.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">72.3 ns (10.8x CAS)</text>
+<rect x="210.0" y="1359.0" width="277.2" height="16" rx="2" fill="#009E73"><title>LumexLib common name, C++20 (lock-free): 49.5 ns (7.4x CAS)</title></rect>
+<path d="M485.6 1367.0H489.9M485.6 1363.0V1371.0M489.9 1363.0V1371.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="495.9" y="1371.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">49.5 ns (7.4x CAS)</text>
+<rect x="210.0" y="1379.0" width="203.6" height="16" rx="2" fill="#999999"><title>LumexLib std-backed, C++20 (wraps std): 36.4 ns (5.4x CAS)</title></rect>
+<path d="M412.6 1387.0H415.0M412.6 1383.0V1391.0M415.0 1383.0V1391.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="421.0" y="1391.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">36.4 ns (5.4x CAS)</text>
+<rect x="210.0" y="1399.0" width="203.1" height="16" rx="2" fill="#E69F00"><title>std::atomic, libstdc++ 13: 36.3 ns (5.4x CAS)</title></rect>
+<path d="M412.5 1407.0H414.7M412.5 1403.0V1411.0M414.7 1403.0V1411.0" stroke="#1a202c" stroke-width="1.1" fill="none"/>
+<text x="420.7" y="1411.0" font-size="11" text-anchor="start" font-weight="normal" fill="#2d3748">36.3 ns (5.4x CAS)</text>
+</svg>
