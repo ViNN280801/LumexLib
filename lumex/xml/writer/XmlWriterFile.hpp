@@ -54,6 +54,8 @@
 
 #include <cstddef>
 
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
+
 #include "IXmlWriter.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
@@ -81,11 +83,13 @@ public:
    *                   `fopen`). This class does not take ownership of this
    *                   pointer.
    */
+  LUMEX_CONSTEXPR_CTOR
   XmlWriterFile (void *file_handle) : file (file_handle) {}
   /**
    * @brief Virtual destructor for `XmlWriterFile`.
    * @details Ensures proper cleanup of derived classes.
    */
+  LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR
   ~XmlWriterFile () override = default;
   /**
    * @brief Deleted copy constructor.

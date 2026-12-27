@@ -360,6 +360,7 @@ public:
    * @details Initializes the raw node set with null pointers, indicating no
    * nodes.
    */
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   XPathNodeSetRaw () = default;
 
   /**

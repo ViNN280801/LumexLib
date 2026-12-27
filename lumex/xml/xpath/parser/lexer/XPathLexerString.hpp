@@ -51,6 +51,7 @@
 
 #include "lumex/LumexExport.hpp"
 
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/xml/types/XmlTypes.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
@@ -90,6 +91,7 @@ struct LUMEX_API XPathLexerString
    * @details Initializes `begin` and `end` to `nullptr`, representing an empty
    * string.
    */
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   XPathLexerString () = default;
 
   /**

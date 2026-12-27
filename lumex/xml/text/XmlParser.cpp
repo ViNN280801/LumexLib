@@ -42,6 +42,7 @@
 
 #include "lumex/core/unicode/utf/LumexUtf.hpp"
 #include "lumex/core/utility/assert/LumexAssert.hpp"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #include "lumex/xml/constants/XmlConstants.hpp"
 #include "lumex/xml/utility/XmlMacros.hpp"
@@ -86,6 +87,7 @@ struct gap
   char_t *end;
   std::size_t size;
 
+  LUMEX_CONSTEXPR_CTOR
   gap () : end (nullptr), size (0) {}
 
   // Push new gap, move s count bytes further (skipping the gap).
@@ -125,6 +127,8 @@ struct gap
       return s;
   }
 };
+
+static_assert (gap ().end == nullptr && gap ().size == 0, "gap initial state");
 
 // A character reference expands only to a `Char` of XML 1.0 (section 2.2,
 // the well-formedness constraint "Legal Character"): TAB, LF, CR, U+0020 to

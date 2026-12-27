@@ -39,6 +39,7 @@
 
 #define LUMEX_IMPLEMENTATION
 
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/xml/utility/XmlUtils.hpp"
 #include "lumex/xml/xpath/constants/XPathConstants.hpp"
 #include "lumex/xml/xpath/variable/XPathVariableSet.hpp"
@@ -997,11 +998,13 @@ struct binary_op_t
       rettype;    // NOLINT(misc-non-private-member-variables-in-classes)
   int precedence; // NOLINT(misc-non-private-member-variables-in-classes)
 
+  LUMEX_CONSTEXPR_CTOR
   binary_op_t ()
       : asttype (ast_unknown), rettype (xpath_type_none), precedence (0)
   {
   }
 
+  LUMEX_CONSTEXPR_CTOR
   binary_op_t (ast_type_t asttype_, xpath_value_type rettype_, int precedence_)
       : asttype (asttype_), rettype (rettype_), precedence (precedence_)
   {
@@ -1067,6 +1070,11 @@ struct binary_op_t
       }
   }
 };
+
+static_assert (binary_op_t ().precedence == 0
+                   && binary_op_t (ast_op_or, xpath_type_boolean, 1).precedence
+                          == 1,
+               "binary_op_t initial state");
 
 LUMEX_PUBLIC_API
 XPathAstNode *

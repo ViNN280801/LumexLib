@@ -55,6 +55,7 @@
 #include "lumex/LumexExport.hpp"
 
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -113,12 +114,13 @@ public:
    * @brief Default constructor for `XmlTreeWalker`.
    * @details Initializes the walker.
    */
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   XmlTreeWalker () = default;
   /**
    * @brief Virtual destructor for `XmlTreeWalker`.
    * @details Ensures proper cleanup of derived classes.
    */
-  virtual ~XmlTreeWalker () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~XmlTreeWalker () = default;
 
   // A walker is a per-traversal callback object; it is not copied.
   XmlTreeWalker (XmlTreeWalker const &) = delete;

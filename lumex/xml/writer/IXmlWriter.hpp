@@ -81,6 +81,8 @@
 
 #include <cstddef>
 
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
+
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
 {
 namespace xml
@@ -106,9 +108,10 @@ public:
    * @brief Virtual destructor.
    * @details Ensures proper cleanup of derived `IXmlWriter` implementations.
    */
-  virtual ~IXmlWriter () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~IXmlWriter () = default;
 
   /// @brief A default-constructible polymorphic interface.
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR
   IXmlWriter () = default;
   // A polymorphic writer interface is not copyable.
   IXmlWriter (IXmlWriter const &) = delete;
