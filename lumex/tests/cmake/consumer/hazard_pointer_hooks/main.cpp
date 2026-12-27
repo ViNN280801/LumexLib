@@ -11,11 +11,13 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
 #include <new>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "lumex/core/hazard_pointer/LumexHazardPointer"
@@ -551,6 +553,163 @@ check_a_pop_that_lost_to_a_push_releases_what_it_read ()
   held.clear ();
 }
 
+// Take every existing record, then obtain the first two slots of a fresh
+// block. The first bypasses the pool and the other is popped. Transfer both
+// holders before announcing anything. The relaxed store and load of ready
+// synchronize the reader and scanner through their surrounding SC fences.
+// This checks protection and hook order only. It cannot detect a missing
+// fence. The hooks check block_fenced before pool_popping, without checking
+// when the chain became visible to poppers.
+void
+check_moved_holders_protect_in_all_scans ()
+{
+  std::vector<hp::hazard_pointer> busy;
+  std::size_t const existing = engine::statistics ().records;
+  for (std::size_t i = 0; i < existing; ++i)
+    {
+      busy.push_back (hp::make_hazard_pointer ());
+    }
+  std::atomic<int> deleted (0);
+  std::atomic<int> extras (0);
+  std::atomic<node *> a (new node (deleted));
+  std::atomic<node *> b (new node (deleted));
+  std::atomic<bool> ready (false);
+  std::atomic<bool> done (false);
+  bool validated = false;
+  bool protected_all = false;
+  std::thread scanner (
+      [&]
+        {
+          while (!ready.load (std::memory_order_relaxed))
+            std::this_thread::yield ();
+          node *const first = a.exchange (nullptr, std::memory_order_release);
+          node *const second = b.exchange (nullptr, std::memory_order_release);
+          bool const freed_first = first->reclaim_or_retire ();
+          bool const freed_second = second->reclaim_or_retire ();
+          hp::clean_up (); // small batch
+          for (int i = 0; i < 16; ++i)
+            (new node (extras))->retire ();
+          hp::clean_up (); // hash set including the two protected nodes
+          protected_all = !freed_first && !freed_second && deleted.load () == 0
+                          && extras.load () == 16;
+          done.store (true, std::memory_order_relaxed);
+        });
+  t_events.clear ();
+  t_records = true;
+  auto direct = hp::make_hazard_pointer ();
+  auto popped = hp::make_hazard_pointer ();
+  t_records = false;
+  bool published = false;
+  bool popped_after_publication = false;
+  bool fenced = false;
+  for (int event : t_events)
+    {
+      if (event == engine::block_fenced)
+        published = true;
+      if (event == engine::pool_popping)
+        popped_after_publication = published;
+      if (event == engine::checkout_fenced)
+        fenced = popped_after_publication;
+    }
+  std::thread reader (
+      [&] (hp::hazard_pointer first, hp::hazard_pointer second)
+        {
+          node *one = a.load (std::memory_order_relaxed);
+          node *two = b.load (std::memory_order_relaxed);
+          validated = one && two && first.try_protect (one, a)
+                      && second.try_protect (two, b);
+          ready.store (true, std::memory_order_relaxed);
+          while (!done.load (std::memory_order_relaxed))
+            std::this_thread::yield ();
+        },
+      std::move (direct), std::move (popped));
+  reader.join ();
+  scanner.join ();
+  CHECK (fenced);
+  CHECK (validated);
+  CHECK (protected_all);
+  hp::clean_up ();
+  CHECK (deleted.load () == 2);
+}
+
+// Check the first and last elements of multiple arrays, including the
+// boundary between two mask words. All records occupy separate cache lines.
+void
+check_record_alignment ()
+{
+  std::vector<engine::slot_t *> records (1050);
+  engine::acquire_slots (records.data (), records.size ());
+  for (engine::slot_t *slot : records)
+    {
+      CHECK (reinterpret_cast<std::uintptr_t> (slot) % 64 == 0);
+      CHECK (slot->value.load () == nullptr);
+      slot->value.store (slot);
+    }
+  for (engine::slot_t *slot : records)
+    {
+      CHECK (slot->value.load () == slot);
+      engine::release_slot (slot);
+    }
+}
+
+// Leave several blocks mostly idle, including a mix of cached and pooled
+// records. A negative lookup must visit every non-pooled record once. The
+// small-batch path finishes the scan only after reading the last slot.
+void
+check_sparse_scans ()
+{
+  hp::clean_up ();
+  std::vector<hp::hazard_pointer> records;
+  for (int i = 0; i < 600; ++i)
+    {
+      records.push_back (hp::make_hazard_pointer ());
+    }
+  records.clear ();
+  hp::hazard_pointer held = hp::make_hazard_pointer ();
+  auto const stats = engine::statistics ();
+  CHECK (stats.pooled_records > 512);
+  auto const active = stats.records - stats.pooled_records;
+  CHECK (active != 0);
+  std::atomic<int> deleted (0);
+  for (int mode = 0; mode < 3; ++mode)
+    {
+      int const batch = mode == 2 ? 16 : 1;
+      for (int i = 0; i < batch; ++i)
+        {
+          (new node (deleted))->retire ();
+        }
+      t_events.clear ();
+      t_records = true;
+      if (mode == 0)
+        {
+          CHECK ((new node (deleted))->reclaim_or_retire ());
+        }
+      else
+        {
+          hp::clean_up ();
+        }
+      t_records = false;
+      std::size_t reads = 0;
+      std::size_t scans = 0;
+      for (int const event : t_events)
+        {
+          if (event == engine::slot_read)
+            {
+              ++reads;
+            }
+          else if (event == engine::pass_scanned)
+            {
+              CHECK (reads == active);
+              ++scans;
+            }
+        }
+      CHECK (scans == 1);
+      CHECK (reads == active);
+      hp::clean_up ();
+    }
+  CHECK (deleted.load () == 19);
+}
+
 // The pass that matches node by node gives the same answers as the set.
 void
 check_linear_scan_agrees ()
@@ -662,10 +821,13 @@ main ()
   check_clean_up_waits_for_a_running_pass ();
   check_thread_exit_evicts_the_cache ();
   check_a_pop_that_lost_to_a_push_releases_what_it_read ();
+  check_moved_holders_protect_in_all_scans ();
+  check_record_alignment ();
   check_linear_scan_agrees ();
 #if !defined(HOOKS_UNDER_TSAN)
   check_a_failed_batch_has_no_effect ();
 #endif
+  check_sparse_scans ();
   if (g_failures != 0)
     {
       std::fprintf (stderr, "%d check(s) failed\n", g_failures);
