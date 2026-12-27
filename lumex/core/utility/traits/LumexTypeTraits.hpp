@@ -107,6 +107,20 @@ namespace lumex
 {
 namespace core
 {
+namespace string_view
+{
+namespace view
+{
+template <class CharT, class Traits> class lumex_basic_string_view;
+} // namespace view
+} // namespace string_view
+} // namespace core
+} // namespace lumex
+
+namespace lumex
+{
+namespace core
+{
 namespace utility
 {
 namespace traits
@@ -991,37 +1005,28 @@ struct is_any_string<T, meta::void_t<typename T::value_type>>
 {
 };
 
-#if __cplusplus >= 201703L
 /**
- * @brief `T` converts implicitly to `std::string` or to `std::string_view`
- * (the latter from C++17; the C++11 form of the concept `StringLike`).
- * @details True for `std::string`, `char const *`, a string literal,
- * `std::string_view` (C++17) and `lumex_string_view`; false for a wide
- * string, a number and a `std::vector<char>`. Derived from
- * `std::integral_constant` like the standard traits.
+ * @brief `T` is a `lumex_string_view` or converts implicitly to
+ * `std::string` or, from C++17, `std::string_view`.
+ * @details Before C++17 the library view only offers an explicit conversion
+ * to `std::string`. A volatile view has no readable data.
  */
 template <typename T>
 struct is_string_convertible
     : std::integral_constant<
           bool, std::is_convertible<T, std::string>::value
-                    || std::is_convertible<T, std::string_view>::value>
-{
-};
+#if __cplusplus >= 201703L
+                    || std::is_convertible<T, std::string_view>::value
 #else
-/**
- * @brief `T` converts implicitly to `std::string` (`std::string_view` is
- * C++17; the C++11 form of the concept `StringLike`).
- * @details True for `std::string`, `char const *`, a string literal and
- * `lumex_string_view`; false for a wide string, a number and a
- * `std::vector<char>`. Derived from `std::integral_constant` like the
- * standard traits.
- */
-template <typename T>
-struct is_string_convertible
-    : std::integral_constant<bool, std::is_convertible<T, std::string>::value>
+                    || std::is_same<
+                        typename std::remove_const<
+                            typename std::remove_reference<T>::type>::type,
+                        core::string_view::view::lumex_basic_string_view<
+                            char, std::char_traits<char>>>::value
+#endif
+          >
 {
 };
-#endif
 
 #if LUMEX_HAS_STD_CONCEPTS
 /** @brief Converts to `std::string_view` or `std::string`. */
