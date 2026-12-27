@@ -74,6 +74,14 @@ template <typename... Rows> struct every_row<dsl::type_list<Rows...>>
 };
 } // namespace
 
+TEST (LumexProtocolDeviceJMessagesTest,
+      GivenTheCommandEntries_WhenRead_ThenEveryRowHasItsExpectedTiming)
+{
+  dev::timings_t const timings = { dev::timeout ("param_get_8d", 6000) };
+  dev::expect_timings<tables::j_text> (timings);
+  dev::expect_timings<tables::j_hid> (timings);
+}
+
 TEST (
     LumexProtocolDeviceJMessagesTest,
     GivenEveryRowOfEveryLayer_WhenItsMessagesAreEncoded_ThenTheIndexAndDispatchFindTheSameRow)

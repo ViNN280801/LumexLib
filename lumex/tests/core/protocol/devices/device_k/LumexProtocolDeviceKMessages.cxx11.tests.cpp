@@ -21,6 +21,12 @@ namespace field = lumex::core::protocol::field;
 namespace tables = lumex_tests::tables_k;
 } // namespace
 
+TEST (LumexProtocolDeviceKMessagesTest,
+      GivenTheCommandEntries_WhenRead_ThenEveryRowHasItsExpectedTiming)
+{
+  dev::expect_timings<tables::device_k> ({ dev::timeout ("report_ac", 7000) });
+}
+
 TEST (
     LumexProtocolDeviceKMessagesTest,
     GivenEveryRowOfEveryLayer_WhenItsMessagesAreEncoded_ThenTheIndexAndDispatchFindTheSameRow)
