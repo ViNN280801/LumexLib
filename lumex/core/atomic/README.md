@@ -115,24 +115,41 @@ The libc++ implementation dispatches inside the standard library: the lock-free 
 `atomic_shared_ptr_lock_free<T>` and `atomic_weak_ptr_lock_free<T>` keep the value in an immutable heap box, `{retire node; std::shared_ptr<T> value}` (32 bytes), published through one `std::atomic<box *>` (null stands for the empty value, so the default and `nullptr` constructors stay `constexpr`) next to the 32-bit wait counter: 16 bytes. A box is never modified after it is published, so readers copy its smart pointer concurrently (a const access), and a box a thread names with a hazard pointer (`core/hazard_pointer`, Maged Michael's technique) is not destroyed under it. The user-visible type stays the standard smart pointer: aliasing, custom deleters, `make_shared` and `enable_shared_from_this` work unchanged, no control block of this library exists, and no 128-bit atomic, `-mcx16`, `libatomic` or pointer packing is involved.
 
 - `load`: announce the box, validate, copy its smart pointer, drop the announcement. Nothing in the cell is written; no reader waits for another thread.
+- `snapshot (visitor, order)` calls the visitor once with a const reference to the protected smart pointer. The default order is `seq_cst`. The other valid load orders are `acquire`, `consume` and `relaxed`.
 - `store`, `exchange`: allocate a box (none for the empty value), swap the pointer in, hand the old box to the reclaim policy. `exchange` returns a copy of the old value made before the hand-over.
 - `compare_exchange_strong`: protect the current box, test the equivalence of its value with `expected` (same stored pointer and shared ownership, or both empty); not equivalent: `expected` receives a copy and nothing is allocated; equivalent: build the new box once and swap it in with a pointer compare-exchange from the protected box. A protected box cannot have been freed and allocated again, so the pointer compare-exchange has no ABA problem and needs no version tag. When it fails because the cell changed, the loop protects the new box and tests again, so the strong form fails only when the value is not equivalent, and a retry happens only because another thread made progress: lock-free in the usual sense, and no operation ever waits for a counter that another thread moves (the livelock of the libc++ double-width method, below, cannot occur). The weak form makes one attempt.
 - `wait`, `notify_one`, `notify_all`: the wait counter shared with the other engines.
+
+**Scoped snapshots.** Both box classes support this extension, including the common aliases when they select the box engine. A visitor taking a const reference borrows the stored pointer without adding an owner. A by-value parameter makes a copy. An empty cell supplies an empty smart pointer. A weak snapshot never promotes the object automatically. Call `lock ()` to obtain an owner if the object still exists.
+
+```cpp
+namespace sp = lumex::core::atomic::smart_ptr;
+sp::atomic_shared_ptr_lock_free<int> current (std::make_shared<int> (7));
+int observed = current.snapshot (
+    [] (std::shared_ptr<int> const &value) { return value ? *value : 0; },
+    std::memory_order_acquire);
+```
+
+Keep the atomic alive throughout the call. Visitors may replace the stored pointer. The original smart pointer stays protected until the visitor returns or throws. Protection covers the box, leaving synchronization of the pointee to the caller. Return a value or `void`. Reference results are rejected. Do not retain borrowed pointers, views or references after the call. Copy the smart pointer for later use. Exceptions from the visitor or a result transfer propagate after protection ends. The call is declared `noexcept` for nonthrowing visitors returning a scalar or `void`. A long visit delays reclamation, and nested visits need additional hazard slots.
 
 **Destruction of the replaced value.** The `Reclaim` argument decides when the box a `store`, `exchange` or successful compare-exchange removed is destroyed, and with it the replaced value:
 
 | Policy | What happens | Cost |
 | --- | --- | --- |
-| `reclaim::immediate` (default) | the writer scans the hazard slots for that one box and destroys it before the call returns when no reader names it; only a box some reader is copying at that moment is retired and destroyed by a later pass | one read of every hazard slot ever created per replacing operation |
+| `reclaim::immediate` (default) | the writer scans the hazard slots for that one box and destroys it before the call returns when no reader names it; a protected box is retired for a later scan | pool membership masks and one read per potentially active slot, including cached slots |
 | `reclaim::deferred` | the box is retired at once; a reclamation pass of the hazard domain destroys it later, on whichever thread runs the pass | `store` is cheaper; up to `max (1000, 2 * R) - 1 + R` replaced values stay alive (`R`: hazard slots ever created, see `core/hazard_pointer`) |
 
-With the default policy a single thread, or any run where no reader is inside `load` at that instant, sees the destruction inside the call: `use_count ()` of the replaced value and the run of its deleter behave as with the lock-based engine (the lifetime suites check it). Under contention a value may live until a later replacing call. The deleter of a replaced value runs on the replacing thread, never on a thread that only reads, with no lock held, so it may use any atomic smart pointer. The destructor of the cell destroys the last box at once; with the immediate policy a cell that had to retire a box (a reader named it at that moment) also runs a pass of the hazard domain, so everything the cell ever held is destroyed by the time the cell is (a deleter may refer to objects that die with the atomic, as with the other engines). With the deferred policy the boxes retired earlier stay with the domain until a pass (`lumex::core::hazard_pointer::clean_up ()` forces one; the domain never reclaims at process exit, so call it before a leak checker looks), and the deleters of replaced values must outlive the atomic. `[util.smartptr.atomic]` sequences the `use_count` decrement after the atomic operation without requiring it to be part of it, which is what the deferred destruction relies on.
+An immediate replacement destroys an unprotected box before returning, even when a deleter makes the replacement. A load, comparison or snapshot can keep a removed box alive. This includes a snapshot on the replacing thread. The destructor destroys the final box synchronously. With the immediate policy it also requests cleanup if it retired any boxes.
+
+A pass runs deleters on its calling thread. It drains new retirements in successive batches. A finite chain of deferred replacements can therefore run without recursive calls to the deleters. A recursive cleanup request inside the pass returns immediately. Protected boxes can require another pass. Immediate replacements, final destruction and user callbacks can still recurse.
+
+Deferred replacements and boxes retired inside a pass may outlive the atomic. Keep the state their deleters use alive through reclamation. Once readers finish, call `lumex::core::hazard_pointer::clean_up ()` outside a pass before unloading code used by retired objects. Deleters must not throw.
 
 **`is_lock_free ()`.** `true`, and `is_always_lock_free` is `true`, in the steady-state sense of the standard's intent (as in Folly and the hazard pointer module): no operation waits for another thread. The first operation of a thread takes a hazard record from the domain (a wait-free cache hit afterwards), and a `store`, `exchange` or successful compare-exchange allocates a box, which may block in the allocator. An allocation failure inside a `noexcept` operation calls `std::terminate`, as does running out of hazard records.
 
 **Memory orders.** Every operation publishes with at least release and observes with at least acquire, because the box contents travel through the pointer; `seq_cst` requests are honoured. `relaxed` and `consume` loads are acquire loads.
 
-**Windows.** The templates are header-only; the hazard domain is compiled into `LumexCore_hazard_pointer` and exported as free functions, so every DLL of a process shares one domain and a box stored in one DLL is safely loaded in another. The pre-C++20 wait table stays a per-DLL static (documented below).
+**Shared libraries.** Link every participant to the same shared hazard domain with matching runtime, engine and wait settings. Separate static copies cannot protect one another's boxes. The `cmake.consumer_hazard_pointer_two_modules` fixture exercises snapshots and replacements in two shared libraries with hidden visibility. Windows DLLs still have separate pre-C++20 wait tables.
 
 Algorithm credits (ideas only, no code): Maged M. Michael's hazard pointers, the announce-validate protocol of Daniel Anderson, Guy E. Blelloch and Yuanhao Wei for atomic reference-counted pointers, and Anthony Williams' split reference count, which the box deliberately does not need (see `THIRD-PARTY-NOTICES.md`).
 
@@ -494,7 +511,11 @@ Before the change the same tree as row T1 ran the suites of the engines over the
 
 ## Benchmarks
 
-Contention benchmark with the author's libc++ method: every number is the time per operation divided by the `compare_exchange_strong` of a `std::atomic<std::uint64_t>` timed in the same process with the same threads, the median of 100 interleaved runs (GCC 13.2, libstdc++ 13, Intel Core i7-12700K, 20 logical CPUs).
+The [two-core Linux sweep](../../../benchmarks/atomic/results/box/box_benchmark.md) measured eight series over `std::shared_ptr<int>` in 100 processes. The common name and the explicit C++20 lock-free class selected the same immediate reclamation policy. Separate series measured deferred reclamation, lock-based engines, the explicit std-backed wrapper and the standard library. The shared desktop and two-core affinity limit these results to the measured configuration.
+
+The Linux and MSVC archives predate the box engine. Their **std-backed, C++20 (legacy)** series selected `std_backed_std_wait`, the wrapper now available as `atomic_shared_ptr_std_backed`. The current common name selects the lock-free engine when available and enabled, otherwise the lock-based engine.
+
+These two historical Linux charts show medians of 100 interleaved runs. Each ratio divides the operation time by the time per 64-bit compare-exchange in the same block with the same thread count.
 
 ![compare_exchange_strong () under contention](../../../benchmarks/atomic/results/atomic_benchmark_compare_exchange_strong.svg)
 
@@ -502,11 +523,6 @@ Contention benchmark with the author's libc++ method: every number is the time p
 
 ![Compile time of one translation unit](../../../benchmarks/atomic/results/atomic_compile_time.svg)
 
-- Under contention the lock-based implementation grows much more slowly than libstdc++ 13's `std::atomic<std::shared_ptr<T>>`: at 20 threads it costs 2.8-3.5 times less for `load ()`, 2.4-2.9 times less for `compare_exchange_strong ()`, 2.0-2.3 times less for `exchange ()` and 1.6-1.8 times less for `store ()`.
-- libstdc++ wins `store ()` with 2 to 6 threads.
-- Uncontended, `load ()`, `store ()` and `exchange ()` cost 17-22 ns in every implementation; the lock-based compare-exchange costs 44-47 ns against 57 ns.
-- The default selection at C++20 (a wrapper over libstdc++'s type with a conforming `wait`) measures the same as libstdc++ itself.
-
 The last chart is the compile time of one translation unit (`-fsyntax-only -O0`, median of 7, GCC 13.2 and Clang 23.1 with libc++) that includes the header and uses `load`, `store`, `exchange` and `compare_exchange_strong`: at C++20 the lock-based, the lock-free and the std-backed variants take 370 to 376 ms with GCC and 376 to 383 ms with Clang (the `include` unit), over a stub of 262 and 142 ms, against 388 ms and 425 ms for `boost::atomic_shared_ptr` and 263 ms for `std::atomic<std::shared_ptr>` with GCC; at C++11 the variants take 183 to 184 ms (GCC) and 219 to 220 ms (Clang) over 93 and 98 ms. The libc++ of Clang 23.1 has no `std::atomic<std::shared_ptr>`, so that variant and the std-backed wrapper are not in the Clang rows.
 
-The method, all series and charts, the machine, and the author's numbers for the two libc++ methods: `benchmarks/atomic/README.md` and `benchmarks/atomic/results/atomic_benchmark.md` in the repository. The same sweep against the MSVC STL (Intel Core i9-12900H, MSVC 19.51) is in `benchmarks/atomic/results/msvc/`.
+See the [benchmark guide](../../../benchmarks/atomic/README.md) for the method, run conditions and results, including the historical [Linux](../../../benchmarks/atomic/results/atomic_benchmark.md) and [Windows](../../../benchmarks/atomic/results/msvc/atomic_benchmark.md) tables.

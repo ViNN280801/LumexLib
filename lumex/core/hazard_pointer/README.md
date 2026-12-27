@@ -53,7 +53,7 @@ The names are in `lumex::core::hazard_pointer` and nowhere else (`LumexHazardPoi
 | `empty ()` | `[[nodiscard]]` |
 | `protect (src)` | Loads `src` (relaxed), then `try_protect` until it holds; `[[nodiscard]]` |
 | `try_protect (ptr, src)` | Announce, fence, reload with `acquire`, compare; on failure `ptr` is the new value and nothing is protected |
-| `reset_protection (ptr)`, `reset_protection ()` | End the old protection, start one without checking a source (for hand-over-hand traversals); a null pointer ends it |
+| `reset_protection (ptr)`, `reset_protection ()` | End the old protection and start one without checking a source (the caller must ensure safety); a null pointer ends it |
 | `swap`, free `swap` | Exchange the slots; no protection starts or ends |
 | `make_hazard_pointer ()` | The only call that may throw (`std::bad_alloc` when a block of slots cannot be allocated) |
 | `make_hazard_pointer_batch (span)`, `clear_hazard_pointer_batch (span)` | All or nothing; the span is `lumex::core::span::view::span`, which converts from `std::span` |
@@ -71,6 +71,8 @@ Extension overloads of the module's own `hazard_pointer` (not in the standard):
 
 A type is hazard-protectable when it has exactly one public non-virtual `hazard_pointer_obj_base<T, D>` base; `try_protect`, `reset_protection (ptr)` and `retire` reject anything else at compile time (`static_assert`). The slot holds the address of the base's node, not the `T *`, so objects with the base at a nonzero offset (multiple inheritance) work.
 
+Use `swap` or move the holder to transfer an existing protection without changing its slot. A scan can read the destination slot before a `reset_protection (ptr)` and read the source slot after it was cleared. When changing slots, validate against the shared source with `try_protect` or independently prevent reclamation.
+
 ## One implementation on every standard
 
 The classes are the module's own on every C++ standard and toolchain: they are not aliases of the `std` ones, which no library ships yet, and they do not switch to them when one does. The API shape is the standard's, so moving to `std::hazard_pointer` later is a change of the namespace and, for the extension `clean_up ()` and the callable-source overloads, of the callers.
@@ -83,7 +85,9 @@ Reader (`try_protect`, header-inline): `slot.store (node, release)`; `reader_fen
 
 Remover: the removing store to the source happens before `retire`; `retire_node` issues a fence, pushes the node on one of 8 lists (lock-free, release) and counts it.
 
-Pass (compiled): take all lists, issue a `seq_cst` fence, read every slot (relaxed loads, acquire loads under ThreadSanitizer, which does not model fences) into a hash set, issue an acquire fence, reclaim every node whose address is not in the set, push the others back. The two fences are totally ordered: either the pass sees the announcement or the reader's reload sees the removal and fails. If the allocation of the hash set fails the pass matches node by node against the slots, so `retire` stays `noexcept`.
+A pass takes the lists and issues a `seq_cst` fence. It scans one mask per group of 32 records and reads the slots whose bits are set, including cached slots. The domain publishes a new block and its first bit, then issues a `seq_cst` fence before putting any of its slots into the pool. Checkout from the pool sets a bit and issues its own `seq_cst` fence before handing out the slot. These fences precede the reader's fence even if ownership of the holder moves to another thread through a synchronized handoff. Cached slots keep their bits set. Returning a record to the pool clears it with release ordering after its last use. Atomic read-modify-write operations preserve that release when neighboring bits change. If a reader validated before removal, the scan must see its checkout or a later change. Skipping its slot therefore requires observing a subsequent return. The scanner acquires after reading both masks and slots, before reclaiming anything.
+
+Large batches use a hash set sized for the allocated blocks. Small batches and allocation failures use one scan per node with an acquire fence after each scan. Under ThreadSanitizer the loads themselves use acquire ordering. Blocks remain allocated for reuse. Mask traversal and hash capacity still depend on the number of records ever allocated.
 
 ## Reclamation policy and the bound
 
@@ -93,7 +97,7 @@ The number of retired objects that are not yet reclaimed is bounded by `max (100
 
 ## Reclaiming one object at once
 
-`retire` waits for a pass over all retired objects. `reclaim_or_retire` (an extension, also `engine::reclaim_or_retire`) is for a caller that wants one object gone inside the call, as `std::atomic<std::shared_ptr<T>>` destroys the replaced value inside `store`: after the removing store it issues the same `seq_cst` fence as a pass, reads every hazard slot for the one address of the object's node (the cost is proportional to the number of slots ever created, no allocation, no list of retired objects touched), and runs the deleter on the spot when no slot holds it. When a slot holds it, the object goes the ordinary `retire` way and is reclaimed by a later pass. The protocol argument is the pass's: either the scan sees a reader's announcement or the reader's validation sees the removal. The deleter runs on the calling thread with nothing locked, so it may use hazard pointers, retire other objects, call `clean_up ()` or call `reclaim_or_retire` again. The caller must not hold a hazard pointer that protects the object (its own slot would keep the object alive and send it down the retire path); `retired` and `reclaimed` of `statistics ()` count an object reclaimed this way once each.
+`reclaim_or_retire` uses the same scan for a single removed object without allocating a hash set. If no slot protects it, the caller invokes its deleter and returns `true`. Otherwise the object is retired and the call returns `false`, including when the caller holds the protection. Explicit reentrant calls remain synchronous. Deleters may retire additional nodes. A call to `clean_up ()` from a deleter inside a pass returns immediately, leaving the outer pass to process those nodes.
 
 ## Slots, caches and threads
 
