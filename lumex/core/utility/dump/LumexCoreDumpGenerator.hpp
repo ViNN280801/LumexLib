@@ -56,8 +56,8 @@
  * Every public member works from C++11. The template overloads that take a
  * string-like argument (`dump_configuration::set_filename`, `set_directory`
  * and `add_memory_filter`, and `core_dump_generator::generate_instance_dump`)
- * take every type that converts implicitly to `std::string`, and from C++17 to
- * `std::string_view`, in every standard (the constraint is SFINAE on
+ * take `lumex_string_view` and types that convert implicitly to `std::string`
+ * or, from C++17, to `std::string_view` (the constraint is SFINAE on
  * `traits::string::is_string_convertible`, the C++11 form of the concept
  * `StringLike`). `core_dump_generator::get_memory_filters_range` returns the
  * `ranges::iterator_range` of this library in every standard
@@ -561,8 +561,8 @@ public:
   bool set_filename (std::string const &filename) noexcept;
   bool set_directory (std::string const &directory) noexcept;
 
-  // Template setters for any type that converts implicitly to `std::string`
-  // (from C++17 also to `std::string_view`; see
+  // Template setters for `lumex_string_view` and implicit conversions to
+  // `std::string` (from C++17 also to `std::string_view`; see
   // `traits::string::is_string_convertible`, the C++11 form of the concept
   // `StringLike`): a string literal, `char const *`, a type with its own
   // conversion. The constraint is SFINAE in every standard, so the overload

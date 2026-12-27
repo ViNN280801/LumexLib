@@ -31,7 +31,9 @@
  * Elements must convert to `std::string const &` (`std::string`,
  * `char const *`, ...). Quote characters inside an element are not escaped.
  * C++20 builds on `std::ranges` and `join`; C++11 to C++17 use one explicit
- * loop with the same result.
+ * loop with the same result. All three functions accept a
+ * `lumex_string_view` separator from C++11. In C++20 it converts implicitly
+ * to the `std::string_view` parameter without copying its characters.
  *
  * C++20 takes the range as `input_range auto const &`: a view that is not
  * iterable through const (`std::views::filter`) must be materialized

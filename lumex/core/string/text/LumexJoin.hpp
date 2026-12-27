@@ -27,8 +27,10 @@
  * @brief Joins the elements of a range into one string.
  *
  * @details C++20: `join` takes any `std::ranges::input_range` (views
- * included) and a `std::string_view` separator. C++11 to C++17: `join` takes
- * anything a range-based `for` can walk (containers, C arrays,
+ * included) and a `std::string_view` separator. A `lumex_string_view`
+ * converts implicitly and keeps its length, including embedded nulls.
+ * From C++11 to C++17, `join` takes anything a range-based `for` can walk
+ * (containers, C arrays,
  * `std::initializer_list`) and any separator `operator<<` can write
  * (`"literal"`, `std::string`, `lumex_string_view`, C++17 `std::string_view`,
  * `char`). Both produce the same text for the same elements.
