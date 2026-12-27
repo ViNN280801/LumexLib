@@ -7,13 +7,13 @@
 <text x="20.0" y="69.0" font-size="12" text-anchor="start" font-weight="normal" fill="#4a5568">Each point: time per operation / uint64 CAS time of the same block; whiskers: 25th-75th percentile</text>
 <line x1="20.0" y1="91.0" x2="44.0" y2="91.0" stroke="#0072B2" stroke-width="2.5"/>
 <circle cx="32.0" cy="91.0" r="3.5" fill="#0072B2"/>
-<text x="50.0" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-based, C++11</text>
+<text x="50.0" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-based, C++14</text>
 <line x1="243.6" y1="91.0" x2="267.6" y2="91.0" stroke="#56B4E9" stroke-width="2.5" stroke-dasharray="7 4"/>
 <circle cx="255.6" cy="91.0" r="3.5" fill="#56B4E9"/>
 <text x="273.6" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib lock-based, C++20</text>
-<line x1="467.2" y1="91.0" x2="491.2" y2="91.0" stroke="#009E73" stroke-width="2.5" stroke-dasharray="2 4"/>
-<circle cx="479.2" cy="91.0" r="3.5" fill="#009E73"/>
-<text x="497.2" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib default, C++20 (wraps std)</text>
+<line x1="467.2" y1="91.0" x2="491.2" y2="91.0" stroke="#999999" stroke-width="2.5" stroke-dasharray="2 4"/>
+<circle cx="479.2" cy="91.0" r="3.5" fill="#999999"/>
+<text x="497.2" y="95.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">LumexLib std-backed, C++20 (legacy)</text>
 <line x1="20.0" y1="113.0" x2="44.0" y2="113.0" stroke="#E69F00" stroke-width="2.5"/>
 <circle cx="32.0" cy="113.0" r="3.5" fill="#E69F00"/>
 <text x="50.0" y="117.0" font-size="12" text-anchor="start" font-weight="normal" fill="#1a202c">std::atomic, MSVC STL (MSVC 1951)</text>
@@ -60,27 +60,27 @@
 <text x="866.0" y="458.0" font-size="11" text-anchor="end" font-weight="normal" fill="#C53030">uint64 CAS = 1</text>
 <path d="M95.5 402.6 L135.0 359.1 L213.9 314.0 L292.9 298.4 L371.8 293.8 L450.8 294.0 L529.7 280.7 L608.7 279.2 L687.6 280.3 L766.6 280.3 L845.5 283.6" fill="none" stroke="#0072B2" stroke-width="2.2"/>
 <path d="M95.5 407.4V373.3M92.5 407.4H98.5M92.5 373.3H98.5" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="95.5" cy="402.6" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 1 threads: 6.58 (6.15..9.24)</title></circle>
+<circle cx="95.5" cy="402.6" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 1 threads: 6.58 (6.15..9.24)</title></circle>
 <path d="M135.0 369.3V315.7M132.0 369.3H138.0M132.0 315.7H138.0" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="135.0" cy="359.1" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 2 threads: 10.54 (9.61..14.48)</title></circle>
+<circle cx="135.0" cy="359.1" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 2 threads: 10.54 (9.61..14.48)</title></circle>
 <path d="M213.9 328.1V303.5M210.9 328.1H216.9M210.9 303.5H216.9" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="213.9" cy="314.0" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 4 threads: 14.64 (13.36..15.59)</title></circle>
+<circle cx="213.9" cy="314.0" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 4 threads: 14.64 (13.36..15.59)</title></circle>
 <path d="M292.9 315.2V278.5M289.9 315.2H295.9M289.9 278.5H295.9" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="292.9" cy="298.4" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 6 threads: 16.05 (14.53..17.86)</title></circle>
+<circle cx="292.9" cy="298.4" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 6 threads: 16.05 (14.53..17.86)</title></circle>
 <path d="M371.8 310.6V273.9M368.8 310.6H374.8M368.8 273.9H374.8" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="371.8" cy="293.8" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 8 threads: 16.47 (14.95..18.28)</title></circle>
+<circle cx="371.8" cy="293.8" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 8 threads: 16.47 (14.95..18.28)</title></circle>
 <path d="M450.8 308.6V273.8M447.8 308.6H453.8M447.8 273.8H453.8" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="450.8" cy="294.0" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 10 threads: 16.46 (15.13..18.29)</title></circle>
+<circle cx="450.8" cy="294.0" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 10 threads: 16.46 (15.13..18.29)</title></circle>
 <path d="M529.7 323.3V268.4M526.7 323.3H532.7M526.7 268.4H532.7" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="529.7" cy="280.7" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 12 threads: 17.66 (13.79..18.78)</title></circle>
+<circle cx="529.7" cy="280.7" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 12 threads: 17.66 (13.79..18.78)</title></circle>
 <path d="M608.7 324.5V263.3M605.7 324.5H611.7M605.7 263.3H611.7" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="608.7" cy="279.2" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 14 threads: 17.80 (13.68..19.25)</title></circle>
+<circle cx="608.7" cy="279.2" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 14 threads: 17.80 (13.68..19.25)</title></circle>
 <path d="M687.6 325.8V264.9M684.6 325.8H690.6M684.6 264.9H690.6" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="687.6" cy="280.3" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 16 threads: 17.70 (13.57..19.10)</title></circle>
+<circle cx="687.6" cy="280.3" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 16 threads: 17.70 (13.57..19.10)</title></circle>
 <path d="M766.6 321.0V265.1M763.6 321.0H769.6M763.6 265.1H769.6" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="766.6" cy="280.3" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 18 threads: 17.70 (14.00..19.08)</title></circle>
+<circle cx="766.6" cy="280.3" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 18 threads: 17.70 (14.00..19.08)</title></circle>
 <path d="M845.5 321.9V270.0M842.5 321.9H848.5M842.5 270.0H848.5" stroke="#0072B2" stroke-width="1.1" fill="none"/>
-<circle cx="845.5" cy="283.6" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++11, 20 threads: 17.40 (13.92..18.63)</title></circle>
+<circle cx="845.5" cy="283.6" r="3.6" fill="#0072B2" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++14, 20 threads: 17.40 (13.92..18.63)</title></circle>
 <path d="M98.5 403.6 L138.0 362.6 L216.9 308.9 L295.9 275.6 L374.8 250.5 L453.8 235.7 L532.7 220.5 L611.7 211.5 L690.6 194.8 L769.6 194.5 L848.5 189.6" fill="none" stroke="#56B4E9" stroke-width="2.2" stroke-dasharray="7 4"/>
 <path d="M98.5 407.0V378.2M95.5 407.0H101.5M95.5 378.2H101.5" stroke="#56B4E9" stroke-width="1.1" fill="none"/>
 <circle cx="98.5" cy="403.6" r="3.6" fill="#56B4E9" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++20, 1 threads: 6.49 (6.18..8.80)</title></circle>
@@ -104,29 +104,29 @@
 <circle cx="769.6" cy="194.5" r="3.6" fill="#56B4E9" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++20, 18 threads: 25.50 (14.42..27.29)</title></circle>
 <path d="M848.5 314.5V169.2M845.5 314.5H851.5M845.5 169.2H851.5" stroke="#56B4E9" stroke-width="1.1" fill="none"/>
 <circle cx="848.5" cy="189.6" r="3.6" fill="#56B4E9" stroke="#ffffff" stroke-width="1"><title>LumexLib lock-based, C++20, 20 threads: 25.95 (14.59..27.80)</title></circle>
-<path d="M101.5 404.0 L141.0 348.3 L219.9 307.7 L298.9 289.6 L377.8 294.7 L456.8 302.1 L535.7 292.4 L614.7 286.8 L693.6 288.8 L772.6 285.7 L851.5 280.7" fill="none" stroke="#009E73" stroke-width="2.2" stroke-dasharray="2 4"/>
-<path d="M101.5 408.8V376.5M98.5 408.8H104.5M98.5 376.5H104.5" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="101.5" cy="404.0" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 1 threads: 6.45 (6.02..8.96)</title></circle>
-<path d="M141.0 362.9V322.5M138.0 362.9H144.0M138.0 322.5H144.0" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="141.0" cy="348.3" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 2 threads: 11.52 (10.19..13.86)</title></circle>
-<path d="M219.9 321.9V290.7M216.9 321.9H222.9M216.9 290.7H222.9" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="219.9" cy="307.7" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 4 threads: 15.20 (13.92..16.76)</title></circle>
-<path d="M298.9 306.8V272.3M295.9 306.8H301.9M295.9 272.3H301.9" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="298.9" cy="289.6" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 6 threads: 16.85 (15.29..18.43)</title></circle>
-<path d="M377.8 304.2V276.3M374.8 304.2H380.8M374.8 276.3H380.8" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="377.8" cy="294.7" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 8 threads: 16.39 (15.53..18.07)</title></circle>
-<path d="M456.8 314.0V282.2M453.8 314.0H459.8M453.8 282.2H459.8" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="456.8" cy="302.1" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 10 threads: 15.72 (14.64..17.53)</title></circle>
-<path d="M535.7 302.4V278.7M532.7 302.4H538.7M532.7 278.7H538.7" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="535.7" cy="292.4" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 12 threads: 16.60 (15.69..17.84)</title></circle>
-<path d="M614.7 298.8V275.4M611.7 298.8H617.7M611.7 275.4H617.7" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="614.7" cy="286.8" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 14 threads: 17.11 (16.02..18.14)</title></circle>
-<path d="M693.6 298.4V272.4M690.6 298.4H696.6M690.6 272.4H696.6" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="693.6" cy="288.8" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 16 threads: 16.93 (16.06..18.41)</title></circle>
-<path d="M772.6 296.6V270.9M769.6 296.6H775.6M769.6 270.9H775.6" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="772.6" cy="285.7" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 18 threads: 17.21 (16.22..18.56)</title></circle>
-<path d="M851.5 291.5V268.8M848.5 291.5H854.5M848.5 268.8H854.5" stroke="#009E73" stroke-width="1.1" fill="none"/>
-<circle cx="851.5" cy="280.7" r="3.6" fill="#009E73" stroke="#ffffff" stroke-width="1"><title>LumexLib default, C++20 (wraps std), 20 threads: 17.67 (16.68..18.75)</title></circle>
+<path d="M101.5 404.0 L141.0 348.3 L219.9 307.7 L298.9 289.6 L377.8 294.7 L456.8 302.1 L535.7 292.4 L614.7 286.8 L693.6 288.8 L772.6 285.7 L851.5 280.7" fill="none" stroke="#999999" stroke-width="2.2" stroke-dasharray="2 4"/>
+<path d="M101.5 408.8V376.5M98.5 408.8H104.5M98.5 376.5H104.5" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="101.5" cy="404.0" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 1 threads: 6.45 (6.02..8.96)</title></circle>
+<path d="M141.0 362.9V322.5M138.0 362.9H144.0M138.0 322.5H144.0" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="141.0" cy="348.3" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 2 threads: 11.52 (10.19..13.86)</title></circle>
+<path d="M219.9 321.9V290.7M216.9 321.9H222.9M216.9 290.7H222.9" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="219.9" cy="307.7" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 4 threads: 15.20 (13.92..16.76)</title></circle>
+<path d="M298.9 306.8V272.3M295.9 306.8H301.9M295.9 272.3H301.9" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="298.9" cy="289.6" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 6 threads: 16.85 (15.29..18.43)</title></circle>
+<path d="M377.8 304.2V276.3M374.8 304.2H380.8M374.8 276.3H380.8" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="377.8" cy="294.7" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 8 threads: 16.39 (15.53..18.07)</title></circle>
+<path d="M456.8 314.0V282.2M453.8 314.0H459.8M453.8 282.2H459.8" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="456.8" cy="302.1" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 10 threads: 15.72 (14.64..17.53)</title></circle>
+<path d="M535.7 302.4V278.7M532.7 302.4H538.7M532.7 278.7H538.7" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="535.7" cy="292.4" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 12 threads: 16.60 (15.69..17.84)</title></circle>
+<path d="M614.7 298.8V275.4M611.7 298.8H617.7M611.7 275.4H617.7" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="614.7" cy="286.8" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 14 threads: 17.11 (16.02..18.14)</title></circle>
+<path d="M693.6 298.4V272.4M690.6 298.4H696.6M690.6 272.4H696.6" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="693.6" cy="288.8" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 16 threads: 16.93 (16.06..18.41)</title></circle>
+<path d="M772.6 296.6V270.9M769.6 296.6H775.6M769.6 270.9H775.6" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="772.6" cy="285.7" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 18 threads: 17.21 (16.22..18.56)</title></circle>
+<path d="M851.5 291.5V268.8M848.5 291.5H854.5M848.5 268.8H854.5" stroke="#999999" stroke-width="1.1" fill="none"/>
+<circle cx="851.5" cy="280.7" r="3.6" fill="#999999" stroke="#ffffff" stroke-width="1"><title>LumexLib std-backed, C++20 (legacy), 20 threads: 17.67 (16.68..18.75)</title></circle>
 <path d="M104.5 405.5 L144.0 351.2 L222.9 312.8 L301.9 288.3 L380.8 290.4 L459.8 300.0 L538.7 294.6 L617.7 294.6 L696.6 291.2 L775.6 286.8 L854.5 286.8" fill="none" stroke="#E69F00" stroke-width="2.2"/>
 <path d="M104.5 409.1V375.8M101.5 409.1H107.5M101.5 375.8H107.5" stroke="#E69F00" stroke-width="1.1" fill="none"/>
 <circle cx="104.5" cy="405.5" r="3.6" fill="#E69F00" stroke="#ffffff" stroke-width="1"><title>std::atomic, MSVC STL (MSVC 1951), 1 threads: 6.32 (5.99..9.02)</title></circle>
