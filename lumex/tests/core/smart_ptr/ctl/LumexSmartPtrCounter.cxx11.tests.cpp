@@ -6,6 +6,7 @@
 // zero.
 
 #include <atomic>
+#include <csignal>
 #include <cstdint>
 #include <thread>
 #include <type_traits>
@@ -35,6 +36,21 @@ TEST (LumexSplitCounterTest,
   static_assert (sizeof (split_counter) == 8, "one 64-bit word");
   static_assert (!std::is_copy_constructible<split_counter>::value, "");
   static_assert (!std::is_copy_assignable<split_counter>::value, "");
+}
+
+TEST (LumexSplitCounterTest, DebugCheckFollowsNdebug)
+{
+#if defined(NDEBUG)
+  int evaluated = 0;
+  LUMEX_SMART_PTR_DEBUG_ASSERT (++evaluated);
+  EXPECT_EQ (evaluated, 0);
+#elif GTEST_HAS_DEATH_TEST && !defined(_WIN32)
+  split_counter counter (0x7FFFFFFFu);
+  EXPECT_EXIT (counter.add (), ::testing::KilledBySignal (SIGABRT),
+               "LUMEX_SMART_PTR_DEBUG_ASSERT");
+#else
+  GTEST_SKIP () << "requires POSIX death tests";
+#endif
 }
 
 TEST (LumexSplitCounterTest,
