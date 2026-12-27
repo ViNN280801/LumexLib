@@ -60,10 +60,8 @@ endfunction()
 #   exception/    lumex_base_exception, the macros and the header
 #   stacktrace/   lumex_stacktrace and lumex_stacktrace_entry
 #   crash/        the SEH translator
-# The executables of every directory share bin/. TearDown of
-# LumexExceptionTest removes <exe dir>/crashes, and to_crash_report writes
-# only there. One lock keeps every discovered test of every directory and
-# standard from deleting that directory under ctest -j.
+# Keep the common resource lock. Windows executables run beside the DLLs,
+# and discovered cases of one suite can use the same report directory.
 lumex_add_standard_suites(Exceptions
     MODULE exceptions
     LINK ${LUMEX_EXCEPTIONS_TEST_LINK}

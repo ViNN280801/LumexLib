@@ -1,5 +1,5 @@
-# The exception suites share bin/ and TearDown removes <exe dir>/crashes.
-# to_crash_report has no other directory. The lock must stay in the
+# On Windows the suites share bin/crashes. On Unix separate cases of a
+# suite share its directory. The lock must stay in the
 # CMakeLists that registers those suites, not only in a comment, in the
 # directory of the module and in every directory below it that builds suites.
 
@@ -12,7 +12,6 @@ foreach(_directory "" "crash/" "exception/" "stacktrace/")
         message(FATAL_ERROR
             "${_path}: "
             "RESOURCE_LOCK lumex_exception_crash_dir is missing from the "
-            "code. The exception executables of every directory and "
-            "standard share bin/crashes.")
+            "code. Discovered cases can share a report directory.")
     endif()
 endforeach()
