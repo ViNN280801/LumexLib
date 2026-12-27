@@ -1,4 +1,5 @@
 #include <memory>
+#include <thread>
 
 #include "Modules.hpp"
 
@@ -29,4 +30,24 @@ records_seen_by_holder ()
 {
   return lumex::core::hazard_pointer::engine::statistics ().records;
 }
+
+#if LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE
+bool
+read_boxes (boxes_t &boxes, replace_t replace)
+{
+  return boxes.immediate.snapshot (
+      [&] (std::shared_ptr<int> const &first) -> bool
+        {
+          return boxes.deferred.snapshot (
+              [&] (std::shared_ptr<int> const &second) -> bool
+                {
+                  std::thread writer ([&] { replace (boxes); });
+                  writer.join ();
+                  return boxes.deleted.load () == 0 && first && second
+                         && first.use_count () == 1 && second.use_count () == 1
+                         && *first == 17 && *second == 23;
+                });
+        });
+}
+#endif
 } // namespace fixture

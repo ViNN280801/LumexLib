@@ -46,6 +46,22 @@ main ()
   fixture::clean_up_here (); // the retiring library reclaims
   CHECK (deleted.load () == 1);
 
+#if LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE
+  // A box published and replaced in one library stays protected throughout
+  // a snapshot in the other. The executable drains both after the visitors.
+  fixture::boxes_t boxes;
+  fixture::publish_boxes (boxes);
+  CHECK (fixture::read_boxes (boxes, &fixture::replace_boxes));
+  CHECK (boxes.deleted.load () == 0);
+  hp::clean_up ();
+  CHECK (boxes.deleted.load () == 2);
+  CHECK (boxes.nested_waited);
+  CHECK (boxes.nested_deleted.load () == 1);
+  fixture::clean_up_here ();
+  CHECK (boxes.deleted.load () == 2);
+  CHECK (boxes.nested_deleted.load () == 1);
+#endif
+
   if (g_failures != 0)
     {
       return 1;
