@@ -488,7 +488,14 @@ if(Python3_Interpreter_FOUND AND TARGET LumexCore_utility AND TARGET LumexCore_c
         )
         set_tests_properties(${_ctest_name} PROPERTIES LABELS "cmake" TIMEOUT 120)
         # LumexLib-build-info.json over two libraries of this tree (LumexBuildInfo).
-        if(LUMEX_GENERATE_BUILD_INFO)
+        if(LUMEX_GENERATE_BUILD_INFO AND _lumex_build_info_problem)
+            lumex_test_name(_ctest_name build_info_report)
+            add_test(NAME ${_ctest_name}
+                COMMAND ${CMAKE_COMMAND} -E echo
+                    "LUMEX_BUILD_INFO_SKIP: ${_lumex_build_info_problem}")
+            set_tests_properties(${_ctest_name} PROPERTIES
+                LABELS "cmake" SKIP_REGULAR_EXPRESSION "LUMEX_BUILD_INFO_SKIP")
+        elseif(LUMEX_GENERATE_BUILD_INFO)
             lumex_test_name(_ctest_name build_info_report)
             add_test(NAME ${_ctest_name}
                 COMMAND ${CMAKE_COMMAND}

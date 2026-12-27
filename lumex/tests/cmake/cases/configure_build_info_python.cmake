@@ -33,3 +33,17 @@ foreach(_needle
         message(FATAL_ERROR "CMakeLists.txt does not contain: ${_needle}")
     endif()
 endforeach()
+
+# Reuse the configure decision. A missing report with supported Python is a
+# test failure, so only the branch with a known reason may produce a skip.
+file(READ "${LUMEX_SOURCE_DIR}/lumex/tests/cmake/CMakeLists.txt" _tests)
+foreach(_needle
+        "if(LUMEX_GENERATE_BUILD_INFO AND _lumex_build_info_problem)"
+        "LUMEX_BUILD_INFO_SKIP: \${_lumex_build_info_problem}"
+        "SKIP_REGULAR_EXPRESSION \"LUMEX_BUILD_INFO_SKIP\""
+        "elseif(LUMEX_GENERATE_BUILD_INFO)")
+    string(FIND "${_tests}" "${_needle}" _pos)
+    if(_pos EQUAL -1)
+        message(FATAL_ERROR "build_info_report registration is missing ${_needle}")
+    endif()
+endforeach()
