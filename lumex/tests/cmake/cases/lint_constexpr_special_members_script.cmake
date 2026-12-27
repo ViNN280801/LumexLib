@@ -131,4 +131,138 @@ execute_process(
 if(NOT _fixed_code EQUAL 0)
     message(FATAL_ERROR "the macros of the special members were reported:\n${_fixed_out}")
 endif()
+# A parameter default, the condition in noexcept and a member initializer
+# must not be mistaken for an explicitly defaulted member.
+file(WRITE "${_planted}" [=[
+struct sample_t {
+  LUMEX_CONSTEXPR_DTOR sample_t (int) {}
+  LUMEX_CONSTEXPR_CTOR ~sample_t () {}
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR explicit sample_t (int a = 0)
+    LUMEX_NOEXCEPT_IF (valid<int, long> (a)) : value (a) {}
+  LUMEX_CONSTEXPR_CTOR sample_t () noexcept (ok ()) = default;
+  LUMEX_CONSTEXPR_DEFAULTED_DTOR ~sample_t () {}
+  LUMEX_CONSTEXPR_DTOR ~sample_t () = default;
+  LUMEX_CONSTEXPR_VIRTUAL_DTOR ~sample_t () {}
+  LUMEX_CONSTEVAL sample_t () = default;
+};
+struct base_t {
+  virtual LUMEX_CONSTEXPR_DTOR ~base_t () {}
+  LUMEX_CONSTEXPR_DEFAULTED_DTOR virtual ~base_t () = default;
+};
+struct child_t : base_t {
+  LUMEX_CONSTEXPR_DTOR ~child_t () override {}
+  LUMEX_CONSTEXPR_VIRTUAL_DTOR ~child_t () final = default;
+};
+template <class T> LUMEX_CONSTEXPR_DEFAULTED_CTOR box<T>::box (T) {}
+#define DECLARE(name) LUMEX_CONSTEXPR_DTOR \
+  name () {}
+struct outer_t { struct inner_t; };
+struct outer_t::inner_t {
+  constexpr inner_t () {}
+  LUMEX_CONSTEXPR_CTOR ~inner_t () {}
+};
+template <class T> struct box_t { struct item_t; };
+template <class T> struct box_t<T>::item_t {
+  LUMEX_CONSTEXPR_DTOR item_t () {}
+};
+]=])
+execute_process(
+    COMMAND ${_python} ${_script} --check --dir ${_work}/lumex
+    RESULT_VARIABLE _mismatch_code
+    OUTPUT_VARIABLE _mismatch_out)
+if(NOT _mismatch_code EQUAL 1 OR NOT _mismatch_out MATCHES "17 hand-written constexpr special member")
+    message(FATAL_ERROR "Expected 17 special member diagnostics, got ${_mismatch_code}:\n${_mismatch_out}")
+endif()
+foreach(_where
+        "2: LUMEX_CONSTEXPR_DTOR on a constructor: use LUMEX_CONSTEXPR_CTOR"
+        "3: LUMEX_CONSTEXPR_CTOR on a destructor: use LUMEX_CONSTEXPR_DTOR"
+        "4: LUMEX_CONSTEXPR_DEFAULTED_CTOR on a constructor: use LUMEX_CONSTEXPR_CTOR"
+        "6: LUMEX_CONSTEXPR_CTOR on a constructor: use LUMEX_CONSTEXPR_DEFAULTED_CTOR"
+        "7: LUMEX_CONSTEXPR_DEFAULTED_DTOR on a destructor: use LUMEX_CONSTEXPR_DTOR"
+        "8: LUMEX_CONSTEXPR_DTOR on a destructor: use LUMEX_CONSTEXPR_DEFAULTED_DTOR"
+        "9: LUMEX_CONSTEXPR_VIRTUAL_DTOR on a destructor: use LUMEX_CONSTEXPR_DTOR"
+        "10: LUMEX_CONSTEVAL on a constructor: use LUMEX_CONSTEXPR_DEFAULTED_CTOR"
+        "13: LUMEX_CONSTEXPR_DTOR on a destructor: use LUMEX_CONSTEXPR_VIRTUAL_DTOR"
+        "14: LUMEX_CONSTEXPR_DEFAULTED_DTOR on a destructor: use LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR"
+        "17: LUMEX_CONSTEXPR_DTOR on a destructor: use LUMEX_CONSTEXPR_VIRTUAL_DTOR"
+        "18: LUMEX_CONSTEXPR_VIRTUAL_DTOR on a destructor: use LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR"
+        "20: LUMEX_CONSTEXPR_DEFAULTED_CTOR on a constructor: use LUMEX_CONSTEXPR_CTOR"
+        "21: LUMEX_CONSTEXPR_DTOR on a constructor: use LUMEX_CONSTEXPR_CTOR"
+        "25: constexpr on a constructor: use LUMEX_CONSTEXPR_CTOR"
+        "26: LUMEX_CONSTEXPR_CTOR on a destructor: use LUMEX_CONSTEXPR_DTOR"
+        "30: LUMEX_CONSTEXPR_DTOR on a constructor: use LUMEX_CONSTEXPR_CTOR")
+    if(NOT _mismatch_out MATCHES "Planted\\.hpp:${_where}")
+        message(FATAL_ERROR "Missing diagnostic for ${_where}:\n${_mismatch_out}")
+    endif()
+endforeach()
+
+# Parenthesized object declarations, member pointers and functions returning
+# a class by value can all start with a specifier, a class name and '('.
+file(WRITE "${_planted}" [=[
+struct token_t {
+  LUMEX_CONSTEXPR_DEFAULTED_CTOR token_t () LUMEX_NOEXCEPT = default;
+  LUMEX_CONSTEXPR_DEFAULTED_DTOR ~token_t () = default;
+  LUMEX_CONSTEXPR_CTOR token_t (int n) : value (n) {}
+  int value = 0;
+};
+constexpr token_t (first) = token_t ();
+constexpr token_t (second) { 2 };
+constexpr token_t (table)[] = { first, second };
+struct reader_t {
+  constexpr token_t read () const;
+};
+constexpr token_t (reader_t::*get) () const = &reader_t::read;
+constexpr token_t (reader_t::read) () const { return first; }
+template <class T> struct outer_t { struct inner_t; };
+template <class T> struct outer_t<T>::inner_t {
+  LUMEX_CONSTEXPR_CTOR inner_t () {}
+  LUMEX_CONSTEXPR_DEFAULTED_DTOR ~inner_t () = default;
+};
+template <typename T> struct text_t {
+  template <typename U> LUMEX_CONSTEVAL text_t (U const &s) : value (s) {}
+  T value;
+};
+struct base_t {
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~base_t () = default;
+};
+struct child_t : base_t {
+  LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~child_t () override = default;
+};
+struct derived_t : base_t {
+  LUMEX_CONSTEXPR_VIRTUAL_DTOR ~derived_t () {}
+};
+]=])
+execute_process(
+    COMMAND ${_python} ${_script} --check --dir ${_work}/lumex
+    RESULT_VARIABLE _forms_code
+    OUTPUT_VARIABLE _forms_out)
+if(NOT _forms_code EQUAL 0)
+    message(FATAL_ERROR "Valid declarations rejected:\n${_forms_out}")
+endif()
+
+# The formatter counts commas in template arguments as macro separators.
+# Exercise all three forms with the version used for the GNU style baseline.
+find_program(_formatter NAMES clang-format clang-format-21)
+if(_formatter)
+    execute_process(COMMAND "${_formatter}" --version OUTPUT_VARIABLE _version)
+    if(_version MATCHES "clang-format version 21[.]1[.]7([^0-9]|$)")
+        file(WRITE "${_planted}" [=[
+template <typename... Args> struct probe;
+template <typename T> struct sample
+{
+  int value;
+  sample () LUMEX_NOEXCEPT_IF (probe<T>::value): value () {}
+  sample (int) LUMEX_NOEXCEPT_IF (probe<T, int>::value): value () {}
+  sample (double) LUMEX_NOEXCEPT_IF (probe<T, int, double>::value): value () {}
+};
+]=])
+        execute_process(
+            COMMAND "${_formatter}" "--style=file:${LUMEX_SOURCE_DIR}/.clang-format"
+                --dry-run -Werror "${_planted}"
+            RESULT_VARIABLE _format_code)
+        if(NOT _format_code EQUAL 0)
+            message(FATAL_ERROR "Unexpected formatting of LUMEX_NOEXCEPT_IF")
+        endif()
+    endif()
+endif()
 file(REMOVE_RECURSE "${_work}")
