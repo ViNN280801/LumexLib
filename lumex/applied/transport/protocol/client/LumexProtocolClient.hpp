@@ -1661,6 +1661,12 @@ template <typename Owner> struct identify_check_t
       = no_fields_t<row_type, !std::is_void<row_type>::value>::value
         && reader_ok_t<row_type, !std::is_void<row_type>::value>::value;
 };
+
+#if __cplusplus < 201703L
+template <typename Owner>
+LUMEX_CONSTEXPR bool const identify_check_t<Owner>::value;
+#endif
+
 /// @brief Whether a client of `Owner` can identify its device by itself: the
 /// table names the row and how it reads, and it takes no arguments.
 template <typename Owner, typename Row>
@@ -1862,6 +1868,13 @@ template <typename Row, typename Own> struct layer_row_name_t
       "stay");
   static LUMEX_CONSTEXPR bool const value = true;
 };
+
+#if __cplusplus < 201703L
+template <typename Row, typename Own>
+LUMEX_CONSTEXPR bool const client_row_name_t<Row, Own>::value;
+template <typename Row, typename Own>
+LUMEX_CONSTEXPR bool const layer_row_name_t<Row, Own>::value;
+#endif
 
 template <template <typename, typename> class Check, typename Own,
           typename List>

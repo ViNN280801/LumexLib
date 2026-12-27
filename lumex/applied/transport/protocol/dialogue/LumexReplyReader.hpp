@@ -157,8 +157,10 @@ template <typename A, typename B> struct echo_comparable_t
                    std::true_type ());
   template <typename X, typename Y> static std::false_type test (...);
 
-  static LUMEX_CONSTEXPR bool const value = decltype (test<A, B> (0))::value;
+  static bool const value = decltype (test<A, B> (0))::value;
 };
+
+template <typename A, typename B> bool const echo_comparable_t<A, B>::value;
 
 // The value sent: the whole request record when the echo is that record,
 // else its last field.

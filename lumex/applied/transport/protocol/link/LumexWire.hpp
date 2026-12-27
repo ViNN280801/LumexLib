@@ -170,12 +170,12 @@ template <typename F, bool Struct = is_wire_struct_t<F>::value,
           bool Codec = is_default_codec_t<F>::value>
 struct wire_select_t
 {
-  static LUMEX_CONSTEXPR bool const known = false;
+  static bool const known = false;
 };
 
 template <typename F, bool Codec> struct wire_select_t<F, true, Codec>
 {
-  static LUMEX_CONSTEXPR bool const known = true;
+  static bool const known = true;
   using codec_type = typename F::codec_type;
   using source_type = F;
 
@@ -194,7 +194,7 @@ template <typename F, bool Codec> struct wire_select_t<F, true, Codec>
 
 template <typename F> struct wire_select_t<F, false, true>
 {
-  static LUMEX_CONSTEXPR bool const known = true;
+  static bool const known = true;
   using codec_type = F;
   using source_type = void;
 
@@ -210,6 +210,12 @@ template <typename F> struct wire_select_t<F, false, true>
     return 0;
   }
 };
+
+template <typename F, bool Struct, bool Codec>
+bool const wire_select_t<F, Struct, Codec>::known;
+template <typename F, bool Codec>
+bool const wire_select_t<F, true, Codec>::known;
+template <typename F> bool const wire_select_t<F, false, true>::known;
 
 /// What a wire has for a transport: a pointer to its function, null when it
 /// has none (see discovery and connect).

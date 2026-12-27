@@ -83,9 +83,66 @@
 #include "lumex/core/protocol/dsl/LumexProtocolVocabulary.hpp"
 #include "lumex/core/protocol/field/LumexProtocolFieldTraits.hpp"
 #include "lumex/core/protocol/field/LumexProtocolRecord.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 /// @cond LUMEX_INTERNAL
+namespace lumex
+{
+namespace core
+{
+namespace protocol
+{
+namespace dsl
+{
+namespace detail
+{
+#if !LUMEX_HAS_INLINE_VARIABLES
+// A row can be declared inside another class. Define storage at namespace
+// scope for each row and owner. The initializer can be instantiated before
+// the derived class is complete, so use the row's own lookup overloads.
+template <typename Owner, typename Probe, typename Row>
+struct name_free_value_t
+{
+private:
+  struct both_t : Owner, Probe
+  {
+  };
+
+public:
+  static LUMEX_CONSTEXPR bool const value
+      = sizeof (Row::template lumex_name_test<both_t> (nullptr)) == 1;
+};
+
+template <typename Owner, typename Probe, typename Row>
+LUMEX_CONSTEXPR bool const name_free_value_t<Owner, Probe, Row>::value;
+#endif
+} // namespace detail
+} // namespace dsl
+} // namespace protocol
+} // namespace core
+} // namespace lumex
+
+#define LUMEX_PROTOCOL_DETAIL_NAME_TEST(name_, test_)                         \
+  template <typename LumexType>                                               \
+  static char (&test_ (decltype (&LumexType::name_) *))[1];                   \
+  template <typename LumexType> static char (&test_ (...))[2];
+
+#if LUMEX_HAS_INLINE_VARIABLES
+#define LUMEX_PROTOCOL_DETAIL_NAME_FREE_LOOKUP(name_)
+#define LUMEX_PROTOCOL_DETAIL_NAME_FREE_BASE
+#define LUMEX_PROTOCOL_DETAIL_NAME_FREE_VALUE                                 \
+  static LUMEX_CONSTEXPR bool const value                                     \
+      = sizeof (test<both_t> (nullptr)) == 1;
+#else
+#define LUMEX_PROTOCOL_DETAIL_NAME_FREE_LOOKUP(name_)                         \
+  LUMEX_PROTOCOL_DETAIL_NAME_TEST (name_, lumex_name_test)
+#define LUMEX_PROTOCOL_DETAIL_NAME_FREE_BASE                                  \
+  : ::lumex::core::protocol::dsl::detail::name_free_value_t<                  \
+        LumexOwner, lumex_name_probe_t, lumex_row>
+#define LUMEX_PROTOCOL_DETAIL_NAME_FREE_VALUE
+#endif
+
 // The row identifier is never passed on to another macro as it is (a macro
 // argument is expanded before it is substituted, and a platform macro of
 // that name would be expanded): only id_##_t and #id_ are passed on.
@@ -299,27 +356,26 @@
         return ::lumex::core::protocol::dsl::make_options (                   \
             LUMEX_PP_UNWRAP options_);                                        \
       }                                                                       \
+      LUMEX_PROTOCOL_DETAIL_NAME_FREE_LOOKUP (name_)                          \
     };                                                                        \
     using lumex_protocol_command = ::lumex::core::protocol::dsl::command_tag; \
     struct lumex_name_probe_t                                                 \
     {                                                                         \
       void name_ ();                                                          \
     };                                                                        \
-    template <typename LumexOwner> struct lumex_name_free_in_t                \
+    template <typename LumexOwner>                                            \
+    struct lumex_name_free_in_t LUMEX_PROTOCOL_DETAIL_NAME_FREE_BASE          \
     {                                                                         \
       struct both_t : LumexOwner, lumex_name_probe_t                          \
       {                                                                       \
       };                                                                      \
-      template <typename LumexType>                                           \
-      static char (&test (decltype (&LumexType::name_) *))[1];                \
-      template <typename LumexType> static char (&test (...))[2];             \
-      static LUMEX_CONSTEXPR bool const value                                 \
-          = sizeof (test<both_t> (nullptr)) == 1;                             \
+      LUMEX_PROTOCOL_DETAIL_NAME_TEST (name_, test)                           \
+      LUMEX_PROTOCOL_DETAIL_NAME_FREE_VALUE                                   \
     };                                                                        \
-    using fields_type = lumex_row::fields_type;                               \
-    using reply_type = lumex_row::reply_type;                                 \
-    using key_type = lumex_row::key_type;                                     \
-    using options_type = lumex_row::options_type;                             \
+    using fields_type = typename lumex_row::fields_type;                      \
+    using reply_type = typename lumex_row::reply_type;                        \
+    using key_type = typename lumex_row::key_type;                            \
+    using options_type = typename lumex_row::options_type;                    \
     static LUMEX_CONSTEXPR char const *                                       \
     identifier () LUMEX_NOEXCEPT                                              \
     {                                                                         \
@@ -356,9 +412,9 @@
                                        using lumex_command = type_;           \
                                        , names_);                             \
     using lumex_fields_check = ::lumex::core::protocol::dsl::group_check_of<  \
-        type_, lumex_row::raw_fields_type>;                                   \
+        type_, typename lumex_row::raw_fields_type>;                          \
     using lumex_reply_check = ::lumex::core::protocol::dsl::group_check_of<   \
-        type_, lumex_row::raw_reply_type>;                                    \
+        type_, typename lumex_row::raw_reply_type>;                           \
     LUMEX_PROTOCOL_DETAIL_GROUP_CHECKS ("row " id_text_, lumex_fields_check); \
     static_assert (                                                           \
         lumex_reply_check::no_owner::value,                                   \
