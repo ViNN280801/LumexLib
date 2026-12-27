@@ -4411,17 +4411,20 @@ core_dump_generator::_directory_of_path (std::string const &path) noexcept
     }
 }
 
+namespace detail
+{
 // "<executable directory>/dumps". Returns false (and leaves `directory`
 // empty) only when the executable path was refused (Windows, not valid
 // UTF-16); "." is used when the path cannot be obtained or has no separator.
 inline bool
-core_dump_generator::_default_dump_directory (std::string &directory) noexcept
+default_dump_directory (std::string &directory,
+                        std::string (*resolve) (bool &)) noexcept
 {
   bool refused = false;
   std::string result;
   try
     {
-      std::string const executable = _get_executable_directory (refused);
+      std::string const executable = resolve (refused);
       if (!refused)
         result = executable + "/dumps";
     }
@@ -4432,6 +4435,14 @@ core_dump_generator::_default_dump_directory (std::string &directory) noexcept
     }
   directory.swap (result);
   return !refused;
+}
+
+} // namespace detail
+
+inline bool
+core_dump_generator::_default_dump_directory (std::string &directory) noexcept
+{
+  return detail::default_dump_directory (directory, _get_executable_directory);
 }
 
 // dump_factory implementation
