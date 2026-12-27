@@ -59,6 +59,7 @@
 #include <utility>
 
 #include "lumex/core/fmt/LumexFormat.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/traits/LumexTypeTraits.hpp"
 
@@ -311,9 +312,13 @@ public:
 template <typename Char, typename... Types> class tuple_formatter
 {
 public:
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   tuple_formatter ()
-      : _specs (), _separator (widen<Char> (", ")), _open (widen<Char> ("(")),
-        _close (widen<Char> (")"))
+      : _specs (),
+        _separator{ static_cast<Char> (','), static_cast<Char> (' ') },
+        _open (1, static_cast<Char> ('(')), _close (1, static_cast<Char> (')'))
   {
   }
 
@@ -418,10 +423,13 @@ class formatter<Range, Char,
 public:
   using element_type = typename Detail::range_element<Range, Char>::type;
 
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   formatter ()
       : _specs (), _presentation (default_presentation ()),
-        _separator (Detail::widen<Char> (", ")), _open (), _close (),
-        _underlying ()
+        _separator{ static_cast<Char> (','), static_cast<Char> (' ') },
+        _open (), _close (), _underlying ()
   {
     set_default_brackets ();
   }
@@ -540,13 +548,16 @@ private:
                : presentation::sequence;
   }
 
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
   void
   set_default_brackets ()
   {
     bool const braces = _presentation == presentation::map
                         || _presentation == presentation::set;
-    _open = Detail::widen<Char> (braces ? "{" : "[");
-    _close = Detail::widen<Char> (braces ? "}" : "]");
+    _open.assign (1, static_cast<Char> (braces ? '{' : '['));
+    _close.assign (1, static_cast<Char> (braces ? '}' : ']'));
   }
 
   /** @brief `s` / `?s`: the characters as one (debug) string. */

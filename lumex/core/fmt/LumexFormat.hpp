@@ -95,17 +95,14 @@
 #endif
 
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexExceptionMacros.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/traits/LumexTypeTraits.hpp"
 
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
 /** @brief `constexpr` where loops are allowed in it (C++14 on). */
-#if __cplusplus >= 201402L
-#define LUMEX_FORMAT_CONSTEXPR constexpr
-#else
-#define LUMEX_FORMAT_CONSTEXPR
-#endif
+#define LUMEX_FORMAT_CONSTEXPR LUMEX_CONSTEXPR_CXX14
 
 /** @brief 1 when the format string is checked at compile time. */
 #if __cplusplus >= 202002L && defined(__cpp_consteval)
@@ -155,7 +152,7 @@ LUMEX_DEFINE_EXCEPTION_WITH_BODY (
     _position (position) {}
 
     // Value of position () when the offset is unknown.
-    static std::size_t no_position ()
+    static LUMEX_CONSTEXPR_FUNCTION std::size_t no_position ()
         LUMEX_NOEXCEPT { return static_cast<std::size_t> (-1); }
 
     // Offset of the failing field in the format string.
@@ -234,7 +231,7 @@ public:
   {
   }
 
-  LUMEX_FORMAT_CONSTEXPR
+  LUMEX_CONSTEXPR_CXX14
   basic_string_ref (Char const *text) LUMEX_NOEXCEPT
       : _data (text),
         _size (c_string_length (text))
@@ -242,6 +239,9 @@ public:
   }
 
   template <typename Traits, typename Allocator>
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   basic_string_ref (std::basic_string<Char, Traits, Allocator> const &text)
       LUMEX_NOEXCEPT : _data (text.data ()),
                        _size (text.size ())
@@ -303,7 +303,7 @@ private:
 template <typename Char> class buffer
 {
 public:
-  virtual ~buffer () = default;
+  virtual LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR ~buffer () = default;
 
   virtual void push_back (Char value) = 0;
 
@@ -324,6 +324,9 @@ public:
 template <typename Char> class string_buffer final : public buffer<Char>
 {
 public:
+#if __cplusplus >= 202002L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit string_buffer (std::basic_string<Char> &target) : _target (target)
   {
   }
@@ -348,6 +351,9 @@ template <typename Char, typename OutputIt>
 class iterator_buffer final : public buffer<Char>
 {
 public:
+#if __cplusplus >= 202002L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit iterator_buffer (OutputIt out) : _out (out) {}
 
   void
@@ -396,6 +402,9 @@ template <typename Char, typename OutputIt>
 class truncating_buffer final : public buffer<Char>
 {
 public:
+#if __cplusplus >= 202002L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   truncating_buffer (OutputIt out, std::size_t limit)
       : _out (out), _limit (limit)
   {
@@ -445,6 +454,7 @@ public:
   using pointer = void;
   using reference = void;
 
+  LUMEX_CONSTEXPR_CTOR
   explicit basic_appender (Detail::buffer<Char> &buffer) LUMEX_NOEXCEPT
       : _buffer (&buffer)
   {
@@ -566,7 +576,7 @@ template <typename Char> struct arg_ref_t
 /** @brief A parsed standard format specification. */
 template <typename Char> struct format_specs_t
 {
-  LUMEX_FORMAT_CONSTEXPR
+  LUMEX_CONSTEXPR_CTOR
   format_specs_t () LUMEX_NOEXCEPT
       : fill{ static_cast<Char> (' '), Char (), Char (), Char () },
         fill_size (1),
@@ -871,7 +881,7 @@ public:
   using iterator = Char const *;
   using const_iterator = Char const *;
 
-  LUMEX_FORMAT_CONSTEXPR explicit basic_format_parse_context (
+  LUMEX_CONSTEXPR_CTOR explicit basic_format_parse_context (
       Detail::basic_string_ref<Char> text, int arg_count = 0,
       Detail::ArgKind const *kinds = nullptr,
       bool has_named = false) LUMEX_NOEXCEPT : _begin (text.begin ()),
@@ -1323,6 +1333,7 @@ template <typename Char> struct custom_arg_t
 /** @brief One argument: a kind tag plus the value (or a pointer to it). */
 template <typename Char> struct format_arg_t
 {
+  LUMEX_CONSTEXPR_CTOR
   format_arg_t () LUMEX_NOEXCEPT : kind (ArgKind::none), unsigned_value (0) {}
 
   ArgKind kind;
@@ -1370,6 +1381,7 @@ struct format_arg_store_t
 template <typename Char> class basic_format_args
 {
 public:
+  LUMEX_CONSTEXPR_CTOR
   basic_format_args () LUMEX_NOEXCEPT : _args (nullptr),
                                         _count (0),
                                         _named (nullptr),
@@ -1378,6 +1390,7 @@ public:
   }
 
   template <std::size_t N, std::size_t M>
+  LUMEX_CONSTEXPR_CTOR
   basic_format_args (Detail::format_arg_store_t<Char, N, M> const &store)
       LUMEX_NOEXCEPT : _args (store.args),
                        _count (static_cast<int> (N)),
@@ -1410,7 +1423,7 @@ public:
     return -1;
   }
 
-  int
+  LUMEX_CONSTEXPR_FUNCTION int
   size () const LUMEX_NOEXCEPT
   {
     return _count;
@@ -1437,6 +1450,7 @@ public:
   using char_type = Char;
   using iterator = basic_appender<Char>;
 
+  LUMEX_CONSTEXPR_CTOR
   basic_format_context (Detail::buffer<Char> &buffer,
                         basic_format_args<Char> const &args,
                         std::locale const *locale) LUMEX_NOEXCEPT
@@ -2868,7 +2882,7 @@ resolve_dynamic (arg_ref_t<Char> const &ref, int value,
 template <typename Char> class builtin_formatter
 {
 public:
-  LUMEX_FORMAT_CONSTEXPR explicit builtin_formatter (SpecKind kind)
+  LUMEX_CONSTEXPR_CTOR explicit builtin_formatter (SpecKind kind)
       LUMEX_NOEXCEPT : _kind (kind),
                        _specs ()
   {
@@ -3181,6 +3195,7 @@ store_args (Store &store, std::size_t index, First const &first,
 template <typename Char> class format_handler
 {
 public:
+  LUMEX_CONSTEXPR_CTOR
   format_handler (buffer<Char> &buffer, basic_string_ref<Char> text,
                   basic_format_args<Char> const &args,
                   std::locale const *locale)
@@ -3282,43 +3297,44 @@ vformat_to_buffer (buffer<Char> &buffer, basic_string_ref<Char> text,
 template <typename Char> class format_string_checker
 {
 public:
-  constexpr format_string_checker (basic_string_ref<Char> text, int arg_count,
-                                   ArgKind const *kinds, bool has_named)
+  LUMEX_CONSTEXPR_CTOR
+  format_string_checker (basic_string_ref<Char> text, int arg_count,
+                         ArgKind const *kinds, bool has_named)
       : _ctx (text, arg_count, kinds, has_named), _kinds (kinds), _current (-1)
   {
   }
 
-  constexpr void
+  LUMEX_CONSTEXPR_FUNCTION void
   on_text (Char const *, Char const *)
   {
   }
 
-  constexpr void
+  LUMEX_CONSTEXPR_FUNCTION void
   on_field_start (std::size_t)
   {
   }
 
-  constexpr void
+  LUMEX_CONSTEXPR_FUNCTION void
   on_auto_arg ()
   {
     _current = _ctx.next_arg_id ();
   }
 
-  constexpr void
+  LUMEX_CONSTEXPR_FUNCTION void
   on_index_arg (int id)
   {
     _ctx.check_arg_id (id);
     _current = id;
   }
 
-  constexpr void
+  LUMEX_CONSTEXPR_FUNCTION void
   on_name_arg (Char const *, std::size_t)
   {
     _ctx.check_named_arg ();
     _current = -2;
   }
 
-  constexpr Char const *
+  LUMEX_CONSTEXPR_FUNCTION Char const *
   on_format_specs (Char const *it, Char const *end)
   {
     if (_current < 0 || _kinds[_current] == ArgKind::custom)
@@ -3335,13 +3351,13 @@ private:
 };
 
 template <typename Char, typename... Args>
-consteval void
+LUMEX_CONSTEVAL void
 check_format_string (basic_string_ref<Char> text)
 {
-  constexpr ArgKind kinds[]
+  LUMEX_CONSTEXPR ArgKind kinds[]
       = { arg_kind_of<Char, typename std::decay<Args>::type> ()...,
           ArgKind::none };
-  constexpr bool has_named
+  LUMEX_CONSTEXPR bool has_named
       = count_named<typename std::decay<Args>::type...>::value > 0;
   format_string_checker<Char> checker (
       text, static_cast<int> (sizeof...(Args)), kinds, has_named);
@@ -3385,7 +3401,9 @@ public:
   template <typename Text,
             typename = typename std::enable_if<std::is_convertible<
                 Text const &, Detail::basic_string_ref<Char>>::value>::type>
-  consteval basic_format_string (Text const &text) : _text (text)
+  LUMEX_CONSTEVAL
+  basic_format_string (Text const &text)
+      : _text (text)
   {
     Detail::check_format_string<Char, Args...> (_text);
   }
@@ -3393,11 +3411,14 @@ public:
   template <typename Text,
             typename = typename std::enable_if<std::is_convertible<
                 Text const &, Detail::basic_string_ref<Char>>::value>::type>
-  basic_format_string (Text const &text) : _text (text)
+  LUMEX_CONSTEXPR_CTOR
+  basic_format_string (Text const &text)
+      : _text (text)
   {
   }
 #endif
 
+  LUMEX_CONSTEXPR_CTOR
   basic_format_string (runtime_format_string_t<Char> text) LUMEX_NOEXCEPT
       : _text (text.text)
   {
@@ -3485,7 +3506,7 @@ class formatter<T, Char,
                     != Detail::ArgKind::none>::type>
 {
 public:
-  LUMEX_FORMAT_CONSTEXPR
+  LUMEX_CONSTEXPR_CTOR
   formatter () LUMEX_NOEXCEPT
       : _impl (Detail::spec_kind_of (
             Detail::builtin_kind<Char, typename std::decay<T>::type> ()))
@@ -3522,7 +3543,7 @@ class formatter<
                                 is_reflected_enum<Enum>::value>::type>
 {
 public:
-  LUMEX_FORMAT_CONSTEXPR
+  LUMEX_CONSTEXPR_CTOR
   formatter () LUMEX_NOEXCEPT : _impl (Detail::SpecKind::enumeration) {}
 
   LUMEX_FORMAT_CONSTEXPR Char const *
@@ -3570,7 +3591,7 @@ private:
 template <typename Char> class ostream_formatter
 {
 public:
-  LUMEX_FORMAT_CONSTEXPR
+  LUMEX_CONSTEXPR_CTOR
   ostream_formatter () LUMEX_NOEXCEPT : _impl (Detail::SpecKind::string) {}
 
   LUMEX_FORMAT_CONSTEXPR Char const *

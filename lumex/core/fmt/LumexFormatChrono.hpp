@@ -63,6 +63,7 @@
 #include <type_traits>
 
 #include "lumex/core/fmt/LumexFormat.hpp"
+#include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
@@ -652,6 +653,9 @@ write_chrono (std::basic_string<Char> &out, Char const *it, Char const *end,
 template <typename Char> class chrono_formatter
 {
 public:
+#if LUMEX_FEATURE_STD_CONSTEXPR_STRING >= 201907L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   chrono_formatter () : _specs (), _chrono () {}
 
 protected:
