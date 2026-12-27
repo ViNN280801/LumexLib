@@ -7,16 +7,37 @@
 // this file; the std::string_view case is in LumexFormatParse.cxx17.tests.cpp.
 #include <climits>
 #include <string>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 
 #include "lumex/core/fmt/LumexFormat.hpp"
+#include "lumex/core/string_view/view/LumexBasicStringView.hpp"
 #include "lumex/tests/core/fmt/LumexFormatTestHelpers.hpp"
 
 namespace fmt = lumex::core::fmt;
 
 using format_test_helpers::format_error;
 using format_test_helpers::runtime_format;
+
+TEST (LumexFormatParseTest,
+      GivenLumexView_WhenFormatting_ThenPreservesLengthAndCharacterType)
+{
+  using lumex::core::string_view::view::lumex_string_view;
+  using lumex::core::string_view::view::lumex_wstring_view;
+  static_assert (
+      !std::is_convertible<lumex_wstring_view,
+                           fmt::Detail::basic_string_ref<char>>::value,
+      "the format string must have the same character type");
+  lumex_string_view const text ("{}\0!ignored", 4);
+  auto const pattern = fmt::runtime (text);
+  EXPECT_EQ (pattern.text.data (), text.data ());
+  EXPECT_EQ (fmt::format (pattern, 42), std::string ("42\0!", 4));
+  EXPECT_EQ (fmt::format (fmt::runtime (lumex_wstring_view (L"{}tail", 2)), 7),
+             L"7");
+  EXPECT_EQ (fmt::format (fmt::runtime (lumex_string_view ())), "");
+  EXPECT_EQ (fmt::format (lumex_string_view ("{}tail", 2), 42), "42");
+}
 
 TEST (LumexFormatParseTest, GivenNoFields_WhenFormat_ThenTextCopied)
 {

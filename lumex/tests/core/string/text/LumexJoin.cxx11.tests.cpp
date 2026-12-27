@@ -165,11 +165,13 @@ TEST (LumexJoinTest, GivenCharSeparator_WhenJoinPreCxx20_ThenUsed)
   EXPECT_EQ (join (numbers, ';'), "1;2;3");
 }
 
-TEST (LumexJoinTest, GivenLumexStringViewSeparator_WhenJoinPreCxx20_ThenUsed)
+#endif
+
+TEST (LumexJoinTest, GivenLumexStringViewSeparator_WhenJoin_ThenUsesItsLength)
 {
   std::vector<int> const numbers = { 1, 2 };
-  lumex::core::string_view::view::lumex_string_view const separator (" | ", 3);
-  EXPECT_EQ (join (numbers, separator), "1 | 2");
+  using lumex::core::string_view::view::lumex_string_view;
+  EXPECT_EQ (join (numbers, lumex_string_view ("|\0|rest", 3)),
+             std::string ("1|\0|2", 5));
+  EXPECT_EQ (join (numbers, lumex_string_view ()), "12");
 }
-
-#endif

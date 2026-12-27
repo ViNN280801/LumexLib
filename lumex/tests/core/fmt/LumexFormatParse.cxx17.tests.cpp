@@ -40,6 +40,8 @@ namespace fmt = lumex::core::fmt;
 TEST (LumexFormatParseTest,
       GivenNonTerminatedStringView_WhenFormat_ThenOnlyViewUsed)
 {
-  EXPECT_EQ (fmt::format (fmt::runtime (std::string_view ("{}foo", 2)), 42),
-             "42");
+  constexpr fmt::Detail::basic_string_ref<char> view (
+      std::string_view ("{}foo", 2));
+  static_assert (view.size () == 2, "substring length");
+  EXPECT_EQ (fmt::format (fmt::runtime (view), 42), "42");
 }

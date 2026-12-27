@@ -115,11 +115,15 @@ TEST (LumexQuoteTest, GivenCharSeparator_WhenQuotePreCxx20_ThenUsed)
   EXPECT_EQ (quote_single (parts, ','), "'a','b'");
 }
 
-TEST (LumexQuoteTest, GivenLumexStringViewSeparator_WhenQuotePreCxx20_ThenUsed)
+#endif
+
+TEST (LumexQuoteTest,
+      GivenLumexStringViewSeparator_WhenQuote_ThenUsesItsLength)
 {
   std::vector<std::string> const parts = { "a", "b" };
-  lumex::core::string_view::view::lumex_string_view const separator ("; ", 2);
+  lumex::core::string_view::view::lumex_string_view const separator ("; rest",
+                                                                     2);
+  EXPECT_EQ (quote (parts, separator), "\"a\"; \"b\"");
   EXPECT_EQ (quote_double (parts, separator), "\"a\"; \"b\"");
+  EXPECT_EQ (quote_single (parts, separator), "'a'; 'b'");
 }
-
-#endif
