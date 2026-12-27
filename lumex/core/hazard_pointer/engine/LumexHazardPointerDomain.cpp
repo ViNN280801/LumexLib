@@ -268,6 +268,9 @@ backoff (unsigned &spins) LUMEX_NOEXCEPT
 void
 push_chain (record_t *first, record_t *last, std::size_t count) LUMEX_NOEXCEPT
 {
+  // Count the whole chain before any pop can claim one of its slots.
+  // Publishing the count also publishes the allocation to statistics ().
+  g_domain.pooled.fetch_add (count, std::memory_order_release);
   std::uintptr_t head = g_domain.avail.load (std::memory_order_relaxed);
   do
     {
@@ -277,7 +280,7 @@ push_chain (record_t *first, record_t *last, std::size_t count) LUMEX_NOEXCEPT
   while (!g_domain.avail.compare_exchange_weak (
       head, reinterpret_cast<std::uintptr_t> (first) | (head & 1),
       std::memory_order_release, std::memory_order_relaxed));
-  g_domain.pooled.fetch_add (count, std::memory_order_relaxed);
+  LUMEX_HAZARD_POINTER_TEST_POINT (pool_published);
 }
 
 // Pops one slot, or returns null when the pool is empty. A pop takes bit 0
@@ -949,8 +952,10 @@ statistics_t
 statistics () LUMEX_NOEXCEPT
 {
   statistics_t result;
+  // All pool updates are read-modify-write operations. Acquiring the
+  // count sees the record allocations of every push it includes.
+  result.pooled_records = g_domain.pooled.load (std::memory_order_acquire);
   result.records = g_domain.records.load (std::memory_order_relaxed);
-  result.pooled_records = g_domain.pooled.load (std::memory_order_relaxed);
   result.retired = g_domain.retired.load (std::memory_order_relaxed);
   result.reclaimed = g_domain.reclaimed.load (std::memory_order_relaxed);
   result.passes = g_domain.passes.load (std::memory_order_relaxed);

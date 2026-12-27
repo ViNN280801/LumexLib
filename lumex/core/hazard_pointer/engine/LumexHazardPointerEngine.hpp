@@ -144,9 +144,10 @@ struct node_t
 
 /**
  * @brief Counters of the domain, for tests and diagnostics.
- * @details All values are snapshots of relaxed counters. `records` is the
+ * @details The counters are sampled individually. `records` is the
  * number of hazard slots ever created (they are never freed), `pooled_records`
- * the number that sit in the shared pool (not counting the per-thread caches),
+ * the number in the shared pool (including transfers in progress, excluding
+ * the per-thread caches),
  * `retired` and `reclaimed` the number of nodes ever handed to the domain
  * (`retire_node`, and `reclaim_or_retire`, also when it reclaims at
  * once) and reclaimed,
@@ -183,7 +184,9 @@ enum test_point_id_t
   reader_fenced = 6,
   /// A pop of the pool of free slots holds the pool's lock and is about to
   /// read the link of the slot on top.
-  pool_popping = 7
+  pool_popping = 7,
+  /// A chain is visible to poppers, before the pusher returns.
+  pool_published = 8
 };
 
 #if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
