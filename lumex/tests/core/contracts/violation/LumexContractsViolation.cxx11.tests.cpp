@@ -170,22 +170,22 @@ enum class detection_mode : unsigned char
 
 struct location_t
 {
-  char const *
+  constexpr char const *
   file_name () const noexcept
   {
     return "std.cpp";
   }
-  char const *
+  constexpr char const *
   function_name () const noexcept
   {
     return "void std_f ()";
   }
-  std::uint_least32_t
+  constexpr std::uint_least32_t
   line () const noexcept
   {
     return 31;
   }
-  std::uint_least32_t
+  constexpr std::uint_least32_t
   column () const noexcept
   {
     return 4;
@@ -194,32 +194,32 @@ struct location_t
 
 struct contract_violation
 {
-  char const *
+  constexpr char const *
   comment () const noexcept
   {
     return "n > 0";
   }
-  standard_like::detection_mode
+  constexpr standard_like::detection_mode
   detection_mode () const noexcept
   {
     return standard_like::detection_mode::evaluation_exception;
   }
-  bool
+  constexpr bool
   is_terminating () const noexcept
   {
     return true;
   }
-  standard_like::assertion_kind
+  constexpr standard_like::assertion_kind
   kind () const noexcept
   {
     return standard_like::assertion_kind::post;
   }
-  location_t
+  constexpr location_t
   location () const noexcept
   {
     return location_t ();
   }
-  standard_like::evaluation_semantic
+  constexpr standard_like::evaluation_semantic
   semantic () const noexcept
   {
     return standard_like::evaluation_semantic::quick_enforce;
@@ -228,27 +228,27 @@ struct contract_violation
 
 struct null_comment
 {
-  char const *
+  constexpr char const *
   comment () const noexcept
   {
     return nullptr;
   }
-  standard_like::detection_mode
+  constexpr standard_like::detection_mode
   detection_mode () const noexcept
   {
     return standard_like::detection_mode::predicate_false;
   }
-  standard_like::assertion_kind
+  constexpr standard_like::assertion_kind
   kind () const noexcept
   {
     return standard_like::assertion_kind::assert;
   }
-  location_t
+  constexpr location_t
   location () const noexcept
   {
     return location_t ();
   }
-  standard_like::evaluation_semantic
+  constexpr standard_like::evaluation_semantic
   semantic () const noexcept
   {
     return standard_like::evaluation_semantic::observe;
@@ -267,8 +267,13 @@ struct missing_accessors
 
 TEST (ContractsViolation, ConvertsFromTheShapeOfTheStandardClass)
 {
-  standard_like::contract_violation const other;
-  contract_violation const violation (other);
+  constexpr standard_like::contract_violation other{};
+  constexpr contract_violation violation (other);
+  static_assert (std::is_trivially_destructible<contract_violation>::value,
+                 "contract violation");
+  static_assert (std::is_trivially_destructible<source_location>::value,
+                 "source location");
+  static_assert (violation.location ().line () == 31, "converted location");
   EXPECT_STREQ (violation.comment (), "n > 0");
   EXPECT_EQ (violation.kind (), assertion_kind::post);
   EXPECT_EQ (violation.semantic (), evaluation_semantic::quick_enforce);
@@ -283,7 +288,8 @@ TEST (ContractsViolation, ConvertsFromTheShapeOfTheStandardClass)
 
 TEST (ContractsViolation, ConversionTakesANullCommentAsEmpty)
 {
-  contract_violation const violation ((standard_like::null_comment ()));
+  constexpr contract_violation violation ((standard_like::null_comment ()));
+  static_assert (violation.comment ()[0] == '\0', "empty comment");
   EXPECT_STREQ (violation.comment (), "");
   EXPECT_EQ (violation.semantic (), evaluation_semantic::observe);
 }

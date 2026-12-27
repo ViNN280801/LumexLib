@@ -43,6 +43,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -168,6 +169,13 @@ TEST (LumexFieldNamesLiveTest,
 {
 #if __cplusplus >= 202002L
   using deep_t = live_inner::LiveDeep;
+  constexpr detail::parsed_field_name<deep_t, 0> first;
+  static_assert (first.buf[0] == 'f' && first.buf[6] == '1'
+                     && first.buf[7] == '\0',
+                 "parsed field name");
+  static_assert (std::is_trivially_destructible<decltype (first)>::value,
+                 "field name");
+  EXPECT_STREQ (first.buf, "first_1");
   std::array<char const *, 3> const names = compiler_names_of<deep_t> ();
   EXPECT_STREQ (names[0], "first_1");
   EXPECT_STREQ (names[1], "_second");
