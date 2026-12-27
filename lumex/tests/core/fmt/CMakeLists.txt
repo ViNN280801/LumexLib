@@ -4,7 +4,8 @@
 # One suite per standard of the module (lumex/tests/LumexTestStandards.cmake):
 #   LumexFormatCxx11Tests  *.cxx11.tests.cpp: the floor (printf / strtod
 #                          float fallback, run-time format string checks)
-#   LumexFormatCxx14Tests  the C++11 files at C++14
+#   LumexFormatCxx14Tests  + *.cxx14.tests.cpp: C string length scan and
+#                          aggregate argument storage
 #   LumexFormatCxx17Tests  + *.cxx17.tests.cpp: std::string_view arguments
 #                          and format strings; floats through std::to_chars
 #   LumexFormatCxx20Tests  + *.cxx20.tests.cpp: the consteval format string

@@ -77,7 +77,8 @@ char const *const char_specs[]
 
 // The `?` presentation is C++23 (P2286): only where the library has it.
 #if defined(__cpp_lib_format_ranges)
-char const *const debug_specs[] = { "{:?}", "{:.2?}", "{:>10?}" };
+char const *const debug_string_specs[] = { "{:?}", "{:.2?}", "{:>10?}" };
+char const *const debug_char_specs[] = { "{:?}", "{:>10?}" };
 #endif
 
 char const *const bool_specs[]
@@ -179,10 +180,19 @@ TEST (LumexFormatStdCompareTest,
       GivenDebugPresentation_WhenFormat_ThenSameAsStd)
 {
 #if defined(__cpp_lib_format_ranges)
-  expect_same_as_std (debug_specs, "a\tb\n\"q\"\\");
-  expect_same_as_std (debug_specs, std::string ("\x01z"));
-  expect_same_as_std (debug_specs, '\n');
-  expect_same_as_std (debug_specs, '\'');
+  expect_same_as_std (debug_string_specs, "a\tb\n\"q\"\\");
+  expect_same_as_std (debug_string_specs, std::string ("\x01z"));
+  expect_same_as_std (debug_char_specs, '\n');
+  expect_same_as_std (debug_char_specs, '\'');
+
+  // Precision limits the output of a string. A single character rejects it.
+  for (char value : { '\n', '\'' })
+    {
+      EXPECT_THROW (std::vformat ("{:.2?}", std::make_format_args (value)),
+                    std::format_error);
+      EXPECT_THROW (fmt::vformat ("{:.2?}", fmt::make_format_args (value)),
+                    fmt::format_error);
+    }
 #else
   GTEST_SKIP () << "the standard library has no `?` presentation";
 #endif
