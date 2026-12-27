@@ -154,6 +154,7 @@ struct measurement_t
   double writer_ns_per_op;       ///< load_one_writer: ns per store of the
                                  ///< writer thread (0: not measured)
   unsigned long long writer_operations; ///< stores of the writer
+  double writer_seconds;      ///< elapsed time used for the writer's rate
   double cycles_per_op;       ///< one thread: CPU cycles per operation, 0 when
                               ///< the counter is not available
   double instructions_per_op; ///< one thread: instructions per operation
@@ -494,7 +495,8 @@ timed_run (int threads, double seconds, Body const &body)
   for (std::size_t t = 0; t < count; ++t)
     workers[t].join ();
 
-  measurement_t measurement = { 0.0, 0u, 0u, 0.0, true, 0.0, 0u, 0.0, 0.0 };
+  measurement_t measurement
+      = { 0.0, 0u, 0u, 0.0, true, 0.0, 0u, 0.0, 0.0, 0.0 };
   double seconds_sum = 0.0;
   std::uintptr_t checksum = 0u;
   for (std::size_t t = 0; t < count; ++t)
@@ -847,7 +849,8 @@ measure (int operation, int threads, double seconds, bool contended)
     threads = 1;
   pointer_t const keep_a (traits_t::make (1));
   pointer_t const keep_b (traits_t::make (2));
-  measurement_t measurement = { 0.0, 0u, 0u, 0.0, false, 0.0, 0u, 0.0, 0.0 };
+  measurement_t measurement
+      = { 0.0, 0u, 0u, 0.0, false, 0.0, 0u, 0.0, 0.0, 0.0 };
   {
     atomic_holder_t<Atomic> const holder (keep_a);
     Atomic *const atom = holder.get ();
@@ -896,6 +899,8 @@ measure (int operation, int threads, double seconds, bool contended)
               measurement_t const stored = timed_run (1, seconds, writer);
               measurement.writer_ns_per_op = stored.ns_per_op;
               measurement.writer_operations = stored.operations;
+              measurement.writer_seconds = stored.seconds;
+              measurement.valid = measurement.valid && stored.valid;
               break;
             }
           std::atomic<int> next_index (0);
@@ -910,9 +915,10 @@ measure (int operation, int threads, double seconds, bool contended)
                   / static_cast<double> (measurement.operations);
           // The writer's stores (one thread): the time per store.
           measurement.writer_operations = measurement.successes;
+          measurement.writer_seconds = measurement.seconds;
           if (measurement.writer_operations != 0u)
             measurement.writer_ns_per_op
-                = measurement.seconds * 1e9
+                = measurement.writer_seconds * 1e9
                   / static_cast<double> (measurement.writer_operations);
           measurement.successes = 0u;
           break;
@@ -944,7 +950,8 @@ measure_weak (int operation, int threads, double seconds, bool contended)
   if (!contended)
     threads = 1;
   strong_type const keep = pointer_maker_t<strong_type>::make (1);
-  measurement_t measurement = { 0.0, 0u, 0u, 0.0, false, 0.0, 0u, 0.0, 0.0 };
+  measurement_t measurement
+      = { 0.0, 0u, 0u, 0.0, false, 0.0, 0u, 0.0, 0.0, 0.0 };
   {
     weak_type const initial (keep);
     atomic_holder_t<Atomic> const holder (initial);

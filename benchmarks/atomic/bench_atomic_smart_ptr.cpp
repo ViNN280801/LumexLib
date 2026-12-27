@@ -402,9 +402,9 @@ run_block (std::ostream &csv, long repetition, bool contended, int threads,
                     : 0.0;
           write_row (csv, repetition, mode, threads, implementation.key,
                      k_one_writer_stores, measurement.writer_ns_per_op,
-                     measurement.writer_operations, 0u, measurement.seconds,
-                     baseline.ns_per_op, writer_ratio, measurement.valid, 0.0,
-                     0.0);
+                     measurement.writer_operations, 0u,
+                     measurement.writer_seconds, baseline.ns_per_op,
+                     writer_ratio, measurement.valid, 0.0, 0.0);
         }
       if (!measurement.valid)
         {
