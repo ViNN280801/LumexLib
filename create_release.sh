@@ -124,6 +124,9 @@ Notes:
     libc++abi / libunwind) goes into lib/ of the package when it is not the
     system one (/lib, /usr/lib), selected by cmake/PublishDistr.cmake; the
     libraries get RUNPATH $ORIGIN.
+  * share/LumexLib contains licenses.txt and collect_licenses.cmake.
+    For custom runtime notices set LUMEX_RUNTIME_LICENSE_DIR to a directory
+    containing <library file name>.txt for every bundled runtime.
   * <repo>/x64 is removed after every package, so that published build
     output never lands in a later archive.
   * dev/ carries the .debug files of every library, split out next to the
@@ -821,6 +824,18 @@ stage_mingw_runtime() {
   die "the MinGW runtime of '$cxx' does not settle after 6 passes"
 }
 
+# The install precedes the runtime copy. Collect once more before building
+# any archive from this prefix. Older tags have no collector.
+collect_licenses() {
+  local build="$1" prefix="$2" runtimes="$3"
+  if [[ -n "${TAG_ARG}" && ! -f "${BUILD_ROOT}/cmake/LumexLicenses.cmake.in" ]]; then
+    return 0
+  fi
+  run_plain cmake "-Dlicense_destination=${prefix}/share/LumexLib" \
+    "-Druntime_dir=${prefix}/${runtimes}" -P "${build}/LumexLicenses.cmake" \
+    || die "cannot collect licenses for the package"
+}
+
 write_deb() { # write_deb <stage root> <package name> <isa> <out file>
   local stage="$1" pkg="$2" isa="$3" out="$4" debarch size
   if [[ "${DRY_RUN}" -eq 1 ]]; then
@@ -1064,6 +1079,7 @@ for i in "${!JOB_CXX[@]}"; do
   if [[ "$kind" == "windows" ]]; then
     [[ "${DRY_RUN}" -eq 1 || -d "${prefix_dir}/bin" ]] || die "install produced no ${INSTALL_PREFIX}/bin"
     stage_mingw_runtime "${cxx}" "${prefix_dir}/bin"
+    collect_licenses "${build}" "${prefix_dir}" bin
     out="${OUTPUT_DIR}/${base}.zip"
     tree="${work}/zip/${base}"
     if [[ "${DRY_RUN}" -eq 0 ]]; then
@@ -1082,6 +1098,7 @@ for i in "${!JOB_CXX[@]}"; do
 
   [[ "${DRY_RUN}" -eq 1 || -d "${prefix_dir}/lib" ]] || die "install produced no ${INSTALL_PREFIX}/lib"
   stage_runtime "${build}" "${cxx}" "${isa}" "${prefix_dir}/lib"
+  collect_licenses "${build}" "${prefix_dir}" lib
 
   pkg="lumexlib-${label}"
   for fmt in "${FORMATS[@]}"; do
