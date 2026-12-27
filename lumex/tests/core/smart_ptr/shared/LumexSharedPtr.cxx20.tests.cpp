@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #if defined(__has_include)
 #if __has_include(<compare>)
@@ -117,18 +118,27 @@ TEST (LumexSharedPtrCpp20Test,
 TEST (LumexSharedPtrCpp20Test,
       GivenAnRvalueAlias_WhenTheStandardHasIt_ThenBothFamiliesAgree)
 {
-  // C++20 added the aliasing constructor for an rvalue to std::shared_ptr; the
-  // module has it on every standard (checked in the construction tests).
-  std::shared_ptr<int> standard (new int (1));
-  std::shared_ptr<int> alias (std::move (standard), nullptr);
-// Needs the rvalue aliasing constructor of std::shared_ptr (not in libstdc++
-// 8 with GCC 8 -std=c++2a; there is no feature-test macro for it)
-#if !defined(_GLIBCXX_RELEASE) || _GLIBCXX_RELEASE >= 11
-  EXPECT_EQ (standard.get (), nullptr);
-#endif
   sp::shared_ptr<int> mine (new int (1));
   sp::shared_ptr<int> my_alias (std::move (mine), nullptr);
-  EXPECT_EQ (mine.get (), nullptr);
-  EXPECT_EQ (my_alias.use_count (), 1);
+  ASSERT_EQ (mine.get (), nullptr);
+  ASSERT_EQ (mine.use_count (), 0);
+  ASSERT_EQ (my_alias.get (), nullptr);
+  ASSERT_EQ (my_alias.use_count (), 1);
+
+  // The const& overload also accepts an rvalue, so is_constructible cannot
+  // distinguish it. Only the C++20 overload transfers the ownership.
+  std::shared_ptr<int> standard (new int (1));
+  int *const original = standard.get ();
+  std::shared_ptr<int> alias (std::move (standard), nullptr);
+  ASSERT_EQ (alias.get (), nullptr);
+  if (standard.use_count () != 0)
+    {
+      ASSERT_EQ (standard.get (), original);
+      ASSERT_EQ (standard.use_count (), 2);
+      ASSERT_EQ (alias.use_count (), 2);
+      GTEST_SKIP () << "std::shared_ptr copies the alias owner";
+    }
+  EXPECT_EQ (standard.get (), mine.get ());
+  EXPECT_EQ (alias.use_count (), my_alias.use_count ());
 }
 } // namespace
