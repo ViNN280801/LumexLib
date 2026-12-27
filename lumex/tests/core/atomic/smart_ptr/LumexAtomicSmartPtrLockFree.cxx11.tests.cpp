@@ -19,12 +19,15 @@
 #include <cstdint>
 #include <memory>
 #include <thread>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "lumex/core/atomic/LumexAtomic"
 #include "lumex/core/hazard_pointer/LumexHazardPointer"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/tests/core/atomic/LumexAtomicTestSupport.hpp"
 
 using namespace lumex_atomic_test;
@@ -213,6 +216,315 @@ TEST (LumexAtomicSmartPtrLockFreeTest,
 
 namespace
 {
+struct read_value_t
+{
+  int
+  operator() (std::shared_ptr<int> const &value) const noexcept
+  {
+    return value ? *value : -1;
+  }
+};
+
+struct noncopyable_visitor_t
+{
+  noncopyable_visitor_t () = default;
+  noncopyable_visitor_t (noncopyable_visitor_t const &) = delete;
+  noncopyable_visitor_t &operator= (noncopyable_visitor_t const &) = delete;
+
+  int *
+  operator() (std::shared_ptr<int> const &value) && noexcept
+  {
+    return value.get ();
+  }
+};
+
+struct return_reference_t
+{
+  std::shared_ptr<int> const &operator() (std::shared_ptr<int> const &) const;
+};
+
+struct return_rvalue_reference_t
+{
+  int &&operator() (std::shared_ptr<int> const &) const;
+};
+
+template <class Engine, class Visitor>
+auto accepts_snapshot (int)
+    -> decltype (std::declval<Engine const &> ().snapshot (
+                     std::declval<Visitor> ()),
+                 std::true_type ());
+
+template <class, class> std::false_type accepts_snapshot (...);
+
+using tested_cell_t = shared_engine<int, immediate_t>;
+static_assert (
+    decltype (accepts_snapshot<tested_cell_t, read_value_t> (0))::value,
+    "the box engine supports value results");
+static_assert (
+    !decltype (accepts_snapshot<tested_cell_t, return_reference_t> (0))::value,
+    "a result must not borrow the box");
+static_assert (
+    !decltype (accepts_snapshot<tested_cell_t, return_rvalue_reference_t> (
+        0))::value,
+    "rvalue references can dangle too");
+static_assert (!decltype (accepts_snapshot<tested_cell_t, int> (0))::value,
+               "a non-callable is not a visitor");
+static_assert (
+    !decltype (accepts_snapshot<sp::atomic_shared_ptr_lock_based<int>,
+                                read_value_t> (0))::value,
+    "the visitor must never run under a cell lock");
+static_assert (noexcept (std::declval<tested_cell_t const &> ().snapshot (
+                   read_value_t ())),
+               "a nonthrowing visitor returning int cannot throw");
+
+template <class Policy>
+void
+check_snapshot ()
+{
+  shared_engine<int, Policy> cell;
+  EXPECT_EQ (-1, cell.snapshot (read_value_t (), std::memory_order_relaxed));
+  auto owner = std::make_shared<int> (41);
+  std::weak_ptr<int> const witness (owner);
+  cell.store (std::move (owner));
+  int visits = 0;
+  auto const retained = cell.snapshot (
+      [&] (std::shared_ptr<int> const &value) -> std::shared_ptr<int>
+        {
+          ++visits;
+          EXPECT_EQ (1, value.use_count ());
+          cell.store (std::make_shared<int> (42));
+          hp::clean_up ();
+          EXPECT_FALSE (witness.expired ());
+          EXPECT_EQ (
+              42, cell.snapshot (read_value_t (), std::memory_order_consume));
+          return value;
+        },
+      std::memory_order_acquire);
+  EXPECT_EQ (1, visits);
+  ASSERT_TRUE (retained);
+  EXPECT_EQ (41, *retained);
+  hp::clean_up ();
+  EXPECT_EQ (1, retained.use_count ());
+  std::shared_ptr<int> const alias (retained, nullptr);
+  cell.store (alias);
+  cell.snapshot (
+      [&] (std::shared_ptr<int> const &value)
+        {
+          EXPECT_FALSE (value);
+          EXPECT_FALSE (value.owner_before (retained));
+          EXPECT_FALSE (retained.owner_before (value));
+        });
+  int storage = 17;
+  cell.store (std::shared_ptr<int> (std::shared_ptr<int> (), &storage));
+  EXPECT_EQ (&storage, cell.snapshot (noncopyable_visitor_t ()));
+  cell.store (nullptr);
+  hp::clean_up ();
+}
+
+TEST (LumexAtomicSmartPtrLockFreeTest, SnapshotProtectsAcrossReentrantUpdates)
+{
+  check_snapshot<immediate_t> ();
+  check_snapshot<deferred_t> ();
+}
+
+template <class Policy>
+void
+check_weak_snapshot ()
+{
+  weak_engine<int, Policy> cell;
+  auto expired
+      = [] (std::weak_ptr<int> const &value) { return value.expired (); };
+  EXPECT_TRUE (cell.snapshot (expired));
+  auto owner = std::make_shared<int> (9);
+  std::weak_ptr<int> const original (owner);
+  cell.store (original);
+  cell.snapshot (
+      [&] (std::weak_ptr<int> const &value)
+        {
+          EXPECT_EQ (1, value.use_count ());
+          owner.reset ();
+          EXPECT_TRUE (value.expired ());
+          cell.store (std::weak_ptr<int> ());
+          hp::clean_up ();
+          EXPECT_FALSE (value.owner_before (original));
+          EXPECT_FALSE (original.owner_before (value));
+        },
+      std::memory_order_acquire);
+  cell.store (original);
+  cell.snapshot (
+      [&] (std::weak_ptr<int> const &value)
+        {
+          EXPECT_TRUE (value.expired ());
+          EXPECT_TRUE (same_owner (value, original));
+          EXPECT_FALSE (same_owner (value, std::weak_ptr<int> ()));
+        });
+  cell.store (std::weak_ptr<int> ());
+  hp::clean_up ();
+}
+
+TEST (LumexAtomicSmartPtrLockFreeTest, WeakSnapshotDoesNotPromoteTheObject)
+{
+  check_weak_snapshot<immediate_t> ();
+  check_weak_snapshot<deferred_t> ();
+}
+
+#if LUMEX_COMPILER_HAS_EXCEPTIONS
+TEST (LumexAtomicSmartPtrLockFreeTest, ThrowingSnapshotDropsTheProtection)
+{
+  tested_cell_t cell (std::make_shared<int> (1));
+  std::weak_ptr<int> const witness (cell.load ());
+  auto visitor = [&] (std::shared_ptr<int> const &)
+    {
+      cell.store (nullptr);
+      throw 42;
+    };
+  static_assert (!noexcept (cell.snapshot (visitor)),
+                 "exceptions must propagate");
+  EXPECT_THROW (cell.snapshot (visitor), int);
+  hp::clean_up ();
+  EXPECT_TRUE (witness.expired ());
+}
+
+// A return uses copy-initialization. The explicit move makes the direct
+// construction trait true but cannot prevent a throwing copy on return.
+struct copy_result_t
+{
+  int *copies;
+
+  explicit copy_result_t (int &count) noexcept : copies (&count) {}
+  explicit copy_result_t (copy_result_t &&) noexcept = default;
+  copy_result_t (copy_result_t const &other) : copies (other.copies)
+  {
+    if (++*copies == 2)
+      throw 23;
+  }
+};
+
+TEST (LumexAtomicSmartPtrLockFreeTest, SnapshotResultTransferCanThrow)
+{
+  tested_cell_t cell (std::make_shared<int> (3));
+  std::weak_ptr<int> const witness (cell.load ());
+  int copies = 0;
+  auto visitor = [&] (std::shared_ptr<int> const &) noexcept -> copy_result_t
+    {
+      cell.store (nullptr);
+      return copy_result_t (copies);
+    };
+  static_assert (std::is_nothrow_move_constructible<copy_result_t>::value,
+                 "direct initialization uses the explicit move");
+  static_assert (!noexcept (cell.snapshot (visitor)),
+                 "copy-initialization may throw");
+  bool caught = false;
+  try
+    {
+      static_cast<void> (cell.snapshot (visitor));
+    }
+  catch (int code)
+    {
+      EXPECT_EQ (23, code);
+      caught = true;
+    }
+  // Before C++17, -fno-elide-constructors forces the second copy.
+  EXPECT_EQ (copies == 2, caught);
+  hp::clean_up ();
+  EXPECT_TRUE (witness.expired ());
+}
+#endif
+
+#if __cplusplus >= 201703L
+struct immovable_result_t
+{
+  explicit immovable_result_t (int n) : value (n) {}
+  immovable_result_t (immovable_result_t const &) = delete;
+  immovable_result_t (immovable_result_t &&) = delete;
+  int value;
+};
+
+TEST (LumexAtomicSmartPtrLockFreeTest, SnapshotSupportsGuaranteedElision)
+{
+  tested_cell_t cell (std::make_shared<int> (19));
+  auto result = cell.snapshot ([] (std::shared_ptr<int> const &v)
+                                 { return immovable_result_t (*v); });
+  EXPECT_EQ (19, result.value);
+}
+#endif
+
+TEST (LumexAtomicSmartPtrLockFreeTest, PassDrainsDeferredChainIteratively)
+{
+  quiesce ();
+  int const count = 256;
+  int calls = 0;
+  int depth = 0;
+  int peak = 0;
+  shared_engine<int, deferred_t> chain[count];
+  for (int i = 0; i < count; ++i)
+    {
+      chain[i].store (std::shared_ptr<int> (new int (i),
+                                            [&] (int *p)
+                                              {
+                                                ++calls;
+                                                ++depth;
+                                                peak = (std::max)(depth, peak);
+                                                if (*p + 1 < count)
+                                                  chain[*p + 1].store (
+                                                      nullptr);
+                                                hp::clean_up ();
+                                                --depth;
+                                                delete p;
+                                              }));
+    }
+  chain[0].store (nullptr);
+  quiesce ();
+  EXPECT_EQ (count, calls);
+  EXPECT_EQ (1, peak);
+  EXPECT_EQ (0, depth);
+  quiesce ();
+  EXPECT_EQ (count, calls);
+}
+
+TEST (LumexAtomicSmartPtrLockFreeTest, NestedImmediateStoreReleasesInTheCall)
+{
+  quiesce ();
+  int const count = 7;
+  int calls = 0;
+  Recorder last;
+  tested_cell_t chain[count];
+  for (int i = 0; i < count; ++i)
+    {
+      chain[i].store (std::shared_ptr<int> (
+          new int (i),
+          [&] (int *p)
+            {
+              ++calls;
+              if (*p + 1 < count)
+                chain[*p + 1].store (nullptr);
+              else
+                {
+                  // The recorder outlives the entire pass, even on failure.
+                  {
+                    tested_cell_t local (recorded (last, 42));
+                    local.store (nullptr);
+                    EXPECT_EQ (1, last.runs.load ());
+                  }
+                  EXPECT_EQ (1, last.runs.load ());
+                }
+              delete p;
+            }));
+    }
+  shared_engine<long, deferred_t> seed (
+      std::shared_ptr<long> (new long (0),
+                             [&] (long *p)
+                               {
+                                 chain[0].store (nullptr);
+                                 delete p;
+                               }));
+  seed.store (nullptr);
+  quiesce ();
+  EXPECT_EQ (count, calls);
+  EXPECT_EQ (1, last.runs.load ());
+  EXPECT_EQ (std::this_thread::get_id (), last.thread);
+}
+
 /// Readers load and check the canary of every object while writers replace
 /// the value with store, exchange and compare-exchange; every object that
 /// was made is destroyed exactly once.
