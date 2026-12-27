@@ -3,10 +3,9 @@
 // The constants against <numbers> of C++20, the differential reference the
 // standard library itself provides (std::numbers::pi_v<T>, e_v, sqrt2_v,
 // sqrt3_v, ln2_v, ln10_v, phi_v, egamma_v, inv_pi_v, inv_sqrtpi_v): the
-// library's 36-digit literals and the header's 50-digit ones must give the
-// same float, double and long double (libc++ gives its long double constants
-// double precision only; see same_as_std). In the same file the constants in
-// consteval functions and constinit variables (C++20). A toolchain without
+// header and the library must agree at the precision the library supplies.
+// The Values suite checks long double against independent references.
+// Also check consteval functions and constinit variables. A toolchain without
 // <numbers> (GCC 8 with -std=c++2a) or without consteval / constinit reports
 // GTEST_SKIP or leaves the check out.
 #if defined(__has_include)
@@ -19,7 +18,6 @@
 #include <numbers>
 #endif
 
-#include <iomanip>
 #include <limits>
 #include <type_traits>
 
@@ -61,47 +59,32 @@ constinit long double g_constinit_pi_long
 
 #if defined(__cpp_lib_math_constants)
 
-namespace
-{
-/// `ours` against the standard library's number. libstdc++ and MSVC define
-/// pi_v<long double> and the others with long double digits; libc++ (LLVM 23)
-/// defines them with a double literal for every type, so its long double
-/// constants are the widened double and carry no more than 17 digits. That
-/// is the library's narrowness, not a wrong digit here (the Values tests hold
-/// the long double digits), so a long double that equals the double rounding
-/// of ours is accepted too.
-template <typename T>
-::testing::AssertionResult
-same_as_std (T ours, T theirs)
-{
-  if (ours == theirs)
-    return ::testing::AssertionSuccess ();
-  if (std::is_same<T, long double>::value
-      && theirs == static_cast<T> (static_cast<double> (ours)))
-    return ::testing::AssertionSuccess ()
-           << "the library's value has double precision only";
-  return ::testing::AssertionFailure ()
-         << "ours " << std::setprecision (std::numeric_limits<T>::max_digits10)
-         << ours << ", the library's " << theirs;
-}
-} // namespace
-
 TYPED_TEST (MathConstantsStdNumbersTest,
             GivenStdNumbers_WhenCompared_ThenTheSameNumber)
 {
-  using K = constants<TypeParam>;
   namespace n = std::numbers;
-  EXPECT_TRUE (same_as_std (K::PI (), n::pi_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::EULER_NUMBER (), n::e_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::SQRT_2 (), n::sqrt2_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::SQRT_3 (), n::sqrt3_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::LN_2 (), n::ln2_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::LN_10 (), n::ln10_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::GOLDEN_RATIO (), n::phi_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::EULER_MASCHERONI (), n::egamma_v<TypeParam>));
-  EXPECT_TRUE (same_as_std (K::RECIPROCAL_PI (), n::inv_pi_v<TypeParam>));
-  EXPECT_TRUE (
-      same_as_std (K::INVERSE_SQRT_PI (), n::inv_sqrtpi_v<TypeParam>));
+  // libc++ 23 initializes even its long double constants from double
+  // literals. Probe pi so the check tightens when the library changes.
+#if defined(_LIBCPP_VERSION)
+  constexpr bool widened = std::is_same<TypeParam, long double>::value
+                           && std::numeric_limits<long double>::digits
+                                  > std::numeric_limits<double>::digits
+                           && n::pi_v<long double> == n::pi;
+#else
+  constexpr bool widened = false;
+#endif
+  using K
+      = constants<typename std::conditional<widened, double, TypeParam>::type>;
+  EXPECT_EQ (K::PI (), n::pi_v<TypeParam>);
+  EXPECT_EQ (K::EULER_NUMBER (), n::e_v<TypeParam>);
+  EXPECT_EQ (K::SQRT_2 (), n::sqrt2_v<TypeParam>);
+  EXPECT_EQ (K::SQRT_3 (), n::sqrt3_v<TypeParam>);
+  EXPECT_EQ (K::LN_2 (), n::ln2_v<TypeParam>);
+  EXPECT_EQ (K::LN_10 (), n::ln10_v<TypeParam>);
+  EXPECT_EQ (K::GOLDEN_RATIO (), n::phi_v<TypeParam>);
+  EXPECT_EQ (K::EULER_MASCHERONI (), n::egamma_v<TypeParam>);
+  EXPECT_EQ (K::RECIPROCAL_PI (), n::inv_pi_v<TypeParam>);
+  EXPECT_EQ (K::INVERSE_SQRT_PI (), n::inv_sqrtpi_v<TypeParam>);
 }
 
 TEST (MathConstantsStdNumbersPlainTest,
