@@ -837,6 +837,52 @@ TEST (LumexUnitsFormatTest, GivenNames_WhenAskedFor_ThenEveryEnumeratorHasOne)
                   domain_name (static_cast<domain> (index)));
 }
 
+TEST (LumexUnitsLookupTest,
+      GivenRussianPressureSymbols_WhenConverted_ThenEachKeepsItsOwnScale)
+{
+  // GOST 8.417-2024, tables 7 and G.1, corrected in IUS 5-2025.
+  char const mercury[] = "\xD0\xBC\xD0\xBC \xD1\x80\xD1\x82.\xD1\x81\xD1\x82.";
+  char const water[]
+      = "\xD0\xBC\xD0\xBC \xD0\xB2\xD0\xBE\xD0\xB4.\xD1\x81\xD1\x82.";
+  prefixed_unit_t found = pair_of (unit_id ());
+  prefixed_unit_t const pascals = pair_of (unit_id::pascal_unit);
+
+  ASSERT_TRUE (find (mercury, script::russian, found));
+  ASSERT_EQ (pair_of (unit_id::millimetre_of_mercury), found);
+  auto const column = convert (760.0, found, pascals);
+  ASSERT_TRUE (column.has_value ());
+  EXPECT_EQ (101325.0144354, column.value ());
+  ASSERT_TRUE (find ("\xD0\xBC\xD0\xBC \xD1\x80\xD1\x82. \xD1\x81\xD1\x82.",
+                     script::russian, found));
+  EXPECT_EQ (pair_of (unit_id::millimetre_of_mercury), found);
+  EXPECT_EQ (mercury, formatted (found, script::russian));
+
+  ASSERT_TRUE (
+      find ("\xD1\x82\xD0\xBE\xD1\x80\xD1\x80", script::russian, found));
+  ASSERT_EQ (pair_of (unit_id::torr), found);
+  auto const atmosphere = convert (760.0, found, pascals);
+  ASSERT_TRUE (atmosphere.has_value ());
+  EXPECT_EQ (101325.0, atmosphere.value ());
+
+  ASSERT_TRUE (find (water, script::russian, found));
+  ASSERT_EQ (pair_of (unit_id::millimetre_of_water), found);
+  auto const head = convert (1.0, found, pascals);
+  ASSERT_TRUE (head.has_value ());
+  EXPECT_EQ (9.80665, head.value ());
+  ASSERT_TRUE (
+      find ("\xD0\xBC\xD0\xBC \xD0\xB2\xD0\xBE\xD0\xB4. \xD1\x81\xD1\x82.",
+            script::russian, found));
+  EXPECT_EQ (pair_of (unit_id::millimetre_of_water), found);
+  EXPECT_EQ (water, formatted (found, script::russian));
+
+  for (auto const *symbol : { mercury, water })
+    {
+      EXPECT_FALSE (find (symbol, script::international, found));
+      EXPECT_FALSE (
+          find (std::string ("\xD0\xBA") + symbol, script::russian, found));
+    }
+}
+
 // --- the input aliases of the second round ----------------------------------
 
 TEST (LumexUnitsLookupTest,
@@ -855,9 +901,6 @@ TEST (LumexUnitsLookupTest,
     }
   // U+043C U+043C U+002E U+0020 ... as printed in the online text of table 7
   ASSERT_TRUE (find ("\xD0\xBC\xD0\xBC. \xD1\x80\xD1\x82. \xD1\x81\xD1\x82",
-                     script::russian, found));
-  EXPECT_EQ (pair_of (unit_id::millimetre_of_mercury), found);
-  ASSERT_TRUE (find ("\xD0\xBC\xD0\xBC \xD1\x80\xD1\x82. \xD1\x81\xD1\x82.",
                      script::russian, found));
   EXPECT_EQ (pair_of (unit_id::millimetre_of_mercury), found);
   ASSERT_TRUE (find ("\xD0\xB0\xD1\x82\xD0\xBC", script::russian, found));

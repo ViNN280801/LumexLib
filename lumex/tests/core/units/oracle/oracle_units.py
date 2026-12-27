@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Independent oracle of the LumexLib units catalog (todo 205, WP 205-D).
+"""Independent reference data for the LumexLib units catalog.
 
-Transcribed by the design owner from the standards, separately from the C++
-table that the implementer writes. Python 3 standard library only.
+The Python table is transcribed from the standards independently of the C++
+catalog. The generator only needs the Python 3 standard library.
 
 Run:  python -I oracle_units.py > oracle-units.csv
       python -I oracle_units.py --cpp > LumexUnitsOracleData.hpp
@@ -12,25 +12,21 @@ The second form writes the C++ data of the tests (the rows, the prefixes and
 the exact conversions); the third compares a file with it (exit status 1 on a
 difference), which the CTest units.oracle_up_to_date does.
 
-Two data rows differ from the design owner's file. The id pascal is
-pascal_unit here: Win32 headers define pascal as a macro, which breaks
-an enumerator of that name. The other one: square_degree has the
-international symbol (sq. °) of table Г.1 of ГОСТ 8.417-2024 (the owner's file
-had the Russian form in both columns); (°)² is kept as an international alias.
+The identifier pascal_unit avoids a Win32 macro. The square degree uses
+the international symbol (sq. °) from table Г.1 of ГОСТ 8.417-2024 and
+accepts (°)² as an alias.
 
-Every row: exact value of the unit in the coherent SI unit of its dimension
-(kilogram for mass), written as the standard writes it, as a Fraction, with a
-pi power; the script derives the canonical scale (k, p, q): p/q is the reduced
-fraction of the value with whole factors of ten moved into k (PEA-354
-decision units-1). Sources (all read on 20.11.2026):
+Each row expresses the scale in the coherent SI unit of its dimension
+(kilogram for mass) as a Fraction and a power of pi. The generator reduces
+the fraction and moves whole factors of ten into the decimal exponent.
+
+Sources:
 
   SIB   BIPM SI Brochure, 9th ed. 2019, V4.01 (June 2026)
-  G24   ГОСТ 8.417-2024 (meganorm text); T = таблица, Г = приложение Г
+  G24   ГОСТ 8.417-2024 (ИУС 5-2025, 9-2025); T = таблица, Г = приложение Г
   CGPM  10th CGPM 1954 Resolution 4 (SI Brochure Appendix 1, p. 158)
   NIST  NIST SP 811 (2008), Appendix B.8
-  CONV  conventional definition (secondary sources, see design.md)
-
-Columns are documented in design.md, section 9.
+  CONV  conventional definition of the millimetre of mercury
 """
 import csv
 import sys
@@ -277,11 +273,11 @@ row("revolution_per_minute", ST, "rotational_frequency", "temporary",
 row("bar", ME, "pressure", "temporary", "non_si", "bar", "", "бар", "",
     PRESS, F(10**5), source="SIB Table 8 note (h); G24 T7")
 row("millimetre_of_mercury", ME, "pressure", "temporary", "non_si", "mm Hg",
-    "mmHg", "мм рт. ст.",
-    "мм. рт. ст", PRESS,
+    "mmHg", "мм рт.ст.",
+    "мм. рт. ст|мм рт. ст.", PRESS,
     F(135951, 10) * F(980665, 10**5) / 1000, prefixes=NONE,
     source="CONV 13595.1 kg/m^3 × 9.80665 m/s^2 × 1 mm; G24 T7 133.3224 Па;"
-           " NIST 1.333 224 E+02 (user decision 5, 20.11.2026)")
+           " NIST 1.333 224 E+02")
 
 # --- Annex Г of G24 (and CGS) -----------------------------------------------
 row("x_unit", ST, "length", "annex", "non_si", "X", "", "икс-ед.", "", LEN,
@@ -314,13 +310,13 @@ row("kilopond_per_square_centimetre", ME, "pressure", "annex", "non_si",
     "kp/cm²!", "kp/cm2!", "", "", PRESS, F(980665, 10), prefixes=NONE,
     compound=True, source="G24 Г (точно)")
 row("millimetre_of_water", ME, "pressure", "annex", "non_si",
-    "mm H₂O!", "mmH2O!|mm H2O!", "мм вод. ст.!", "", PRESS,
+    "mm H₂O!", "mmH2O!|mm H2O!", "мм вод.ст.!", "мм вод. ст.!", PRESS,
     F(980665, 10**5), prefixes=NONE, source="G24 Г (точно)")
 row("torr", ME, "pressure", "annex", "non_si", "Torr", "", "",
     "торр", PRESS,
     F(101325, 760),
     source="1/760 of the standard atmosphere (CGPM); G24 Г 133.322 Па;"
-           " NIST 1.333 224 E+02 (user decision 5)")
+           " NIST 1.333 224 E+02")
 row("kilopond_per_square_millimetre", ME, "pressure", "annex", "non_si",
     "kp/mm²!", "kp/mm2!", "", "", PRESS, F(980665, 10**5) * 10**6,
     prefixes=NONE, compound=True, source="G24 Г (точно)")
@@ -352,8 +348,7 @@ row("calorie", TH, "energy", "annex", "non_si", "cal", "", "кал", "", ENERGY,
     F(41868, 10**4), source="G24 Г калория (международная), точно; NIST cal_IT")
 row("rad_dose", AN, "absorbed_dose", "annex", "non_si", "rd", "", "", "",
     DOSE, F(1, 100),
-    source="G24 Г (rad, rd / рад); rad and рад belong to the radian"
-           " (user decision 7)")
+    source="G24 Г (rad, rd / рад); rad and рад belong to the radian")
 row("rem", AN, "dose_equivalent", "annex", "non_si", "rem", "", "бэр", "",
     DOSE, F(1, 100), source="G24 Г; NIST")
 row("roentgen", AN, "exposure", "annex", "non_si", "R", "", "Р", "", EXPOS,
@@ -482,7 +477,7 @@ def check_normalization():
             assert unicodedata.normalize("NFC", sym) == sym, (r["id"], key)
 
 
-# --- The sweep of the conversions (todo 205, round 4) ----------------------
+# --- The sweep of the conversions ----------------------------------------------
 # The correctly rounded double of x * r for pairs of (unit, prefix) of one
 # quantity kind, r the exact ratio of the two values, computed with integers
 # (a Fraction) and, with pi, with 200 digits. The pairs are
