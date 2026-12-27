@@ -23,12 +23,14 @@ set_target_properties(previous_catalog current_catalog PROPERTIES
     CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 
 enable_testing()
+include("${_current}/cmake/LumexTestNames.cmake")
 function(check_catalog_order first second)
     set(_target "${first}_first")
     add_executable(${_target}
         $<TARGET_OBJECTS:${first}_catalog> $<TARGET_OBJECTS:${second}_catalog>)
     target_link_libraries(${_target} PRIVATE lumex::units)
-    add_test(NAME units.compatibility.${_target} COMMAND ${_target})
+    lumex_test_name(_ctest_name "${_target}")
+    add_test(NAME ${_ctest_name} COMMAND ${_target})
 endfunction()
 
 check_catalog_order(previous current)
