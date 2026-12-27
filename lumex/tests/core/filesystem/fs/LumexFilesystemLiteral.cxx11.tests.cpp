@@ -1,12 +1,10 @@
 // LumexFilesystemLiteral.cxx11.tests.cpp
 //
-// The classes of the module that hold only literal members are literal types
-// at every standard of the build (todo 108): file_status, space_info and
-// filesystem_result<int> and <void> are built by their public constructors in
-// constant expressions and have trivial destructors. path, directory_entry
-// and directory_iterator own a std::string or a shared state and never are
-// literal before C++20 (the string is not), so nothing is pinned for them. A
-// static_assert here stops the build when a constructor loses its constexpr.
+// file_status, space_info, filesystem_result<int> and filesystem_result<void>
+// must support constant initialization and trivial destruction from C++11.
+// The std::string member keeps path and directory_entry from being literal
+// types before C++20. The std::shared_ptr in directory_iterator keeps it
+// non-literal even in C++20.
 #include <type_traits>
 
 #include <gtest/gtest.h>
