@@ -29,6 +29,29 @@ namespace copy = lumex_test::cyrillic_copy;
 namespace files = lumex_test::utf8_files;
 namespace trigger = lumex_test::logger_trigger;
 
+namespace
+{
+// The purge sorts the listing by creation time, rounded to seconds.
+bool
+set_creation_year (std::wstring const &name, WORD year)
+{
+  SYSTEMTIME day{};
+  day.wYear = year;
+  day.wMonth = 1;
+  day.wDay = 1;
+  FILETIME created{};
+  if (!SystemTimeToFileTime (&day, &created))
+    return false;
+  HANDLE const file = CreateFileW (name.c_str (), FILE_WRITE_ATTRIBUTES, 0,
+                                   nullptr, OPEN_EXISTING, 0, nullptr);
+  if (file == INVALID_HANDLE_VALUE)
+    return false;
+  bool const ok = SetFileTime (file, &created, nullptr, nullptr) != 0;
+  CloseHandle (file);
+  return ok;
+}
+} // namespace
+
 // The child: the logger is enabled by the trigger file the parent left
 // (timestamped logs), logs, gets a log file of 3 GB (sparse) beside its own
 // log, and logs again: the size check finds the directory over its limit and
@@ -44,9 +67,20 @@ TEST (LumexLoggerCyrillicExeTest, ChildLogsFromACyrillicDirectory)
   // has to be the directory the child runs from.
   EXPECT_EQ (trigger::logger_directory (), copy::self_directory ());
   logger.log (LogLevel::LEVEL_ERROR, "cyrillic-exe-first-marker");
-  ASSERT_TRUE (copy::make_sparse_file (
-      copy::self_directory () + "/Logger_logs/" + files::cyrillic ("_big.log"),
-      3LL * 1024 * 1024 * 1024));
+  // If the oldest name is repaired to U+FFFD, the purge deletes a
+  // different, newer file. The big file alone suffices to meet the limit.
+  std::string const logs = copy::self_directory () + "/Logger_logs/";
+  std::wstring odd = files::wide (logs + "odd");
+  odd.push_back (static_cast<wchar_t> (0xD800));
+  odd += L".log";
+  std::string const big = logs + files::cyrillic ("_big.log");
+  std::string const decoy = logs + "odd\xEF\xBF\xBD.log";
+  ASSERT_TRUE (copy::make_sparse_file_wide (odd, 1024));
+  ASSERT_TRUE (copy::make_sparse_file (big, 3LL * 1024 * 1024 * 1024));
+  ASSERT_TRUE (files::write_file (decoy, "keep"));
+  ASSERT_TRUE (set_creation_year (odd, 2001));
+  ASSERT_TRUE (set_creation_year (files::wide (big), 2002));
+  ASSERT_TRUE (set_creation_year (files::wide (decoy), 2003));
   logger.log (LogLevel::LEVEL_ERROR, "cyrillic-exe-second-marker");
   logger.flush ();
 }
@@ -73,10 +107,14 @@ TEST (LumexLoggerCyrillicExeTest,
   std::string text;
   for (std::size_t i = 0; i < names.size (); ++i)
     {
+      if (names[i] == files::cyrillic ("_big.log"))
+        continue;
       std::string content;
       if (files::read_file (logs + "/" + names[i], content))
         text += content;
     }
+  std::string decoy;
+  files::read_file (logs + "/odd\xEF\xBF\xBD.log", decoy);
   bool const big_left
       = files::exists (logs + "/" + files::cyrillic ("_big.log"));
   copy::remove_tree (directory);
@@ -86,6 +124,7 @@ TEST (LumexLoggerCyrillicExeTest,
   EXPECT_FALSE (names.empty ()) << "no Logger_logs directory or no log in it";
   EXPECT_NE (text.find ("cyrillic-exe-first-marker"), std::string::npos);
   // The old file is found (directory size, free space), counted and removed.
+  EXPECT_EQ (decoy, "keep");
   EXPECT_FALSE (big_left) << "the old log was not purged";
 }
 

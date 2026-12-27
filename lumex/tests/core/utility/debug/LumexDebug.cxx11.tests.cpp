@@ -465,9 +465,7 @@ TEST (LumexDebugTest,
 // Child: runs in the copy made by the next test. The PDB search directory is
 // the directory of the executable, as UTF-16 and with the trailing separator,
 // and a stack trace taken there initializes the symbol handler and lists its
-// frames. The PDB is not copied, so this does not prove that the PDB search
-// path is used (SymInitializeW against SymInitialize is not covered). Never
-// runs by itself.
+// frames. Query DbgHelp for the resulting path without loading a PDB.
 TEST (LumexDebugTest, ChildInCyrillicDirectory)
 {
   if (!lumex_test::cyrillic_copy::is_child ())
@@ -484,6 +482,12 @@ TEST (LumexDebugTest, ChildInCyrillicDirectory)
   EXPECT_FALSE (trace.empty ());
   EXPECT_EQ (trace.find ("SymInitialize failed"), std::string::npos) << trace;
   EXPECT_NE (trace.find ("  #0"), std::string::npos) << trace;
+
+  std::wstring search_path (32768, L'\0');
+  ASSERT_TRUE (SymGetSearchPathW (GetCurrentProcess (), &search_path[0],
+                                  static_cast<DWORD> (search_path.size ())));
+  EXPECT_NE (search_path.find (directory.substr (0, directory.size () - 1)),
+             std::wstring::npos);
 }
 
 TEST (
