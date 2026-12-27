@@ -551,33 +551,13 @@ template <bool SwapBytes> struct utf32_decoder
         std::uint32_t lead
             = SwapBytes ? utility::bit::byte_swap (*data) : *data;
 
-        // U+0000..U+D7FF
-        if (lead < 0xD800)
-          { // NOLINT(bugprone-branch-clone)
-            result = Traits::low (result, lead);
-            data += 1;
-            size -= 1;
-          }
-        // U+E000..U+FFFF
-        else if (static_cast<std::uint32_t> (lead - 0xE000) < 0x2000)
-          {
-            result = Traits::low (result, lead);
-            data += 1;
-            size -= 1;
-          }
-        // U+10000..U+10FFFF
-        else if (static_cast<std::uint32_t> (lead - 0x10000) < 0x100000)
-          {
-            result = Traits::high (result, lead);
-            data += 1;
-            size -= 1;
-          }
-        // a surrogate or a value above U+10FFFF
-        else
-          {
-            data += 1;
-            size -= 1;
-          }
+        if (lead < 0xD800 || (lead >= 0xE000 && lead <= 0xFFFF))
+          result = Traits::low (result, lead);
+        else if (lead >= 0x10000 && lead <= 0x10FFFF)
+          result = Traits::high (result, lead);
+
+        data += 1;
+        size -= 1;
       }
 
     return result;
