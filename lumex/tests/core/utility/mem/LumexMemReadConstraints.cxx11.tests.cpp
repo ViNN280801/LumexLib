@@ -93,6 +93,43 @@ struct needs_argument_t
   int data;
 };
 
+struct mutable_copy_t
+{
+  mutable_copy_t () = default;
+  mutable_copy_t (mutable_copy_t &) = default;
+  mutable_copy_t (mutable_copy_t &&) = default;
+  int data;
+};
+
+struct deleted_mutable_copy_t
+{
+  deleted_mutable_copy_t () = default;
+  deleted_mutable_copy_t (deleted_mutable_copy_t const &) = default;
+  deleted_mutable_copy_t (deleted_mutable_copy_t &) = delete;
+  int data;
+};
+
+struct deleted_default_t
+{
+  deleted_default_t () = delete;
+  int data;
+};
+
+struct lvalue_only_t
+{
+  lvalue_only_t () = default;
+  lvalue_only_t (lvalue_only_t &) = default;
+  int data;
+};
+
+struct copy_only_t
+{
+  copy_only_t () = default;
+  copy_only_t (copy_only_t const &) = default;
+  copy_only_t (copy_only_t &&) = delete;
+  int data;
+};
+
 struct base_part
 {
   std::int32_t a;
@@ -246,6 +283,62 @@ TEST (LumexMemReadConstraintsTest,
   auto const decoded = as<std::array<int, 4>> (&values, sizeof (values));
   ASSERT_TRUE (decoded.has_value ());
   EXPECT_EQ (*decoded, values);
+}
+
+TEST (LumexMemReadConstraintsTest,
+      GivenMutableLocal_WhenConstructingTheOptional_ThenUseTheLvalueOverload)
+{
+  static_assert (!std::is_copy_constructible<mutable_copy_t>::value,
+                 "only a mutable lvalue can be copied");
+  mutable_copy_t input{};
+  input.data = 42;
+  auto const decoded = as<mutable_copy_t> (&input, sizeof (input));
+  ASSERT_TRUE (decoded.has_value ());
+  EXPECT_EQ (input.data, decoded->data);
+
+  static_assert (std::is_copy_constructible<deleted_mutable_copy_t>::value,
+                 "the const copy constructor is available");
+  EXPECT_FALSE (reads_from_pointer<deleted_mutable_copy_t>::value);
+  EXPECT_FALSE (
+      (reads_from_source<deleted_mutable_copy_t, good_source>::value));
+  EXPECT_FALSE ((reads_from_span<deleted_mutable_copy_t, char>::value));
+}
+
+TEST (
+    LumexMemReadConstraintsTest,
+    GivenDeletedDefaultConstructor_WhenBracesInitializeAnAggregate_ThenReadIt)
+{
+  static_assert (!std::is_default_constructible<deleted_default_t>::value,
+                 "parenthesized initialization is unavailable");
+#if __cplusplus < 202002L
+  deleted_default_t input{};
+  input.data = 29;
+  auto const decoded = as<deleted_default_t> (&input, sizeof (input));
+  ASSERT_TRUE (decoded.has_value ());
+  EXPECT_EQ (input.data, decoded->data);
+#else
+  EXPECT_FALSE (reads_from_pointer<deleted_default_t>::value);
+#endif
+}
+
+TEST (LumexMemReadConstraintsTest,
+      GivenNoMoveConstructor_WhenReturningTheOptional_ThenCheckCopyElision)
+{
+  copy_only_t copy{};
+  copy.data = 18;
+  auto const result = as<copy_only_t> (&copy, sizeof (copy));
+  ASSERT_TRUE (result.has_value ());
+  EXPECT_EQ (copy.data, result->data);
+
+#if __cplusplus >= 201703L
+  lvalue_only_t input{};
+  input.data = 17;
+  auto const decoded = as<lvalue_only_t> (&input, sizeof (input));
+  ASSERT_TRUE (decoded.has_value ());
+  EXPECT_EQ (input.data, decoded->data);
+#else
+  EXPECT_FALSE (reads_from_pointer<lvalue_only_t>::value);
+#endif
 }
 
 TEST (LumexMemReadConstraintsTest,
