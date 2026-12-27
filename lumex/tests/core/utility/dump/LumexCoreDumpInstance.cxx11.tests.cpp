@@ -19,19 +19,19 @@
 // explicit instantiation (which the access rules do not check): the static
 // configuration and directory, the private "initialized" flag, the instance
 // pointer and mutex, the members of an instance and the two private functions
-// that fill an instance from the static state (_create_instance, which
-// instance () calls once, and _refresh_instance, which initialize () and
-// set_dump_type () call). initialize () writes the static state and calls
-// _refresh_instance; the tests write the same members and call the same
-// functions, which is everything of initialize () that concerns the instance.
+// that fill the instance before publication. The tests write the same members
+// and exercise configuration changes without installing crash handlers.
 // The fixture restores the static state before and after each test.
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <future>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #if __cplusplus >= 201703L
 #include <string_view>
@@ -55,6 +55,7 @@
 
 using lumex::core::utility::dump::core_dump_generator;
 using lumex::core::utility::dump::dump_configuration;
+using lumex::core::utility::dump::dump_factory;
 using lumex::core::utility::dump::DumpType;
 using lumex_dump_test::derived_text;
 using lumex_dump_test::implicit_text;
@@ -92,6 +93,16 @@ struct initialized_tag
   using type = std::atomic_bool *;
 };
 
+struct active_snapshot_tag_t
+{
+  using type = std::atomic<dump_configuration const *> *;
+};
+
+struct type_snapshots_tag_t
+{
+  using type = std::map<DumpType, dump_configuration> *;
+};
+
 struct directory_tag
 {
   using type = std::string core_dump_generator::*;
@@ -107,14 +118,23 @@ struct instance_pointer_tag
   using type = std::unique_ptr<core_dump_generator> *;
 };
 
+#if GTEST_HAS_DEATH_TEST && (LUMEX_OS_IS_UNIX() || LUMEX_OS_IS_ANDROID())
+struct monitor_thread_tag_t
+{
+  using type = std::thread *;
+};
+template struct reveal<monitor_thread_tag_t,
+                       &core_dump_generator::s_monitorThread>;
+#endif
+
 struct static_mutex_tag
 {
   using type = std::mutex *;
 };
 
-struct instance_configuration_tag
+struct prepare_instance_tag_t
 {
-  using type = dump_configuration core_dump_generator::*;
+  using type = dump_configuration const &(*)();
 };
 
 struct instance_flag_tag
@@ -135,13 +155,17 @@ struct refresh_instance_tag
 template struct reveal<configuration_tag,
                        &core_dump_generator::s_currentConfig>;
 template struct reveal<initialized_tag, &core_dump_generator::s_initialized>;
+template struct reveal<active_snapshot_tag_t,
+                       &core_dump_generator::s_activeSnapshot>;
+template struct reveal<type_snapshots_tag_t,
+                       &core_dump_generator::s_typeSnapshots>;
 template struct reveal<directory_tag, &core_dump_generator::m_dumpDirectory>;
 template struct reveal<static_directory_tag,
                        &core_dump_generator::s_dumpDirectory>;
 template struct reveal<instance_pointer_tag, &core_dump_generator::s_instance>;
 template struct reveal<static_mutex_tag, &core_dump_generator::s_mutex>;
-template struct reveal<instance_configuration_tag,
-                       &core_dump_generator::m_currentConfig>;
+template struct reveal<prepare_instance_tag_t,
+                       &core_dump_generator::_prepare_instance>;
 template struct reveal<instance_flag_tag,
                        &core_dump_generator::m_isInitialized>;
 template struct reveal<create_instance_tag,
@@ -239,12 +263,23 @@ class scoped_initialized_flag
 {
 public:
   scoped_initialized_flag ()
-      : before_ (slot<initialized_tag>::value->exchange (true))
+      : before_ (slot<initialized_tag>::value->exchange (false)),
+        previous_ (slot<active_snapshot_tag_t>::value->exchange (nullptr))
   {
+    snapshots_.swap (*slot<type_snapshots_tag_t>::value);
+    if (instance_pointer ())
+      {
+        std::lock_guard<std::mutex> lock (*slot<static_mutex_tag>::value);
+        auto const &config = slot<prepare_instance_tag_t>::value ();
+        slot<active_snapshot_tag_t>::value->store (&config);
+      }
+    slot<initialized_tag>::value->store (true);
   }
 
   ~scoped_initialized_flag ()
   {
+    slot<active_snapshot_tag_t>::value->store (previous_);
+    snapshots_.swap (*slot<type_snapshots_tag_t>::value);
     slot<initialized_tag>::value->store (before_);
   }
 
@@ -254,6 +289,8 @@ public:
 
 private:
   bool before_;
+  dump_configuration const *previous_;
+  std::map<DumpType, dump_configuration> snapshots_;
 };
 
 /// A dump type that this platform supports and that differs from the default.
@@ -818,7 +855,7 @@ TEST_F (LumexCoreDumpInstanceTest,
                == sample_configuration ());
 }
 
-// --- _refresh_instance, the step initialize () and set_dump_type () take ---
+// --- _refresh_instance before the initial configuration is published ---
 
 TEST_F (LumexCoreDumpInstanceTest,
         GivenInstanceCreated_WhenRefreshed_ThenFollowsTheStaticState)
@@ -871,7 +908,7 @@ TEST_F (LumexCoreDumpInstanceTest,
 TEST_F (LumexCoreDumpInstanceTest,
         GivenStaticMutexHeld_WhenRefreshed_ThenDoesNotLockItAgain)
 {
-  // initialize () and set_dump_type () call _refresh_instance () with s_mutex
+  // initialize () calls _refresh_instance () with s_mutex
   // held; locking it again would deadlock, so the call must return.
   write_static_state ("/dir", sample_configuration ());
   scoped_fresh_instance fresh;
@@ -906,6 +943,89 @@ TEST_F (LumexCoreDumpInstanceTest,
   EXPECT_EQ (generator.get_instance_configuration ().get_directory (),
              "/keep/this");
   EXPECT_TRUE (generator.is_instance_initialized ());
+}
+
+TEST_F (LumexCoreDumpInstanceTest,
+        GivenBorrowedConfiguration_WhenTypeChanges_ThenOldReferencesStayValid)
+{
+  dump_configuration const initial = sample_configuration ();
+  write_static_state (initial.get_directory (), initial);
+  scoped_fresh_instance fresh;
+  scoped_initialized_flag initialized;
+  core_dump_generator const &generator = fresh.get ();
+  auto const &directory = generator.get_instance_dump_directory ();
+  auto const &before = generator.get_instance_configuration ();
+  ASSERT_EQ (before.get_type (), supported_type ());
+
+  // Replacing a custom configuration with the same type's defaults must
+  // preserve the filters that an earlier reader can still access.
+  auto changed = std::async (
+      std::launch::async, [] ()
+        { return core_dump_generator::set_dump_type (supported_type ()); });
+  ASSERT_TRUE (changed.get ());
+  auto const &after = generator.get_instance_configuration ();
+  EXPECT_EQ (before, initial);
+  EXPECT_EQ (directory, initial.get_directory ());
+  EXPECT_EQ (after.get_directory (), directory);
+  EXPECT_TRUE (after.get_memory_filters ().empty ());
+  EXPECT_EQ (after, core_dump_generator::get_current_configuration ());
+  EXPECT_EQ (after.get_type (), core_dump_generator::get_current_dump_type ());
+  EXPECT_NE (&before, &after);
+
+  ASSERT_TRUE (core_dump_generator::set_dump_type (DumpType::DEFAULT_AUTO));
+  ASSERT_TRUE (core_dump_generator::set_dump_type (supported_type ()));
+  EXPECT_EQ (&after, &generator.get_instance_configuration ());
+  EXPECT_EQ (before, initial);
+}
+
+TEST_F (LumexCoreDumpInstanceTest,
+        GivenRepeatedTypeChanges_WhenReadingSnapshots_ThenStorageIsBounded)
+{
+  write_static_state ("/fixed", sample_configuration ());
+  scoped_fresh_instance fresh;
+  scoped_initialized_flag initialized;
+  auto const &initial = fresh.get ().get_instance_configuration ();
+  auto const supported = dump_factory::get_supported_types ();
+  std::map<DumpType, dump_configuration const *> seen;
+  for (int pass = 0; pass != 3; ++pass)
+    for (DumpType type : supported)
+      {
+        ASSERT_TRUE (core_dump_generator::set_dump_type (type));
+        auto const &snapshot = fresh.get ().get_instance_configuration ();
+        auto expected = dump_factory::create_configuration (type);
+        ASSERT_TRUE (expected.set_directory ("/fixed"));
+        EXPECT_EQ (snapshot, expected);
+        auto const stored = seen.emplace (expected.get_type (), &snapshot);
+        EXPECT_EQ (stored.first->second, &snapshot);
+      }
+
+  auto const &last = fresh.get ().get_instance_configuration ();
+  EXPECT_FALSE (
+      core_dump_generator::set_dump_type (static_cast<DumpType> (-2)));
+  EXPECT_FALSE (
+      core_dump_generator::set_dump_type (static_cast<DumpType> (127)));
+  EXPECT_EQ (&last, &fresh.get ().get_instance_configuration ());
+  EXPECT_EQ (initial, sample_configuration ());
+  EXPECT_EQ (slot<type_snapshots_tag_t>::value->size (), seen.size () + 1);
+  EXPECT_LT (seen.size (), supported.size ());
+}
+
+TEST_F (LumexCoreDumpInstanceTest,
+        GivenInitialSnapshot_WhenOwnerIsDestroyed_ThenPublicationStopsFirst)
+{
+  write_static_state ("/fixed", sample_configuration ());
+  scoped_fresh_instance fresh;
+  scoped_initialized_flag initialized;
+  auto const &initial = fresh.get ().get_instance_configuration ();
+  ASSERT_EQ (&initial,
+             &slot<type_snapshots_tag_t>::value->at (DumpType::DEFAULT_AUTO));
+  ASSERT_TRUE (core_dump_generator::is_initialized ());
+
+  instance_pointer ().reset ();
+
+  EXPECT_FALSE (core_dump_generator::is_initialized ());
+  EXPECT_EQ (slot<active_snapshot_tag_t>::value->load (), nullptr);
+  EXPECT_EQ (initial, sample_configuration ());
 }
 
 TEST_F (LumexCoreDumpInstanceTest,
@@ -957,6 +1077,25 @@ TEST (LumexCoreDumpInstanceCreationTest,
 {
   ASSERT_FALSE (core_dump_generator::is_initialized ());
   EXPECT_THROW (core_dump_generator::instance (), std::runtime_error);
+}
+
+TEST (LumexCoreDumpShutdownDeathTest,
+      GivenJoinableMonitor_WhenProcessExits_ThenShutdownJoinsIt)
+{
+#if GTEST_HAS_DEATH_TEST && (LUMEX_OS_IS_UNIX() || LUMEX_OS_IS_ANDROID())
+  EXPECT_EXIT (
+      {
+        {
+          std::lock_guard<std::mutex> lock (*slot<static_mutex_tag>::value);
+          slot<prepare_instance_tag_t>::value ();
+        }
+        *slot<monitor_thread_tag_t>::value = std::thread ([] () {});
+        std::exit (0);
+      },
+      ::testing::ExitedWithCode (0), "");
+#else
+  GTEST_SKIP () << "requires a Unix monitor and subprocess support";
+#endif
 }
 
 TEST_F (LumexCoreDumpInstanceTest,
@@ -1018,7 +1157,7 @@ TEST_F (
     GivenFilledInstanceOfAnUnsupportedType_WhenGenerateInstanceDump_ThenRejectedWithoutADump)
 {
   dump_configuration configuration;
-  configuration.set_type (unsupported_type ());
+  ASSERT_TRUE (configuration.set_type (unsupported_type ()));
   write_static_state ("/dir", configuration);
   scoped_fresh_instance fresh;
   scoped_initialized_flag initialized;
@@ -1026,6 +1165,28 @@ TEST_F (
   std::error_code code;
   EXPECT_FALSE (fresh.get ().generate_instance_dump ("reason", code));
   EXPECT_TRUE (code == std::errc::invalid_argument);
-  // The overload without an error code is not called here: it does not check
-  // the platform support and would go on to write a real dump.
+  EXPECT_FALSE (fresh.get ().generate_instance_dump ("reason"));
+  EXPECT_FALSE (fresh.get ().generate_instance_dump (std::string ("reason")));
+}
+
+TEST_F (LumexCoreDumpInstanceTest,
+        GivenUnsupportedType_WhenGeneratingManually_ThenRejectedBeforeWriting)
+{
+  dump_configuration configuration;
+  ASSERT_TRUE (configuration.set_type (unsupported_type ()));
+  write_static_state ("/dir", configuration);
+  scoped_initialized_flag initialized;
+
+  EXPECT_THROW (
+      core_dump_generator::generate_dump ("reason", unsupported_type ()),
+      std::invalid_argument);
+  EXPECT_THROW (core_dump_generator::generate_dump (
+                    "reason", static_cast<DumpType> (-2)),
+                std::invalid_argument);
+  EXPECT_FALSE (core_dump_generator::generate_dump (configuration, "reason"));
+  EXPECT_FALSE (core_dump_generator::generate_dump ("reason"));
+  std::error_code code;
+  EXPECT_FALSE (core_dump_generator::generate_dump (
+      "reason", DumpType::DEFAULT_AUTO, code));
+  EXPECT_TRUE (code == std::errc::invalid_argument);
 }
