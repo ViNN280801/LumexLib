@@ -637,6 +637,29 @@ TEST (
 }
 
 TEST (LumexUnitsDoubleDoubleTest,
+      GivenReusedStorage_WhenSettingAnInteger_ThenUnusedLimbsAreClear)
+{
+  route_detail::big_t value = {};
+  for (auto &limb : value.limb)
+    limb = 1;
+  route_detail::big_set (value, 7);
+  ASSERT_EQ (1, value.size);
+  EXPECT_EQ (7u, value.limb[0]);
+  for (int index = value.size; index < route_detail::big_capacity; ++index)
+    EXPECT_EQ (0u, value.limb[index]);
+
+  route_detail::big_multiply_pi (value);
+  ASSERT_FALSE (value.overflow);
+  for (int index = value.size; index < route_detail::big_capacity; ++index)
+    EXPECT_EQ (0u, value.limb[index]);
+
+  route_detail::big_shift_left (value, 31);
+  ASSERT_FALSE (value.overflow);
+  for (int index = value.size; index < route_detail::big_capacity; ++index)
+    EXPECT_EQ (0u, value.limb[index]);
+}
+
+TEST (LumexUnitsDoubleDoubleTest,
       GivenTwoLimbs_WhenShiftedAcrossAWordBoundary_ThenTheCarryIsKept)
 {
   std::uint64_t const input = 0x8000000180000001ULL;
