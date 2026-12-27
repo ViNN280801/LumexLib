@@ -231,6 +231,10 @@ public:
    * @brief A violation of the given properties.
    * @param comment The text of the predicate (or any text; empty when none);
    * static storage, not copied. Null is taken as empty.
+   * @param kind Kind of contract assertion that failed.
+   * @param semantic Evaluation semantic applied to the assertion.
+   * @param mode How the violation was detected.
+   * @param where Source location of the assertion.
    */
   LUMEX_CONSTEXPR_CTOR
   contract_violation (char const *comment, assertion_kind kind,

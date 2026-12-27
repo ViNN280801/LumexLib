@@ -714,7 +714,7 @@ public:
     return detail::address_of (m_p.m_u.value);
   }
 
-  /// @copydoc operator->() const
+  /// @brief Pointer to the mutable value. Access when empty is undefined.
   LUMEX_CONSTEXPR_CXX14 T *
   operator->() LUMEX_NOEXCEPT
   {
@@ -871,7 +871,9 @@ public:
                          : result_type ();
   }
 
-  /// @copydoc and_then
+  /// @brief Calls `fn` with the contained value as a const lvalue.
+  /// @return If engaged, the optional returned by `fn`.
+  /// Otherwise, an empty optional of the same type.
   template <typename Fn>
   LUMEX_CONSTEXPR auto
   and_then (Fn &&fn) const & ->
@@ -884,7 +886,9 @@ public:
                          : result_type ();
   }
 
-  /// @copydoc and_then
+  /// @brief Calls `fn` with the contained value as a mutable rvalue.
+  /// @return If engaged, the optional returned by `fn`.
+  /// Otherwise, an empty optional of the same type.
   template <typename Fn>
   LUMEX_CONSTEXPR_CXX14 auto
   and_then (Fn &&fn) && -> typename detail::and_then_result<void, Fn, T>::type
@@ -896,7 +900,9 @@ public:
                : result_type ();
   }
 
-  /// @copydoc and_then
+  /// @brief Calls `fn` with the contained value as a const rvalue.
+  /// @return If engaged, the optional returned by `fn`.
+  /// Otherwise, an empty optional of the same type.
   template <typename Fn>
   LUMEX_CONSTEXPR auto
   and_then (Fn &&fn) const && ->
@@ -930,7 +936,9 @@ public:
                          : result_type ();
   }
 
-  /// @copydoc transform
+  /// @brief Calls `fn` with the contained value as a const lvalue.
+  /// @return If engaged, an optional holding the result of `fn`.
+  /// Otherwise, an empty optional of the same type.
   template <typename Fn>
   LUMEX_CONSTEXPR auto
   transform (Fn &&fn) const & ->
@@ -943,7 +951,9 @@ public:
                          : result_type ();
   }
 
-  /// @copydoc transform
+  /// @brief Calls `fn` with the contained value as a mutable rvalue.
+  /// @return If engaged, an optional holding the result of `fn`.
+  /// Otherwise, an empty optional of the same type.
   template <typename Fn>
   LUMEX_CONSTEXPR_CXX14 auto
   transform (Fn &&fn) && ->
@@ -956,7 +966,9 @@ public:
                : result_type ();
   }
 
-  /// @copydoc transform
+  /// @brief Calls `fn` with the contained value as a const rvalue.
+  /// @return If engaged, an optional holding the result of `fn`.
+  /// Otherwise, an empty optional of the same type.
   template <typename Fn>
   LUMEX_CONSTEXPR auto
   transform (Fn &&fn) const && ->

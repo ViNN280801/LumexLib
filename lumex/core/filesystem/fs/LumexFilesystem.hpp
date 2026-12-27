@@ -2071,12 +2071,22 @@ public:
   open_stream (std::ifstream &stream, path const &path_arg,
                std::ios_base::openmode mode = std::ios_base::in);
 
-  /// @copydoc open_stream(std::ifstream&,path const&,std::ios_base::openmode)
+  /// @brief Opens an output stream using the same path conversion
+  /// and error handling as the input stream overload.
+  /// @param stream The stream to open. An open stream stays on its file.
+  /// @param path_arg The UTF-8 path.
+  /// @param mode The open mode.
+  /// @return Success or the error code. Failure sets `failbit`.
   static filesystem_result<void>
   open_stream (std::ofstream &stream, path const &path_arg,
                std::ios_base::openmode mode = std::ios_base::out);
 
-  /// @copydoc open_stream(std::ifstream&,path const&,std::ios_base::openmode)
+  /// @brief Opens a bidirectional stream using the same path conversion
+  /// and error handling as the input stream overload.
+  /// @param stream The stream to open. An open stream stays on its file.
+  /// @param path_arg The UTF-8 path.
+  /// @param mode The open mode.
+  /// @return Success or the error code. Failure sets `failbit`.
   static filesystem_result<void>
   open_stream (std::fstream &stream, path const &path_arg,
                std::ios_base::openmode mode

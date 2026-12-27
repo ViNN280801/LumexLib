@@ -84,25 +84,18 @@
 #endif
 
 /**
- * @def LUMEX_SPAN_NO_MISMATCH_GUARD
- * @brief Defined to drop the `detect_mismatch` record of `LUMEX_SPAN_CHECKS`
- * from a translation unit.
- * @details On MSVC every translation unit that includes this header records
- * the value of `LUMEX_SPAN_CHECKS` (`#pragma detect_mismatch`), and the linker
- * rejects objects that disagree (LNK2038). The compiled modules of LumexLib
- * include this header too (through `LumexUtility`), and their inline span code
- * calls only `data ()` and `size ()`, which are never checked, so what they
- * record would only make a program built with `-DLUMEX_SPAN_CHECKS=1` fail to
- * link against a prebuilt module. The build of the library defines this macro
- * on its own targets; a consumer does not define it, so the mismatch between
- * the consumer's translation units is still found. The macro has no other
- * effect.
  * @def LUMEX_SPAN_MISMATCH_GUARD
- * @brief 1 when a translation unit records the value of `LUMEX_SPAN_CHECKS`
- * for the linker (MSVC only), 0 when it does not. Informational: computed from
- * `LUMEX_SPAN_NO_MISMATCH_GUARD`, defined on every compiler so that the
- * plumbing can be tested without MSVC; on a compiler other than MSVC nothing
- * is recorded whatever the value is.
+ * @brief 1 by default, 0 when `LUMEX_SPAN_NO_MISMATCH_GUARD` is defined.
+ * @details This flag is informational on all compilers. Only MSVC emits a
+ * `#pragma detect_mismatch` record for `LUMEX_SPAN_CHECKS` when the flag
+ * is 1. The linker rejects objects that disagree (LNK2038).
+ *
+ * The compiled modules of LumexLib include this header through
+ * `LumexUtility`. They use only `data ()` and `size ()`, which are never
+ * checked. The build defines `LUMEX_SPAN_NO_MISMATCH_GUARD` privately on
+ * these targets so a program can choose its own `LUMEX_SPAN_CHECKS` value
+ * when linking against prebuilt modules. Consumers leave the guard enabled
+ * to detect mismatches between their translation units.
  */
 #if defined(LUMEX_SPAN_NO_MISMATCH_GUARD)
 #define LUMEX_SPAN_MISMATCH_GUARD 0

@@ -92,8 +92,8 @@ LUMEX_CONST_STR KMODULE_NAME = "ResourceMonitor";
  * thread can run at a time, started and stopped through the static methods
  *          below.
  *
- * With a watch list (@ref start_with_watch_list) every line carries, after
- * the system part, one ` | ` entry per watched process or name: `name[pid]
+ * With LumexResourceMonitor::start_with_watch_list() each line adds
+ * one ` | ` entry per watched process or name after the system data: `name[pid]
  * 3.1% 210.4Mb` (CPU share of the whole machine, resident memory), with the
  * processes below it added up (`name[pid +2]`) unless the list says
  * otherwise; `name[x6] ...` for the sum of the six processes with a name;
@@ -144,17 +144,18 @@ public:
       = std::chrono::milliseconds (Constants::KDEFAULT_POLL_INTERVAL_MS));
 
   /**
-   * @brief Starts the background sampler like @ref start_if_enabled, and adds
-   * the CPU and RAM of watched processes to every line.
-   * @param logDirectory As in @ref start_if_enabled.
+   * @brief Starts the sampler and adds the CPU and RAM usage of watched
+   * processes to every line.
+   * @param logDirectory Directory for the dated log file.
    * @param watchList The processes to follow: by process ID and by executable
    * name, with the processes below them (`include_children`, on by default)
    * and the breakdown by process (`breakdown`, off by default). See
    * @ref lumex::applied::resource_monitor::process::LumexProcessMonitor for
    * what a name matches and how the processes below one are found.
-   * @param pollInterval As in @ref start_if_enabled.
-   * @note No-op if the sampler is already running, like @ref start_if_enabled.
-   * An empty watch list logs the same lines as @ref start_if_enabled.
+   * @param pollInterval Sampling interval. A non-positive value selects
+   * the default.
+   * @note No-op if the sampler is already running. An empty watch list
+   * gives the same output as LumexResourceMonitor::start_if_enabled().
    */
   static void start_with_watch_list (
       std::string const &logDirectory, process::watch_list_t const &watchList,

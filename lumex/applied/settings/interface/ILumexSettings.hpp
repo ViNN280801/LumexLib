@@ -139,7 +139,7 @@ public:
   virtual bool load (std::string const &path) = 0;
 
   /**
-   * @brief Load settings from a configuration file named by a `lumex::path`.
+   * @brief Load settings from the configuration file at `path`.
    * @details Forwards `path.native ()` (a reference to the UTF-8 string the
    * path holds, no copy) to the virtual `load (std::string const &)`, so a
    * consumer that holds a `lumex::path` does not write `.string ()`.
@@ -162,8 +162,7 @@ public:
    * `ILumexSettings` needs the same using-declaration (and
    * `using ILumexSettings::save;`) to call the `lumex::path` form through the
    * derived type. Through an `ILumexSettings &` it is always available.
-   * @tparam Path Deduced from the argument; only `lumex::path` is accepted.
-   * @param path The filesystem path to the configuration file.
+   * @tparam Path Deduced from the argument. Only `lumex::path` is accepted.
    * @return `true` if the settings were loaded successfully, `false`
    * otherwise (the result of `load (std::string const &)`).
    */
@@ -186,7 +185,7 @@ public:
   virtual bool save (std::string const &path) const = 0;
 
   /**
-   * @brief Save settings to a configuration file named by a `lumex::path`.
+   * @brief Save settings to the configuration file at `path`.
    * @details Forwards `path.native ()` to the virtual
    * `save (std::string const &) const`. The same constraint and the same
    * using-declaration rule as for the `lumex::path` form of `load`: only an
@@ -197,8 +196,7 @@ public:
    * such a path still reaches the `std::string` form through its own
    * conversion to `std::string`, as before; on Windows the call does not
    * compile. Convert it with `lumex::path (std_path)`.
-   * @tparam Path Deduced from the argument; only `lumex::path` is accepted.
-   * @param path The filesystem path to the target configuration file.
+   * @tparam Path Deduced from the argument. Only `lumex::path` is accepted.
    * @return `true` if the settings were saved successfully, `false` otherwise
    * (the result of `save (std::string const &) const`).
    */

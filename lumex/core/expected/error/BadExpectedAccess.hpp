@@ -156,7 +156,10 @@ public:
  * has a heavy constructor or allocates.
  */
 template <typename ErrorType>
-class bad_expected_access : public bad_expected_access<void>
+class bad_expected_access
+/// @cond LUMEX_INTERNAL
+    : public bad_expected_access<void>
+/// @endcond
 {
 public:
   /**
