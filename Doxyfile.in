@@ -987,6 +987,7 @@ INPUT                  = lumex/ \
                          lumex/core/smart_ptr/README.md \
                          lumex/applied/logger/README.md \
                          lumex/applied/transport/README.md \
+                         lumex/examples/transport/udev/README.md \
                          lumex/core/protocol/README.md \
                          lumex/core/units/README.md \
                          lumex/core/math/README.md \
@@ -1412,7 +1413,8 @@ HTML_EXTRA_STYLESHEET  =
 # files will be copied as-is; there are no commands or markers available.
 # This tag requires that the tag GENERATE_HTML is set to YES.
 
-HTML_EXTRA_FILES       =
+HTML_EXTRA_FILES       = lumex/examples/transport/udev/99-lumex-serial.rules \
+                         lumex/examples/transport/udev/70-lumex-uaccess.rules
 
 # The HTML_COLORSTYLE tag can be used to specify if the generated HTML output
 # should be rendered with a dark or light theme.
@@ -2443,6 +2445,8 @@ INCLUDE_FILE_PATTERNS  =
 
 PREDEFINED             = DOXYGEN \
                          __cplusplus=202002L \
+                         __cpp_inline_variables=201606L \
+                         LUMEX_CPU_VECTORIZATION_INFO_ALIGNED:= \
                          __linux__=1 \
                          __unix__=1 \
                          __x86_64__=1 \

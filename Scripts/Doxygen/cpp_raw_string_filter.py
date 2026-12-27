@@ -25,6 +25,8 @@ Usage (by Doxygen): cpp_raw_string_filter.py <source file>  -> filtered text
 import re
 import sys
 
+from literal_markup import escape_literals
+
 # The encoding prefix of a raw string literal, then R".
 RAW_START = re.compile(r'(u8|u|U|L)?R"')
 # A raw string delimiter: up to 16 characters other than space, parentheses,
@@ -80,6 +82,17 @@ def skip_quoted(text, index, quote):
     return position
 
 
+def filter_comment(comment):
+    # Doxygen 1.8 prints escaped HTML tags around a backtick-quoted
+    # exception name. Only the description accepts Markdown here.
+    comment = re.sub(
+        r"(?m)^([ \t]*(?:/\*\*|///|\*)[ \t]+@throws[ \t]+)`([\w:]+)`",
+        r"\1\2",
+        comment,
+    )
+    return escape_literals(comment)
+
+
 def filter_source(text):
     output = []
     index = 0
@@ -89,13 +102,19 @@ def filter_source(text):
         if text.startswith("//", index):
             end = text.find("\n", index)
             end = length if end < 0 else end
-            output.append(text[index:end])
+            comment = text[index:end]
+            if comment.startswith("///"):
+                comment = filter_comment(comment)
+            output.append(comment)
             index = end
             continue
         if text.startswith("/*", index):
             end = text.find("*/", index + 2)
             end = length if end < 0 else end + 2
-            output.append(text[index:end])
+            comment = text[index:end]
+            if comment.startswith("/**"):
+                comment = filter_comment(comment)
+            output.append(comment)
             index = end
             continue
         if character in "uULR":
