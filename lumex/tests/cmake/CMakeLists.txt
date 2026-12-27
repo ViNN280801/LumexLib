@@ -328,6 +328,18 @@ lumex_add_cmake_fail_test(require_fail_logger_invalid_format
 # case is reported as skipped).
 set(_LUMEX_CONSUMER_RUN "${CMAKE_CURRENT_SOURCE_DIR}/consumer/run_consumer.cmake")
 
+if(UNIX)
+    lumex_test_name(_ctest_name consumer_diagnostics)
+    add_test(NAME ${_ctest_name}
+        COMMAND ${CMAKE_COMMAND}
+            "-DRUNNER=${_LUMEX_CONSUMER_RUN}"
+            "-DGENERATOR=${CMAKE_GENERATOR}"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/consumer_diagnostics"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cases/consumer_diagnostics.cmake
+    )
+    set_tests_properties(${_ctest_name} PROPERTIES LABELS "cmake;consumer" TIMEOUT 60)
+endif()
+
 # A compiler outside the system paths keeps its C++ runtime (libstdc++ and
 # libgcc_s, or libc++, libc++abi and libunwind) outside the loader's
 # directories. The fixture's own executable is not configured by LumexBuild, so
