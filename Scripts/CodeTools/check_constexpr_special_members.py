@@ -1,38 +1,18 @@
 #!/usr/bin/env python3
-"""List constructors and destructors that spell `constexpr` by hand.
+"""Check constexpr and consteval spellings on constructors and destructors.
 
-A constructor or destructor takes its constexpr from a macro of
-lumex/core/utility/macros/LumexKeywords.hpp, because the standard decides per
-member whether the specifier may stand there: a destructor is constexpr from
-C++20, a defaulted constructor only from C++23 in the macros' terms, a virtual
-destructor only from C++23. A raw `constexpr` on such a member is an error on
-the standards below that; `LUMEX_CONSTEXPR` and `LUMEX_CONSTEXPR_FUNCTION`
-(the function macros) on one are the same mistake in a macro.
+LumexKeywords.hpp selects the specifier for each C++ standard. Constructors,
+destructors, virtual destructors and their defaulted forms have distinct
+macros. An immediate constructor uses `LUMEX_CONSTEVAL`. A constructor whose
+body requires C++14 may use `LUMEX_CONSTEXPR_CXX14`.
 
-Detection (a token scan, not a regular expression over lines):
-  1. Comments, string literals, character literals and raw string literals are
-     blanked (newlines kept). A preprocessor directive is a segment of its own,
-     so the `constexpr` that ends `#define LUMEX_CONSTEXPR_CTOR constexpr`
-     does not borrow the first token of the next line.
-  2. For every token `constexpr`, `consteval`, `LUMEX_CONSTEXPR`,
-     `LUMEX_CONSTEXPR_FUNCTION`, `LUMEX_CONSTEXPR_VIRTUAL_FUNCTION` (and
-     `LUMEX_CONSTEXPR_CXX14` or `LUMEX_CONSTEVAL` on a destructor only) the
-     scanner skips what may stand between it and the declarator: `explicit`
-     (with its condition), `inline`, `__forceinline`, `virtual`, `friend`,
-     `[[...]]`, `__attribute__ ((...))`,
-     `__declspec (...)`, and any macro written in capitals (with its argument
-     list, if it has one).
-  3. A constructor or destructor is what follows: an optional `~`, a qualified
-     name (template arguments skipped) and straight away `(`; the name must be
-     a class declared in the file (`struct`, `class`, `union`) or the second
-     `X` of `X::X`, except in the body of a macro, where the class name is a
-     parameter. `constexpr int (max) ()` (a name in parentheses) and
-     `constexpr Type (*p) (int)` are declarators. A function has
-     a return type before its name, a variable has a type, a conversion
-     operator has `operator`, `if constexpr (` has `(` at once, `decltype (`
-     and `sizeof (` are keywords: none of them reaches the test.
-A raw `constexpr` on a function, a variable, a lambda or a conversion operator
-is therefore never reported.
+The scanner blanks comments and literals and treats each preprocessor
+directive separately. An unqualified member belongs to the enclosing class.
+An out-of-line member repeats the class name, as in `box<T>::box`. In a
+macro body the class name can be a parameter. The scanner recognizes
+`= default` after the parameter list and exception specification, and
+virtual destructors marked with `virtual`, `override` or `final`. It does
+not resolve inherited virtual functions or expand macros.
 
 Not scanned: lumex/tests, lumex/examples and any 3rdparty directory. The CMake
 test covers all modules. Use --skip to narrow a local check.
@@ -49,7 +29,7 @@ import argparse
 import re
 import sys
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple
+from typing import Iterator, List, NamedTuple, Optional, Tuple
 
 SUFFIXES = {".hpp", ".h", ".inl", ".cpp"}
 SKIPPED_TOP_DIRS = {"tests", "examples"}
@@ -61,14 +41,20 @@ FUNCTION_MACROS = {
     "LUMEX_CONSTEXPR",
     "LUMEX_CONSTEXPR_FUNCTION",
     "LUMEX_CONSTEXPR_VIRTUAL_FUNCTION",
+    "LUMEX_CONSTEVAL_FUNCTION",
 }
 PLAIN_SPECIFIERS = {"explicit", "inline", "virtual", "friend", "__forceinline",
                     "__inline", "__inline__"}
-# Spellings that mark a constructor or destructor constexpr: the raw keyword
-# (`consteval` too), the macros of functions, and the macro of the C++14 body
-# on a destructor (a destructor is constexpr from C++20 only).
+MEMBER_MACROS = {
+    "LUMEX_CONSTEXPR_CTOR",
+    "LUMEX_CONSTEXPR_DEFAULTED_CTOR",
+    "LUMEX_CONSTEXPR_DTOR",
+    "LUMEX_CONSTEXPR_DEFAULTED_DTOR",
+    "LUMEX_CONSTEXPR_VIRTUAL_DTOR",
+    "LUMEX_CONSTEXPR_DEFAULTED_VIRTUAL_DTOR",
+}
 CTOR_ONLY = {"LUMEX_CONSTEXPR_CXX14", "LUMEX_CONSTEVAL"}
-TRIGGERS = {RAW, "consteval"} | FUNCTION_MACROS | CTOR_ONLY
+TRIGGERS = {RAW, "consteval"} | FUNCTION_MACROS | MEMBER_MACROS | CTOR_ONLY
 NOT_A_NAME = {"operator", "decltype", "sizeof", "alignof", "alignas", "typeof",
               "int", "char", "short", "long", "unsigned", "signed", "float",
               "double", "bool", "void", "wchar_t", "char8_t", "char16_t",
@@ -177,7 +163,7 @@ def segments(text: str) -> List[List[Token]]:
             directive = line
             while directive.rstrip().endswith("\\") and number + 1 < len(lines):
                 number += 1
-                directive += "\n" + lines[number]
+                directive = directive.rstrip()[:-1] + "\n" + lines[number]
             tokens = [(m.group(0), first + directive.count("\n", 0, m.start()))
                       for m in TOKEN.finditer(directive)]
             if tokens and tokens[0][0] == "#":
@@ -204,56 +190,98 @@ def skip_balanced(tokens: List[Token], i: int, open_: str, close: str) -> int:
     return i
 
 
-def class_names(segment_lists: List[List[Token]]) -> set:
-    """Names declared after `struct`, `class` or `union` in the file."""
-    names = set()
-    for tokens in segment_lists:
-        n = len(tokens)
-        for i, (word, _) in enumerate(tokens):
-            if word not in ("struct", "class", "union"):
-                continue
-            j = i + 1
-            while j < n:
-                if tokens[j][0] == "[[":
-                    while j < n and tokens[j][0] != "]]":
-                        j += 1
-                    j += 1
-                elif (MACRO_NAME.match(tokens[j][0]) or tokens[j][0] in (
-                        "alignas", "__attribute__", "__declspec")):
-                    j += 1
-                    if j < n and tokens[j][0] == "(":
-                        j = skip_balanced(tokens, j, "(", ")")
-                else:
-                    break
-            if j < n and IDENTIFIER.fullmatch(tokens[j][0]):
-                names.add(tokens[j][0])
-    return names
+class ClassScope(NamedTuple):
+    name: str
+    derived: bool
 
 
-def special_member_after(tokens: List[Token], i: int,
-                         names: Optional[set]) -> Optional[str]:
-    """`constructor`, `destructor` or None for the declarator after tokens[i].
-
-    `names` are the classes declared in the file: the name of a constructor
-    is one of them, or the second `X` of `X::X`. None (the body of a macro,
-    whose class name is a parameter) takes any name.
-    """
+def class_scope(tokens: List[Token], i: int) -> Optional[ClassScope]:
+    """Read a class head, excluding template parameters and forward declarations."""
     n = len(tokens)
     while i < n:
         word = tokens[i][0]
+        if word == "[[":
+            i = skip_balanced(tokens, i, "[[", "]]")
+        elif word in ("alignas", "__attribute__", "__declspec") or (
+                MACRO_NAME.match(word) and i + 1 < n
+                and tokens[i + 1][0] not in ("{", ":", "::", "<", "final")):
+            i += 1
+            if i < n and tokens[i][0] == "(":
+                i = skip_balanced(tokens, i, "(", ")")
+        else:
+            break
+    # A nested class can be defined as outer<T>::inner outside its parent.
+    # Its constructors use just the final component of the class head.
+    while True:
+        if i >= n or not IDENTIFIER.fullmatch(tokens[i][0]):
+            return None
+        name = tokens[i][0]
+        i += 1
+        if i < n and tokens[i][0] == "<":
+            i = skip_balanced(tokens, i, "<", ">")
+        if i >= n or tokens[i][0] != "::":
+            break
+        i += 1
+        if i < n and tokens[i][0] == "template":
+            i += 1
+    if i < n and tokens[i][0] == "final":
+        i += 1
+    if i < n and tokens[i][0] in ("{", ":"):
+        return ClassScope(name, tokens[i][0] == ":")
+    return None
+
+
+def triggers(tokens: List[Token]) -> Iterator[Tuple[int, Optional[ClassScope]]]:
+    """Keep a parenthesized variable of class type out of the constructor check."""
+    stack: List[Optional[ClassScope]] = [None]
+    pending = None
+    for i, (word, _) in enumerate(tokens):
+        if word in ("struct", "class", "union"):
+            pending = class_scope(tokens, i + 1) or pending
+        elif word == "{":
+            stack.append(pending)
+            pending = None
+        elif word == "}" and len(stack) > 1:
+            stack.pop()
+        elif word in TRIGGERS:
+            yield i, stack[-1]
+
+
+class Member(NamedTuple):
+    kind: str
+    defaulted: bool
+    virtual: Optional[bool]
+
+    def macro(self) -> str:
+        prefix = "LUMEX_CONSTEXPR_"
+        if self.defaulted:
+            prefix += "DEFAULTED_"
+        if self.virtual:
+            prefix += "VIRTUAL_"
+        return prefix + ("DTOR" if self.kind == "destructor" else "CTOR")
+
+
+def special_member_after(tokens: List[Token], index: int,
+                         scope: Optional[ClassScope], directive: bool) -> Optional[Member]:
+    """Identify the declarator and the suffix that selects its keyword macro."""
+    n = len(tokens)
+    i = index + 1
+    virtual = False
+    while i < n:
+        word = tokens[i][0]
         if word in PLAIN_SPECIFIERS:
+            virtual |= word == "virtual"
             i += 1
             if word == "explicit" and i < n and tokens[i][0] == "(":
                 i = skip_balanced(tokens, i, "(", ")")
         elif word == "[[":
-            while i < n and tokens[i][0] != "]]":
-                i += 1
-            i += 1
+            i = skip_balanced(tokens, i, "[[", "]]")
         elif word in ("__attribute__", "__declspec", "alignas"):
             i += 1
             if i < n and tokens[i][0] == "(":
                 i = skip_balanced(tokens, i, "(", ")")
-        elif MACRO_NAME.match(word) and word != RAW.upper():
+        elif (MACRO_NAME.match(word) and not (scope and word == scope.name)
+              and not (i + 1 < n and tokens[i + 1][0] == "::")):
             i += 1
             if i < n and tokens[i][0] == "(":
                 i = skip_balanced(tokens, i, "(", ")")
@@ -287,31 +315,55 @@ def special_member_after(tokens: List[Token], i: int,
             and tokens[i + 2][0] == ")" and tokens[i + 3][0] == "("):
         # `constexpr int (max) ()`: a function name in parentheses
         return None
-    known = (names is None or parts[-1] in names
-             or (len(parts) > 1 and parts[-1] == parts[-2]))
-    if not known:
+    qualified = len(parts) > 1
+    if qualified:
+        if parts[-1] != parts[-2]:
+            return None
+    elif not directive and (not scope or parts[0] != scope.name):
         return None
-    return "destructor" if destructor else "constructor"
+
+    # Parameter defaults and expressions inside noexcept(...) can themselves
+    # contain assignments. Only an equals sign in the suffix selects a default.
+    i = skip_balanced(tokens, i, "(", ")")
+    while i < n and tokens[i][0] not in ("{", "}", ";", ":", "="):
+        word = tokens[i][0]
+        if word == "(":
+            i = skip_balanced(tokens, i, "(", ")")
+        else:
+            virtual |= word in ("override", "final")
+            i += 1
+    defaulted = i + 1 < n and tokens[i][0] == "=" and tokens[i + 1][0] == "default"
+    if not destructor:
+        return Member("constructor", defaulted, False)
+
+    # The virtual keyword may precede the macro. A derived class may also
+    # override a virtual destructor without writing any virtual specifier.
+    i = index - 1
+    while i >= 0 and tokens[i][0] not in ("{", "}", ";", ":"):
+        virtual |= tokens[i][0] == "virtual"
+        i -= 1
+    if virtual:
+        return Member("destructor", defaulted, True)
+    known = scope and not scope.derived and not qualified
+    return Member("destructor", defaulted, False if known else None)
 
 
-def findings(text: str) -> List[Tuple[int, str, str]]:
-    """(line, spelling, kind) of every hand-written constexpr special member."""
-    found: List[Tuple[int, str, str]] = []
-    lists = segments(blank_comments_and_literals(text))
-    names = class_names(lists)
-    for number, tokens in enumerate(lists):
-        for index, (word, line) in enumerate(tokens):
-            if word not in TRIGGERS:
+def findings(text: str) -> List[Tuple[int, str, Member]]:
+    """Report each misspelled member at the line of its specifier."""
+    found: List[Tuple[int, str, Member]] = []
+    for number, tokens in enumerate(segments(blank_comments_and_literals(text))):
+        for index, scope in triggers(tokens):
+            word, line = tokens[index]
+            member = special_member_after(tokens, index, scope, number != 0)
+            if not member:
                 continue
-            # the first list is the code; a directive body may name a class
-            # by a macro parameter
-            kind = special_member_after(tokens, index + 1,
-                                        names if number == 0 else None)
-            if not kind:
+            if member.kind == "constructor" and word in CTOR_ONLY and not member.defaulted:
                 continue
-            if word in CTOR_ONLY and kind == "constructor":
+            if word == member.macro():
                 continue
-            found.append((line, word, kind))
+            if member.virtual is None and word == member._replace(virtual=True).macro():
+                continue
+            found.append((line, word, member))
     return found
 
 
@@ -335,21 +387,15 @@ def main() -> int:
         if skipped(relative, args.skip):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        for line, word, kind in findings(text):
+        for line, word, member in findings(text):
             total += 1
-            if word == "consteval" and kind == "constructor":
+            kind = member.kind
+            if word == "consteval" and kind == "constructor" and not member.defaulted:
                 advice = "use LUMEX_CONSTEVAL to retain immediate evaluation"
-            elif word == "LUMEX_CONSTEVAL":
+            elif kind == "destructor" and word in ("LUMEX_CONSTEVAL", "consteval"):
                 advice = "a destructor cannot be consteval"
-            elif word in (RAW, "consteval"):
-                advice = ("use LUMEX_CONSTEXPR_CTOR, LUMEX_CONSTEXPR_DTOR or "
-                          "the DEFAULTED / VIRTUAL form")
-            elif word == "LUMEX_CONSTEXPR_CXX14":
-                advice = ("a destructor is constexpr from C++20: use "
-                          "LUMEX_CONSTEXPR_DTOR")
             else:
-                advice = ("%s is the macro of a function: use the macro of "
-                          "the special member" % word)
+                advice = "use " + member.macro()
             print("%s:%d: %s on a %s: %s" % (relative, line, word, kind,
                                              advice))
     print("%d hand-written constexpr special member(s)" % total)
