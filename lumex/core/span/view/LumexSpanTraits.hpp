@@ -78,22 +78,19 @@
  * otherwise). A program may define this macro as 0 before the first include of
  * the library to get the terminating `at ()` with exceptions on, whatever
  * `LUMEX_HAS_EXCEPTIONS` says; defined as 1 under `-fno-exceptions` it does
- * not compile. `at ()` is the only function of the module that throws. Units
- * of one program may differ in this value: `at ()` and the functions it calls
- * are always inlined (`LUMEX_ATTRIBUTE_ALWAYS_INLINE`), so, where the compiler
- * honours it, the linker has no weak copy of them to choose between,
- * provided that the outermost caller is not itself inline. That is the
- * limit: an always-inlined body is part of its caller, so a caller that is an
- * inline function or a template of the program (a helper in a header, a
- * functor of a standard algorithm) is a weak function again, one copy for all
- * units, and the units of one program must then agree on the exception mode.
- * A function whose address is taken still gets a symbol and then follows the
- * unit the linker meets first. cl.exe does not honour `__forceinline` without
- * inlining (`/Od`, `/Ob0`): there `at ()` stays a real COMDAT function with
- * one copy per program, so units of one program must agree on the exception
- * mode; with inlining (`/O2`) a call from a function that is not inline keeps
- * the behavior of its own unit in either link order, although unreferenced
- * COMDATs are still emitted. The macro is independent of
+ * not compile. `at ()` is the only function of the module that throws.
+ *
+ * The library uses `LUMEX_ATTRIBUTE_ALWAYS_INLINE` for `at ()` and its
+ * helpers. Give each exception mode its own non-inline, non-template
+ * function and call `at ()` directly from that function. Where the compiler
+ * honours forced inlining, the calling translation unit determines whether a
+ * failed access throws or terminates in either link order. An intervening
+ * inline helper or template shared across units can be emitted as a weak
+ * symbol. The linker may select one copy for both modes even if `main` is
+ * non-inline. Use the same exception mode and macro settings for shared
+ * callers and calls through member pointers. With cl.exe at `/Od` or
+ * `/Ob0`, use one mode throughout because the compiler can ignore
+ * `__forceinline`. The macro is independent of
  * `LUMEX_SPAN_CHECKS`: a violated precondition aborts in every exception mode.
  */
 #ifndef LUMEX_SPAN_HAS_EXCEPTIONS

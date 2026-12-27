@@ -134,19 +134,17 @@ namespace detail
  * `expected` and `emplace_error`, `assign_error` and `swap` of `expected`, and
  * every special member of the layers and of `expected` that calls an
  * assignment, which are declared defaulted for that (an implicit one would be
- * a weak function with the assignment inlined in it). No weak copy of any of
- * them exists, and a program that links units built with and without
- * `-fno-exceptions` keeps in each unit the code of that unit. The limit is the
- * caller: an always-inlined body becomes part of its caller, so when the
- * caller is itself an inline function or a template (a helper in a header of
- * the program, `std::swap`, a member of a standard container or algorithm that
- * assigns or swaps its elements) it is a weak function again, and the linker
- * keeps one copy of it for all units. The guarantee holds when the outermost
- * caller of an operation is a function that is not inline, or when the units
- * of one program agree on the exception mode. cl.exe does not honour
- * `__forceinline` without inlining (`/Od`, `/Ob0`): there the functions above
- * stay real COMDAT functions with one copy per program, and units of one
- * program must agree on the exception mode.
+ * a weak function with the assignment inlined in it).
+ *
+ * Give each exception mode its own non-inline, non-template function and
+ * call the operation directly from that function. Where the compiler honours
+ * forced inlining, the cleanup follows the mode of the calling translation
+ * unit in either link order. An intervening inline helper or template
+ * shared by both units can itself be emitted as a weak symbol. For example,
+ * the linker can select one copy of `std::swap` or a container's assignment
+ * operation, including its cleanup, even if `main` is non-inline. Use the
+ * same mode for shared callers. With cl.exe at `/Od` or `/Ob0`, use one mode
+ * throughout because the compiler can ignore `__forceinline`.
  *
  * The move that puts the object back does not throw for the assignments and
  * the swap: their constraints demand a nothrow move of the type that is put

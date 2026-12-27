@@ -143,22 +143,18 @@
  * calls, and the operations that put the old contents back (`emplace_error`,
  * the assignments, `swap`, the special members of `expected` that call them,
  * and what they call down to `reinit_nothrow`) are always inlined
- * (`LUMEX_ATTRIBUTE_ALWAYS_INLINE`), so, where the compiler honours it, the
- * linker has no weak copy of them to choose between and every unit keeps its
- * own behavior and its own cleanup, whichever object comes first, provided
- * that the outermost caller is not itself inline. That is the limit: an
- * always-inlined body is part of its caller, so a caller that is an inline
- * function or a template (a helper in a header of the program, `std::swap`, a
- * member of a standard container or algorithm that assigns or swaps its
- * elements) is a weak function again, one copy for all units, and the units of
- * one program must then agree on the exception mode. The same holds for
- * `value ()`. A function whose address is taken still gets a symbol and then
- * follows the unit the linker meets first. cl.exe does not honour
- * `__forceinline` without inlining (`/Od`, `/Ob0`): there those functions stay
- * real COMDAT functions with one copy per program, so units of one program
- * must agree on the exception mode; with inlining (`/O2`) each unit keeps its
- * own behavior in either link order, although unreferenced COMDATs are still
- * emitted.
+ * (`LUMEX_ATTRIBUTE_ALWAYS_INLINE`).
+ *
+ * Give each exception mode its own non-inline, non-template function and
+ * call these operations directly from that function. Where the compiler
+ * honours forced inlining, the behavior and cleanup follow the mode of the
+ * calling translation unit in either link order. An intervening template
+ * or inline helper shared across units, such as `std::swap` or a container
+ * operation, can be emitted as a weak symbol. The linker may select one
+ * copy for both modes even if `main` is non-inline. Use the same exception
+ * mode and macro settings for shared callers and calls through member
+ * pointers. With cl.exe at `/Od` or `/Ob0`, use one mode throughout because
+ * the compiler can ignore `__forceinline`.
  *
  * The strong guarantee of the operations that put the old contents back holds
  * as far as the type that is put back moves without throwing. The assignments
