@@ -162,6 +162,8 @@ int main ()
 
 ##### CMake
 
+Подключайте логгер через `target_link_libraries(app PRIVATE lumex::logger)`. Цель передает приложению зависимость `Threads::Threads`. Она нужна потоку слежения за файлом-триггером и коду в заголовках, который получает идентификатор потока. В Linux с glibc до 2.34 для этих вызовов требуется отдельная библиотека `pthread`. Для разрешения имен в стеке сам логгер использует `CMAKE_DL_LIBS` как закрытую зависимость. В Conan компонент `applied_logger` добавляет `pthread` на всех платформах, кроме Windows, и `dl` в Linux.
+
 ```cmake
 set(LUMEX_LOGGER_CONFIG_FORMAT "PLAIN_TEXT") # или INI, JSON, YAML, XML
 ```
