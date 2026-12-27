@@ -22,9 +22,21 @@ function(_require_text path needle)
     endif()
 endfunction()
 
+# Imported targets are directory scoped. Resolve Threads in the directory
+# that reads the interfaces, and only for the enabled consumers.
+_require_text("CMakeLists.txt" "lumex_effective_on(_lumex_utility_on LUMEX_BUILD_UTILITY)")
+_require_text("CMakeLists.txt" "lumex_effective_on(_lumex_logger_on LUMEX_BUILD_LOGGER)")
+_require_regex("CMakeLists.txt"
+    "if\\(\\(_lumex_utility_on OR _lumex_logger_on\\) AND NOT TARGET Threads::Threads\\)[ \n]*find_package\\(Threads REQUIRED\\)"
+    "Threads must be visible to the build report when utility or logger is enabled")
+file(READ "${LUMEX_SOURCE_DIR}/CMakeLists.txt" _root)
+string(FIND "${_root}" "find_package(Threads REQUIRED)" _threads)
+string(FIND "${_root}" "\nadd_subdirectory(lumex)" _modules)
+if(NOT _threads LESS _modules)
+    message(FATAL_ERROR "Threads must be found before configuring the library modules")
+endif()
+
 set(_utility "lumex/core/utility/CMakeLists.txt")
-_require_regex("${_utility}" "find_package\\(Threads REQUIRED\\)"
-    "the utility library does not find Threads")
 _require_regex("${_utility}"
     "target_link_libraries\\(\\$\\{LUMEX_UTILITY_NAME\\} PUBLIC[^)]*Threads::Threads"
     "Threads::Threads is not a PUBLIC dependency of the utility library")
@@ -43,7 +55,7 @@ _require_regex("lumex/applied/logger/CMakeLists.txt"
 # libpthread on its link line (the logger examples failed with undefined
 # pthread_create and pthread_join on glibc 2.28).
 _require_regex("lumex/applied/logger/CMakeLists.txt"
-    "find_package\\(Threads REQUIRED\\)[^T]*target_link_libraries\\(\\$\\{LUMEX_LOGGER_NAME\\} PUBLIC Threads::Threads\\)"
+    "target_link_libraries\\(\\$\\{LUMEX_LOGGER_NAME\\} PUBLIC Threads::Threads\\)"
     "Threads::Threads is not a PUBLIC dependency of the logger library")
 
 # The package config must find Threads before it imports the targets that
