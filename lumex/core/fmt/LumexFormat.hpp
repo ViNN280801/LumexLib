@@ -218,7 +218,8 @@ c_string_length (Char const *text) LUMEX_NOEXCEPT
 /**
  * @class basic_string_ref
  * @brief Non-owning `(pointer, size)` view used for format strings; converts
- * from C strings, `std::basic_string` and `std::basic_string_view`.
+ * from C strings, `std::basic_string`, `lumex_basic_string_view` and
+ * `std::basic_string_view`.
  */
 template <typename Char> class basic_string_ref
 {
@@ -244,6 +245,15 @@ public:
   basic_string_ref (std::basic_string<Char, Traits, Allocator> const &text)
       LUMEX_NOEXCEPT : _data (text.data ()),
                        _size (text.size ())
+  {
+  }
+
+  template <typename Traits>
+  LUMEX_CONSTEXPR_CTOR
+  basic_string_ref (
+      core::string_view::view::lumex_basic_string_view<Char, Traits> const
+          &text) LUMEX_NOEXCEPT : _data (text.data ()),
+                                  _size (text.size ())
   {
   }
 
@@ -277,7 +287,7 @@ public:
   LUMEX_CONSTEXPR Char const *
   end () const LUMEX_NOEXCEPT
   {
-    return _data + _size;
+    return _size == 0 ? _data : _data + _size;
   }
 
 private:
