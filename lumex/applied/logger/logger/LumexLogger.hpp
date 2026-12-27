@@ -32,7 +32,7 @@
  * contents of the trigger file set the level and the other options, in the
  * format chosen by `LumexLoggerConfigFormat.hpp`. Besides the class, the
  * header declares `LogLevel`, `FunctionNameMode`, `logger_config_t`,
- * `log_entry_t` and `logger_stringify()`.
+ * `log_entry_t`, `logger_stringify()` and `logger_stringify_checked()`.
  *
  * A logging macro does nothing when its level is disabled; otherwise it
  * prefixes the message with the calling function (as `FunctionNameMode`
@@ -49,9 +49,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <deque>
 #include <fstream>
+#include <initializer_list>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -281,6 +284,40 @@ inline std::string
 logger_stringify () LUMEX_NOEXCEPT
 {
   return {};
+}
+
+namespace detail
+{
+// Check both the forwarded arguments and the decayed types required by
+// logger_stringify. An inserter can accept an rvalue and reject an lvalue.
+template <typename, typename... Args> struct can_insert_t : std::false_type
+{
+};
+
+template <typename... Args>
+struct can_insert_t<lumex::core::utility::traits::meta::void_t<
+                        decltype (std::declval<std::ostringstream &> ()
+                                  << std::declval<Args> ())...>,
+                    Args...>
+    : lumex::core::utility::traits::stream::all_ostreamable<Args...>
+{
+};
+} // namespace detail
+
+/**
+ * @brief Calls `logger_stringify` for streamable arguments.
+ * @details Participates in overload resolution when every decayed type
+ * supports ordinary stream insertion and the forwarded arguments can be
+ * inserted into the string stream. Call `logger_stringify` directly for
+ * specializations that handle otherwise unstreamable arguments.
+ */
+template <typename... Args>
+inline typename std::enable_if<detail::can_insert_t<void, Args...>::value,
+                               std::string>::type
+logger_stringify_checked (Args &&...args)
+{
+  return ::lumex::applied::logger::logger::logger_stringify<Args...> (
+      std::forward<Args> (args)...);
 }
 
 /**
