@@ -33,9 +33,8 @@
 // The registration wins, and the two must agree for a correct registration.
 // These tests call the compiler's builder directly (detail::names_builder)
 // and compare it with names_as_array, which reads the registration. The
-// library declares the compiler's names only when __cplusplus is at least
-// 202002L (GCC 8 reports 201709L at -std=c++2a), so the tests gate on that
-// switch and skip below it. The comparison runs on every compiler that has
+// library feature check also covers compilers that lack automatic names in
+// C++20 mode. The comparison runs on every compiler that has
 // the compiler's names (GCC 13 qualifies the member in its pretty string, and
 // the parser takes the last identifier; see LumexFieldNamesParser.cxx11 for
 // the recorded strings). Built when LUMEX_WITH_FIELD_REFLECTION is ON; the
@@ -56,7 +55,7 @@
 using namespace lumex::core::reflection::field_reflection;
 using namespace lumex_field_reflection_tests;
 
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
 namespace lumex_field_reflection_tests
 {
 // The names the compiler supplies, bypassing the registration.
@@ -95,17 +94,17 @@ agreement_of_arity ()
 TEST (LumexFieldNamesAgreementTest,
       GivenRegisteredPlain_WhenCompared_ThenRegistrationEqualsCompiler)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   expect_registered_equals_compiler<RegPlain> ();
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesAgreementTest,
       GivenRegisteredFixtures_WhenCompared_ThenRegistrationEqualsCompiler)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   expect_registered_equals_compiler<RegOneField> ();
   expect_registered_equals_compiler<RegPadded> ();
   expect_registered_equals_compiler<RegScalars> ();
@@ -117,18 +116,18 @@ TEST (LumexFieldNamesAgreementTest,
   expect_registered_equals_compiler<RegShape> ();
   expect_registered_equals_compiler<RegTwelveFields> ();
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesAgreementTest,
       GivenAggregatesInOtherScopes_WhenCompared_ThenRegistrationEqualsCompiler)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   expect_registered_equals_compiler<RegHost::inner_t> ();
   expect_registered_equals_compiler<reg_inner_ns::RegInNamespace> ();
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
@@ -136,7 +135,7 @@ TEST (
     LumexFieldNamesAgreementTest,
     GivenRegisteredArityOneToThirtyTwo_WhenCompared_ThenRegistrationEqualsCompiler)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   agreement_of_arity<1> ();
   agreement_of_arity<2> ();
   agreement_of_arity<3> ();
@@ -170,14 +169,14 @@ TEST (
   agreement_of_arity<31> ();
   agreement_of_arity<32> ();
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesAgreementTest,
       GivenSwappedRegistration_WhenNamed_ThenRegistrationWinsOverCompiler)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   // The compiler alone would answer a, b. The registration says b, a, and it
   // is the one that names_as_array, get and to_json follow. (Whatever the
   // compiler would answer, "b" first can only come from the registration.)
@@ -193,14 +192,14 @@ TEST (LumexFieldNamesAgreementTest,
   RegSwapped const obj = { 1, 2 };
   EXPECT_EQ (to_json (obj).dump (), "{\"a\":1,\"b\":2}");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesAgreementTest,
       GivenRegisteredAndUnregistered_WhenSourceAsked_ThenRegistrationFirst)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   EXPECT_EQ (detail::names_source<RegPlain>::value, 0);
   EXPECT_EQ (detail::names_source<Plain>::value, 1);
 #else

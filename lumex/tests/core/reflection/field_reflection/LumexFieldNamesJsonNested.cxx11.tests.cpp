@@ -39,6 +39,7 @@
 // gates the body as in the other field-reflection files.
 #if defined(LUMEX_WITH_FIELD_REFLECTION)
 
+#include <array>
 #include <string>
 #include <vector>
 

@@ -3,8 +3,8 @@
 // LUMEX_WITH_FIELD_REFLECTION and links nlohmann/json, which `to_json` needs
 // (the umbrella includes field reflection only with that macro). The same
 // source is built twice: at C++11, where the names come from a registration
-// (`LUMEX_DEFINE_FIELD_NAMES`), and at C++20, where the compiler also supplies
-// the names of an aggregate that nobody registered. to_json is called with
+// (`LUMEX_DEFINE_FIELD_NAMES`), and at C++20, where a compiler that supports
+// automatic names also handles an unregistered type. to_json is called with
 // its namespace here because this file has to_json overloads of its own, which
 // hide the one of field_reflection from an unqualified call.
 
@@ -56,8 +56,8 @@ struct ExampleRun
 };
 LUMEX_DEFINE_FIELD_NAMES (ExampleRun, name, origin, trail, volume, note);
 
-#if __cplusplus >= 202002L
-// Not registered: from C++20 the compiler supplies the names.
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
+// The compiler supplies the names of this unregistered aggregate.
 struct ExampleUnregistered
 {
   int channel;
@@ -98,7 +98,7 @@ main ()
   std::cout << lumex::core::reflection::field_reflection::to_json (run)["note"]
             << '\n';
 
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::cout << "\n--- 5. C++20: the compiler's names, no registration ---\n";
   for (char const *name : names_as_array<ExampleUnregistered> ())
     std::cout << ' ' << name;

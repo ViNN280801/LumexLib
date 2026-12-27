@@ -191,7 +191,7 @@ main ()
   // The automatic get of an unregistered aggregate.
   used += get<0> (plain);
 #endif
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   // The compiler's names of an unregistered aggregate.
   used += static_cast<int> (names_as_array<plain_t> ().size ());
   used += static_cast<int> (to_json (plain).size ());

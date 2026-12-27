@@ -34,10 +34,7 @@
 // member. They are not registered, so names_as_array answers with the pretty
 // strings of the compiler and the parser of the library (the recorded strings
 // of every compiler are in LumexFieldNamesParser.cxx11.tests.cpp). The
-// library has the compiler's names only when __cplusplus is at least 202002L
-// (GCC 8 reports 201709L at -std=c++2a), so the tests skip below it. Built
-// when LUMEX_WITH_FIELD_REFLECTION is ON; the macro gates the body as in the
-// other field-reflection files.
+// library feature check excludes compilers without automatic names.
 #if defined(LUMEX_WITH_FIELD_REFLECTION)
 
 #include <array>
@@ -115,7 +112,7 @@ using namespace live_outer;
 
 namespace
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
 template <typename Agg>
 std::array<char const *, tuple_size<Agg>::value>
 compiler_names_of ()
@@ -167,7 +164,7 @@ expect_name_is_the_tail (char const *expected)
 TEST (LumexFieldNamesLiveTest,
       GivenNestedNamespaces_WhenNamed_ThenLastIdentifier)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   using deep_t = live_inner::LiveDeep;
   constexpr detail::parsed_field_name<deep_t, 0> first;
   static_assert (first.buf[0] == 'f' && first.buf[6] == '1'
@@ -182,27 +179,27 @@ TEST (LumexFieldNamesLiveTest,
   EXPECT_STREQ (names[2], "third_3_x");
   EXPECT_STREQ (names_as_array<deep_t> ()[0], "first_1");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest,
       GivenUnnamedNamespace_WhenNamed_ThenLastIdentifier)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   using hidden_t = live_hidden::LiveHidden;
   std::array<char const *, 2> const names = compiler_names_of<hidden_t> ();
   EXPECT_STREQ (names[0], "hidden_a");
   EXPECT_STREQ (names[1], "hidden_b2");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest,
       GivenClassTemplate_WhenNamed_ThenMemberNotArgument)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   using string_box_t = LiveBox<std::string>;
   using nested_box_t = LiveBox<LiveBox<int>>;
   std::array<char const *, 2> const names = compiler_names_of<string_box_t> ();
@@ -212,72 +209,72 @@ TEST (LumexFieldNamesLiveTest,
   EXPECT_STREQ (inner[0], "item");
   EXPECT_STREQ (inner[1], "count");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest,
       GivenAggregateInClass_WhenNamed_ThenLastIdentifier)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::array<char const *, 2> const names
       = compiler_names_of<LiveHost::inner_t> ();
   EXPECT_STREQ (names[0], "host_member");
   EXPECT_STREQ (names[1], "other");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest,
       GivenNestedAggregateMembers_WhenNamed_ThenMemberNames)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::array<char const *, 4> const names = compiler_names_of<LiveNested> ();
   EXPECT_STREQ (names[0], "deep");
   EXPECT_STREQ (names[1], "list");
   EXPECT_STREQ (names[2], "box");
   EXPECT_STREQ (names[3], "tail");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest,
       GivenMembersNamedLikeScopes_WhenNamed_ThenMemberNames)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::array<char const *, 2> const names
       = compiler_names_of<LiveSameAsScope> ();
   EXPECT_STREQ (names[0], "live_outer");
   EXPECT_STREQ (names[1], "LiveSameAsScope_x");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest,
       GivenLivePrettyStrings_WhenParsed_ThenNameIsTheTailOfTheString)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   expect_name_is_the_tail<live_inner::LiveDeep, 0> ("first_1");
   expect_name_is_the_tail<live_inner::LiveDeep, 2> ("third_3_x");
   expect_name_is_the_tail<LiveBox<std::string>, 0> ("item");
   expect_name_is_the_tail<LiveHost::inner_t, 1> ("other");
   expect_name_is_the_tail<LiveNested, 3> ("tail");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesLiveTest, GivenLiveName_WhenAskedTwice_ThenSameStorage)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   // The name of a field is parsed once and lives for the whole run.
   EXPECT_EQ (names_as_array<live_inner::LiveDeep> ()[0],
              names_as_array<live_inner::LiveDeep> ()[0]);
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 

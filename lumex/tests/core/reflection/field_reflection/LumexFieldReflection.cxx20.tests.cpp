@@ -28,14 +28,9 @@
 
 // LumexFieldReflection.cxx20.tests.cpp
 //
-// Field names (names_as_array) and to_json, which the library declares only
-// when __cplusplus is at least 202002L (pointer non-type template parameter
-// pretty names). The C++20 suite compiles this file together with the
-// .cxx11 and .cxx14 files. GCC 8 reports 201709L at -std=c++2a, so there the
-// library has neither and the tests skip; the test gates below are that
-// library switch, not a standard check of this file. Built when
-// LUMEX_WITH_FIELD_REFLECTION is ON; the macro gates the body as in the
-// C++11 file.
+// Automatic field names require compiler support for a pointer to a
+// subobject as a template argument. Registered names and empty aggregates
+// work even when this feature is unavailable, including on GCC 8.3.
 #if defined(LUMEX_WITH_FIELD_REFLECTION)
 
 #include <array>
@@ -44,8 +39,10 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include "lumex/core/reflection/LumexReflection"
 
@@ -83,7 +80,7 @@ public:
   };
 };
 
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
 inline std::string
 expected_field_name (std::size_t i)
 {
@@ -129,34 +126,28 @@ check_json_fields (nlohmann::json const &j, std::index_sequence<I...>)
 TEST (LumexAggregateFieldsTest,
       GivenEmptyAggregate_WhenNamed_ThenEmptyNameArray)
 {
-#if __cplusplus >= 202002L
   std::array<char const *, 0> const names = names_as_array<Empty> ();
   EXPECT_TRUE (names.empty ());
-#else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
-#endif
 }
 
 TEST (LumexAggregateFieldsTest,
       GivenPlainAggregate_WhenNamed_ThenExactFieldNames)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   EXPECT_EQ (tuple_size<Plain>::value, 2u);
   std::array<char const *, 2> const names = names_as_array<Plain> ();
   ASSERT_EQ (names.size (), 2u);
   EXPECT_STREQ (names[0], "id");
   EXPECT_STREQ (names[1], "name");
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexAggregateFieldsTest,
       GivenPlainAggregate_WhenUnknownNameQueried_ThenNotFound)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::array<char const *, 2> const names = names_as_array<Plain> ();
   bool found_id = false;
   bool found_unknown = false;
@@ -170,14 +161,13 @@ TEST (LumexAggregateFieldsTest,
   EXPECT_TRUE (found_id);
   EXPECT_FALSE (found_unknown);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexAggregateFieldsTest, NamesAsArray_WhenFound_ThenContainsId)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::array<char const *, 2> const names = names_as_array<Plain> ();
   bool found_id = false;
   for (char const *name : names)
@@ -187,14 +177,13 @@ TEST (LumexAggregateFieldsTest, NamesAsArray_WhenFound_ThenContainsId)
     }
   EXPECT_TRUE (found_id);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexAggregateFieldsTest, NamesAsArray_WhenUnfound_ThenAbsent)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   std::array<char const *, 2> const names = names_as_array<Plain> ();
   bool found_unknown = false;
   for (char const *name : names)
@@ -204,41 +193,34 @@ TEST (LumexAggregateFieldsTest, NamesAsArray_WhenUnfound_ThenAbsent)
     }
   EXPECT_FALSE (found_unknown);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest, GivenEmptyAggregate_WhenToJson_ThenEmptyObject)
 {
-#if __cplusplus >= 202002L
   nlohmann::json const j = to_json (Empty{});
   EXPECT_TRUE (j.is_object ());
   EXPECT_TRUE (j.empty ());
-#else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
-#endif
 }
 
 TEST (LumexFieldReflectionTest, GivenOneField_WhenToJson_ThenSingleKey)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   nlohmann::json const j = to_json (OneField{ 5 });
   ASSERT_TRUE (j.contains ("only"));
   EXPECT_EQ (j["only"].get<int> (), 5);
   EXPECT_EQ (j.size (), 1u);
   EXPECT_FALSE (j.contains ("not_a_field"));
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenPlainAggregate_WhenToJson_ThenAllFieldsAreSerializedByName)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   Plain const obj{ 42, "hello" };
   nlohmann::json const j = to_json (obj);
 
@@ -247,15 +229,14 @@ TEST (LumexFieldReflectionTest,
   EXPECT_EQ (j["id"].get<int> (), 42);
   EXPECT_EQ (j["name"].get<std::string> (), "hello");
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenOptionalFieldWithValue_WhenToJson_ThenFieldIsWritten)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   WithOptionalPresent obj;
   obj.id = 1;
   obj.label = std::string ("present");
@@ -264,15 +245,14 @@ TEST (LumexFieldReflectionTest,
   ASSERT_TRUE (j.contains ("label"));
   EXPECT_EQ (j["label"].get<std::string> (), "present");
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenOptionalFieldWithoutValue_WhenToJson_ThenFieldIsOmitted)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   WithOptionalAbsent obj;
   obj.id = 2;
   obj.label = nullopt;
@@ -281,15 +261,14 @@ TEST (LumexFieldReflectionTest,
   EXPECT_TRUE (j.contains ("id"));
   EXPECT_FALSE (j.contains ("label"));
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenContainerField_WhenToJson_ThenSerializedAsJsonArray)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   WithVector const obj{ { 1, 2, 3 } };
   nlohmann::json const j = to_json (obj);
 
@@ -297,15 +276,14 @@ TEST (LumexFieldReflectionTest,
   EXPECT_TRUE (j["values"].is_array ());
   EXPECT_EQ (j["values"].size (), 3u);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenMixedOptionalFields_WhenToJson_ThenOnlyEngagedOptionalsAreWritten)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   MixedOptionals obj;
   obj.missing = nullopt;
   obj.always = 9;
@@ -318,15 +296,14 @@ TEST (LumexFieldReflectionTest,
   EXPECT_EQ (j["always"].get<int> (), 9);
   EXPECT_EQ (j["present"].get<int> (), 4);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenAllStdOptionalFields_WhenToJson_ThenEngagedKeysOnlyAndTypesSurvive)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   AllStdOptionalFields obj;
   obj.issue = 10661;
   obj.message = std::string ("openFiles normalize error");
@@ -351,8 +328,7 @@ TEST (LumexFieldReflectionTest,
           typename std::remove_reference<decltype (get<3> (typed))>::type,
           std::optional<std::string>>::value));
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
@@ -360,7 +336,7 @@ TEST (
     LumexFieldReflectionTest,
     GivenNestedAllStdOptionalFields_WhenToJson_ThenEngagedKeysOnlyAndTypesSurvive)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   NestedOptionalHost::error_message_t obj;
   obj.issue = 10661;
   obj.message = std::string ("openFiles normalize error");
@@ -377,15 +353,14 @@ TEST (
           typename std::remove_reference<decltype (get<0> (typed))>::type,
           std::optional<int>>::value));
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenScalarFields_WhenToJson_ThenTypesAndEmptyStringArePreserved)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   Scalars const obj{ true, 1.5, "" };
   nlohmann::json const j = to_json (obj);
 
@@ -393,15 +368,14 @@ TEST (LumexFieldReflectionTest,
   EXPECT_DOUBLE_EQ (j["ratio"].get<double> (), 1.5);
   EXPECT_EQ (j["empty"].get<std::string> (), "");
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenUnderscoreFieldNames_WhenToJson_ThenKeysMatchIdentifiers)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   UnderscoreNames const obj{ 1, 2 };
   nlohmann::json const j = to_json (obj);
   ASSERT_TRUE (j.contains ("field_a"));
@@ -409,29 +383,27 @@ TEST (LumexFieldReflectionTest,
   EXPECT_EQ (j["field_a"].get<int> (), 1);
   EXPECT_EQ (j["field_b"].get<int> (), 2);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest,
       GivenEightFields_WhenToJson_ThenEveryIndexIsPresent)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   EightFields const obj{ 0, 1, 2, 3, 4, 5, 6, 7 };
   nlohmann::json const j = to_json (obj);
   EXPECT_EQ (j.size (), 8u);
   EXPECT_EQ (j["a0"].get<int> (), 0);
   EXPECT_EQ (j["a7"].get<int> (), 7);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldReflectionTest, GivenPaddedAggregate_WhenToJson_ThenAllKeys)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   Padded const obj{ 'q', 4, 8.0 };
   nlohmann::json const j = to_json (obj);
   ASSERT_TRUE (j.contains ("a"));
@@ -441,14 +413,13 @@ TEST (LumexFieldReflectionTest, GivenPaddedAggregate_WhenToJson_ThenAllKeys)
   EXPECT_EQ (j["b"].get<int> (), 4);
   EXPECT_DOUBLE_EQ (j["c"].get<double> (), 8.0);
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TYPED_TEST (LumexFieldArityTest, GivenArity_WhenNamed_ThenFIndexNames)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   using tag_t = TypeParam;
   using agg_t = typename fields_of<tag_t::value>::type;
   std::array<char const *, tag_t::value> const names
@@ -456,14 +427,13 @@ TYPED_TEST (LumexFieldArityTest, GivenArity_WhenNamed_ThenFIndexNames)
   ASSERT_EQ (names.size (), tag_t::value);
   check_names<tag_t::value> (names, std::make_index_sequence<tag_t::value>{});
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TYPED_TEST (LumexFieldArityTest, GivenArity_WhenToJson_ThenEveryKey)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   using tag_t = TypeParam;
   using agg_t = typename fields_of<tag_t::value>::type;
   agg_t obj{};
@@ -472,8 +442,7 @@ TYPED_TEST (LumexFieldArityTest, GivenArity_WhenToJson_ThenEveryKey)
   EXPECT_EQ (j.size (), tag_t::value);
   check_json_fields (j, std::make_index_sequence<tag_t::value>{});
 #else
-  GTEST_SKIP () << "names_as_array and to_json need __cplusplus "
-                   ">= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 

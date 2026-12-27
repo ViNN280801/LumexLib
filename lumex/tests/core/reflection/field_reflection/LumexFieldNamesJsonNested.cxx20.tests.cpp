@@ -30,11 +30,8 @@
 //
 // The recursion of to_json into nested aggregates whose names the compiler
 // supplies (C++20): no registration anywhere, or a registration on one level
-// and the compiler's names on the next. The library has the compiler's names
-// only when __cplusplus is at least 202002L (GCC 8 reports 201709L at
-// -std=c++2a), so the tests skip below it. Built when
-// LUMEX_WITH_FIELD_REFLECTION is ON; the macro gates the body as in the other
-// field-reflection files.
+// and the compiler's names on the next. Skip only when automatic names
+// are unavailable.
 #if defined(LUMEX_WITH_FIELD_REFLECTION)
 
 #include <string>
@@ -84,7 +81,7 @@ struct AutoHoldsRegistered
 TEST (LumexFieldNamesJsonNestedTest,
       GivenNothingRegistered_WhenToJson_ThenCompilerNamesAtEveryLevel)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   AutoOuter value;
   value.inner.a = 1;
   value.inner.b = "x";
@@ -96,35 +93,35 @@ TEST (LumexFieldNamesJsonNestedTest,
   EXPECT_EQ (j.dump (), "{\"c\":3,\"inner\":{\"a\":1,\"b\":\"x\"},"
                         "\"list\":[{\"a\":2,\"b\":\"y\"}]}");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesJsonNestedTest,
       GivenRegisteredHoldingUnregistered_WhenToJson_ThenEachUsesItsSource)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   AutoInRegistered value = { { 1, 2 }, { 3, "z" } };
   nlohmann::json const j
       = lumex::core::reflection::field_reflection::to_json (value);
   EXPECT_EQ (j.dump (),
              "{\"inner\":{\"a\":3,\"b\":\"z\"},\"point\":{\"x\":1,\"y\":2}}");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
 TEST (LumexFieldNamesJsonNestedTest,
       GivenUnregisteredHoldingRegistered_WhenToJson_ThenEachUsesItsSource)
 {
-#if __cplusplus >= 202002L
+#if LUMEX_FIELD_REFLECTION_HAS_NAMES
   AutoHoldsRegistered value = { { 3, "z" }, { 1, 2 } };
   nlohmann::json const j
       = lumex::core::reflection::field_reflection::to_json (value);
   EXPECT_EQ (j.dump (),
              "{\"inner\":{\"a\":3,\"b\":\"z\"},\"point\":{\"x\":1,\"y\":2}}");
 #else
-  GTEST_SKIP () << "the compiler's names need __cplusplus >= 202002L";
+  GTEST_SKIP () << "The compiler does not provide automatic field names";
 #endif
 }
 
