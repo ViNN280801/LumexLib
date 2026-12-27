@@ -45,7 +45,9 @@
 // -Weverything) reports on a table of aggregates and on LaTeX in comments.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wpadded"
+#if __has_warning("-Wunsafe-buffer-usage")
 #pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
 #pragma clang diagnostic ignored "-Wdocumentation"
 #pragma clang diagnostic ignored "-Wdocumentation-unknown-command"
 #if __has_warning("-Wdeprecated-redundant-constexpr-static-def")
@@ -73,7 +75,8 @@
  * Sources: the SI Brochure, 9th edition 2019, version 4.01 (June 2026), for
  * the international symbols; GOST 8.417-2024 "State system for ensuring the
  * uniformity of measurements. Units of quantities" (tables 1, 3, 5, 6, 7 and
- * 8, annex G) for the Russian symbols and the units of the standard; NIST
+ * 8, annex G, with corrections in IUS 5-2025 and 9-2025) for the Russian
+ * symbols and the units of the standard. NIST
  * Special Publication 811 (2008), Appendix B.8, for the CGS and other old
  * units; the 10th CGPM (1954), Resolution 4, for the standard atmosphere.
  *
@@ -1433,12 +1436,12 @@ constexpr std::size_t prefix_count = 24;
    * Conventional definition: 13595.1 kg/m^3 times 9.80665 m/s^2 times 1 mm =
    * 133.322387415 Pa exactly. The table of the standard rounds it to 133.3224
    * Pa. It is not the torr (101325/760 Pa), which is 1.4e-7 smaller in
-   * relative terms. The Russian alias is the form printed in the online text
-   * of table 7 (input only).
+   * relative terms. The Russian symbol follows the correction to table 7
+   * of GOST 8.417-2024 (IUS 5-2025).
    */ \
   X (millimetre_of_mercury, mechanics, pressure, temporary, non_si, \
      LUMEX_UNITS_SYMBOL ("mm Hg"), \
-     LUMEX_UNITS_SYMBOL ("\xD0\xBC" "\xD0\xBC" " \xD1\x80" "\xD1\x82" ". \xD1\x81" "\xD1\x82" "." /* U+043C U+043C   U+0440 U+0442 .  U+0441 U+0442 . */), \
+     LUMEX_UNITS_SYMBOL ("\xD0\xBC" "\xD0\xBC" " \xD1\x80" "\xD1\x82" ".\xD1\x81" "\xD1\x82" "." /* U+043C U+043C   U+0440 U+0442 . U+0441 U+0442 . */), \
      LUMEX_UNITS_DIMENSION (-1, 1, -2, 0, 0, 0, 0), \
      LUMEX_UNITS_SCALE (-8, 26664477483, 2, 0), \
      LUMEX_UNITS_NO_OFFSET, \
@@ -1634,7 +1637,7 @@ constexpr std::size_t prefix_count = 24;
    */ \
   X (millimetre_of_water, mechanics, pressure, annex, non_si, \
      LUMEX_UNITS_BARE_SYMBOL ("mm H\xE2\x82\x82" "O" /* mm H U+2082 SUBSCRIPT TWO O */), \
-     LUMEX_UNITS_BARE_SYMBOL ("\xD0\xBC" "\xD0\xBC" " \xD0\xB2" "\xD0\xBE" "\xD0\xB4" ". \xD1\x81" "\xD1\x82" "." /* U+043C U+043C   U+0432 U+043E U+0434 .  U+0441 U+0442 . */), \
+     LUMEX_UNITS_BARE_SYMBOL ("\xD0\xBC" "\xD0\xBC" " \xD0\xB2" "\xD0\xBE" "\xD0\xB4" ".\xD1\x81" "\xD1\x82" "." /* U+043C U+043C   U+0432 U+043E U+0434 . U+0441 U+0442 . */), \
      LUMEX_UNITS_DIMENSION (-1, 1, -2, 0, 0, 0, 0), \
      LUMEX_UNITS_SCALE (-4, 196133, 2, 0), \
      LUMEX_UNITS_NO_OFFSET, \
@@ -2051,7 +2054,9 @@ constexpr std::size_t prefix_count = 24;
   X (gauss, international, LUMEX_UNITS_SYMBOL ("G")) \
   X (gilbert, international, LUMEX_UNITS_BARE_SYMBOL ("Gi")) \
   X (micron, international, LUMEX_UNITS_SYMBOL ("\xCE\xBC" /* U+03BC GREEK SMALL LETTER MU */)) \
-  X (standard_atmosphere, russian, LUMEX_UNITS_SYMBOL ("\xD0\xB0" "\xD1\x82" "\xD0\xBC" /* U+0430 U+0442 U+043C */))
+  X (standard_atmosphere, russian, LUMEX_UNITS_SYMBOL ("\xD0\xB0" "\xD1\x82" "\xD0\xBC" /* U+0430 U+0442 U+043C */)) \
+  X (millimetre_of_mercury, russian, LUMEX_UNITS_SYMBOL ("\xD0\xBC" "\xD0\xBC" " \xD1\x80" "\xD1\x82" ". \xD1\x81" "\xD1\x82" "." /* U+043C U+043C   U+0440 U+0442 .  U+0441 U+0442 . */)) \
+  X (millimetre_of_water, russian, LUMEX_UNITS_BARE_SYMBOL ("\xD0\xBC" "\xD0\xBC" " \xD0\xB2" "\xD0\xBE" "\xD0\xB4" ". \xD1\x81" "\xD1\x82" "." /* U+043C U+043C   U+0432 U+043E U+0434 .  U+0441 U+0442 . */))
 // clang-format on
 
 // clang-format off
