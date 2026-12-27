@@ -15,6 +15,56 @@
 
 Разбор кадров (SLIP, разделители, префикс длины, Modbus RTU и другие) находится в отдельном модуле `lumex/core/framing` и с транспортом не связан: кодек принимает байты, которые вернул транспорт. Если модуль `framing` собирается (`LUMEX_BUILD_FRAMING`), транспорт дополнительно дает адаптеры `framed_stream` и `framed_datagram`, которые соединяют транспорт с кодеком (раздел "Кадры").
 
+## Первый запуск с датчиком из установленного пакета
+
+Отправьте команду `MEASURE` дважды. Сначала модель датчика вернет число 42, затем оставит запрос без ответа. Оба обмена проходят в памяти, без оборудования, сетевых служб и ожидания по часам компьютера.
+
+Для запуска нужны CMake 3.18 или новее, Ninja и компилятор C++11 под ту же платформу, что и установленный пакет LumexLib. Выберите компилятор и архитектуру пакета. В нем должны быть включены `LUMEX_BUILD_TRANSPORT`, `LUMEX_BUILD_FRAMING`, `LUMEX_BUILD_PROTOCOL` и `LUMEX_TRANSPORT_WITH_TESTING`. Если CMake укажет на недостающую опцию, включите ее при сборке **LumexLib** и заново установите библиотеку.
+
+При `LUMEX_INSTALL_EXAMPLES=ON` готовый проект лежит в `share/examples/transport/sensor` внутри пакета. Достаточно двух файлов, [CMakeLists.txt](../../examples/transport/sensor/CMakeLists.txt) и [main.cpp](../../examples/transport/sensor/main.cpp). Если в пакете нет примеров, скопируйте эти файлы в каталог `sensor` и укажите его после `-S`. Выполняйте команды в пустом рабочем каталоге, заменив значение `prefix` на корень установки LumexLib.
+
+### Linux
+
+```sh
+prefix=/opt/LumexLib
+cmake -S "$prefix/share/examples/transport/sensor" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix"
+cmake --build build --parallel --target sensor
+./build/sensor
+```
+
+### Windows
+
+Для пакета MSVC откройте Developer PowerShell для нужной архитектуры. Добавьте каталог с DLL в `PATH` текущего сеанса.
+
+```powershell
+$prefix = 'C:\LumexLib'
+$env:PATH = "$prefix\bin;$env:PATH"
+cmake -S "$prefix/share/examples/transport/sensor" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$prefix"
+cmake --build build --parallel --target sensor
+.\build\sensor.exe
+```
+
+### Проверка результата
+
+При успехе программа завершается с кодом 0 и печатает две строки.
+
+```text
+MEASURE: 42
+MEASURE: timeout
+```
+
+Если CMake не нашел пакет, укажите вместо `CMAKE_PREFIX_PATH` параметр `-DLumexLib_DIR=...` с каталогом, где лежит `LumexLibConfig.cmake`.
+
+### Как устроен обмен
+
+Проект вызывает `find_package(LumexLib CONFIG REQUIRED)` и подключает цель `lumex::transport`. Она передает клиенту зависимости и пути к заголовкам. `lumex/applied/transport/LumexTransport` дает клиент и симулятор, `lumex/core/protocol/LumexProtocol` описывает команду и однобайтовый ответ, а `lumex/core/framing/LumexFraming` дает кодек SLIP для выделения кадров в потоке.
+
+1. `make_mock_stream(context.get_executor(), mock_options)` создает две стороны обмена. Клиент получает открытый поток `mock.stream`, а `device_simulator` через `mock.control` принимает запросы и отправляет ответы. Исполнитель `context.get_executor()` ставит обработчики в очередь `io_context`.
+2. `clock.source()` задает одни виртуальные часы для потока и таймеров диалога. Симулятор получает те же часы. Вызов `run_until` выполняет готовые обработчики и переводит часы к следующему событию.
+3. `set_reply` задает значение 42 для первого вызова `client.MEASURE`. Перед вторым вызовом `set_behavior(behavior::silent())` отключает обработку запроса. Программа проверяет, что симулятор пропустил запрос и клиент получил `protocol_errc::timeout` через 100 мс. На каждый вызов отведено 200 мс виртуального времени. Если обработчик так и не вызван, программа завершится с ошибкой.
+
+В [расширенном примере симулятора](../../examples/protocol/example_protocol_simulator.cpp) показаны собственные обработчики команд, состояние устройства, повторные попытки и обмен датаграммами.
+
 ## Сборка
 
 | Опция | По умолчанию | Назначение |
