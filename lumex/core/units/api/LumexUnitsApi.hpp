@@ -999,17 +999,18 @@ big_shift_left (big_t &value, int bits) LUMEX_NOEXCEPT
     }
   big_t result;
   result.overflow = false;
-  result.size = value.size + whole + 1;
-  for (int index = 0; index < result.size; ++index)
+  result.size = value.size + whole;
+  for (int index = 0; index < whole; ++index)
     result.limb[index] = 0;
+  std::uint32_t carry = 0;
   for (int index = 0; index < value.size; ++index)
     {
       std::uint64_t const moved
           = static_cast<std::uint64_t> (value.limb[index]) << part;
-      result.limb[index + whole] |= static_cast<std::uint32_t> (moved);
-      result.limb[index + whole + 1]
-          |= static_cast<std::uint32_t> (moved >> 32);
+      result.limb[index + whole] = static_cast<std::uint32_t> (moved) | carry;
+      carry = static_cast<std::uint32_t> (moved >> 32);
     }
+  result.limb[result.size++] = carry;
   while (result.size > 0 && result.limb[result.size - 1] == 0)
     --result.size;
   value = result;
