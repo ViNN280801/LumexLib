@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <system_error>
 #include <type_traits>
@@ -27,6 +28,56 @@ namespace devices
 {
 namespace field = lumex::core::protocol::field;
 namespace dsl = lumex::core::protocol::dsl;
+
+// All explicit timings in these tables are positive. Zero means that the
+// row must omit the option, even if its run-time value would also be zero.
+struct timing_t
+{
+  std::uint32_t timeout_ms;
+  std::uint32_t retries;
+  std::uint32_t stream_interval_ms;
+};
+
+using timings_t = std::map<std::string, timing_t>;
+
+inline timings_t::value_type
+timeout (char const *row, std::uint32_t ms, std::uint32_t retries = 0)
+{
+  return { row, timing_t{ ms, retries, 0 } };
+}
+
+inline timings_t::value_type
+stream (char const *row, std::uint32_t ms)
+{
+  return { row, timing_t{ 0, 0, ms } };
+}
+
+/// Check the effective table after row replacements, including inherited
+/// rows. Rows absent from the reference must have no timing options.
+template <typename P>
+void
+expect_timings (timings_t expected)
+{
+  SCOPED_TRACE (P::protocol_name ());
+  for (auto const &entry : dsl::command_entries<P> ())
+    {
+      SCOPED_TRACE (entry.identifier);
+      auto const found = expected.find (entry.identifier);
+      timing_t const timing
+          = found == expected.end () ? timing_t{} : found->second;
+      if (found != expected.end ())
+        expected.erase (found);
+      auto const &options = entry.options;
+      EXPECT_EQ (timing.timeout_ms != 0, options.has_timeout);
+      EXPECT_EQ (timing.timeout_ms, options.timeout_ms);
+      EXPECT_EQ (timing.retries != 0, options.has_retries);
+      EXPECT_EQ (timing.retries, options.retries);
+      EXPECT_EQ (timing.stream_interval_ms != 0, options.has_stream);
+      EXPECT_EQ (timing.stream_interval_ms, options.stream_interval_ms);
+    }
+  for (auto const &missing : expected)
+    ADD_FAILURE () << "Missing timed row " << missing.first;
+}
 
 /// What a dispatch visitor saw: the row, the call and the message encoded
 /// again from the value it got.
