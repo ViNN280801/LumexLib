@@ -1,6 +1,49 @@
 # Atomic shared pointer benchmarks
 
-How LumexLib's `atomic_shared_ptr` behaves under contention, compared with the standard library's `std::atomic<std::shared_ptr<T>>`, measured with the method the author used for his libc++ implementation of `std::atomic<std::shared_ptr<T>>` (llvm-project pull request 194215). Every number is a ratio to `std::atomic<std::uint64_t>::compare_exchange_strong` timed in the same process, with the same threads, right before; a ratio of 10 means ten times the cost of one contended 64-bit compare-exchange.
+The shared-pointer benchmark measures `load`, `store`, `exchange` and `compare_exchange_strong` against a 64-bit compare-exchange loop. The method follows the [libc++ experiment](#the-libc-implementation-reference). Each ratio uses the baseline from the same process, implementation block and thread count. A ratio of 10 means ten times the cost of a baseline operation.
+
+The C++20 common name `atomic_shared_ptr<int>` selects the lock-free box when available and enabled, otherwise the lock-based engine. The std-backed wrapper has a separate explicit name. The [series table](#what-is-compared) lists the paths used to identify them.
+
+## Lock-free box sweep on two cores
+
+The [tables](results/box/box_benchmark.md) and [CSV](results/box/box_benchmark.csv) cover 100 processes with eight series over `std::shared_ptr<int>`. In this build `lumex_default` and `lumex_lock_free` instantiate the same C++20 box with immediate reclamation. Their separate measurements help assess run-to-run variation. The `lumex_lock_free_deferred` series changes the reclamation policy. The `lumex_std_backed` series uses the explicit wrapper around the standard library's atomic type.
+
+The Release build used GCC 13.2 and libstdc++ 13 on a shared Linux x86-64 desktop. All processes inherited an affinity mask allowing one logical CPU on each of two physical cores. Workers could migrate between those CPUs. Each process warmed up with the two-thread baseline for 300 ms, then requested 40 ms windows with one thread on a private object and one or two threads on a shared object. Pauses between processes were 0.2 s.
+
+Only the two-thread point involves contention. The short pauses allow little cooling, and other work can interrupt the workers. These results cover a small number of active records. They cannot establish scaling to more cores, the cost of scanning a large pool after high concurrency, or a before-and-after speedup. The older sweeps used different builds, thread counts, windows and pauses.
+
+![Box sweep baseline](results/box/box_benchmark_baseline.svg)
+
+![Box sweep load](results/box/box_benchmark_load.svg)
+
+![Box sweep compare-exchange](results/box/box_benchmark_compare_exchange_strong.svg)
+
+See also [store](results/box/box_benchmark_store.svg), [exchange](results/box/box_benchmark_exchange.svg), [reader loads](results/box/box_benchmark_load_one_writer.svg), [writer stores](results/box/box_benchmark_one_writer_stores.svg) and [uncontended operations](results/box/box_benchmark_uncontended.svg).
+
+### Reproducing the two-core run
+
+Use the Release build from [Running](#running). Add `-DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON` to the CMake configure command to omit the unused Boost series. Select two allowed logical CPUs on different physical cores with `lscpu -e=CPU,CORE,SOCKET` and adjust `cpus` and the description of the environment for your system. Check that `--list` shows all eight series and the intended paths. Keep the complete run data in the build directory. The last two commands generate the report with a short summary of the conditions.
+
+```sh
+cpus=2,4
+exe=build-bench/bin/LumexAtomicBenchmark
+out=build-bench/box
+series=lumex_lock_based_cxx11,lumex_lock_based,lumex_lock_free_cxx11,lumex_lock_free,lumex_lock_free_deferred,lumex_default,lumex_std_backed,std
+"$exe" --list --scenario shared --series "$series"
+mkdir -p "$out/report"
+taskset -c "$cpus" python3 benchmarks/atomic/run_benchmark.py \
+    --exe "$exe" --scenario shared --series "$series" --threads 1,2 \
+    --repetitions 100 --warmup-ms 300 --duration-ms 40 --settle-seconds 0.2 \
+    --name box_benchmark --raw-csv "$out/raw.csv" --out-dir "$out" --no-plot
+awk 'BEGIN{print "# conditions=Linux x86-64, shared desktop, two physical cores"}
+     !/^#/ || /^# (scenario|compiler|library|build|repetitions|settle_seconds|duration_ms|warmup_ms|implementation)=/' \
+    "$out/box_benchmark.csv" > "$out/report/box_benchmark.csv"
+python3 benchmarks/atomic/plot_results.py "$out/report/box_benchmark.csv"
+```
+
+## Historical Linux sweep before the box engine
+
+These charts show the four implementations available in the earlier build. The series marked **std-backed, C++20 (legacy)** wrapped `std::atomic<std::shared_ptr<int>>`. It selected `std_backed_std_wait`. The Linux and MSVC archives now use the key `lumex_std_backed` for this series. All measurements are unchanged.
 
 ![Baseline](results/atomic_benchmark_baseline.svg)
 
@@ -16,7 +59,7 @@ How LumexLib's `atomic_shared_ptr` behaves under contention, compared with the s
 
 The split-count engine, the weak pointers, the read-heavy run and the destruction latency are in [their own section](#the-split-count-engine). The numbers behind the charts: [results/atomic_benchmark.md](results/atomic_benchmark.md) (medians and quartiles: [results/atomic_benchmark.csv](results/atomic_benchmark.csv)).
 
-In short, on the machine below: under contention LumexLib's lock-based implementation grows much more slowly than libstdc++ 13's `std::atomic<std::shared_ptr<T>>`; at 20 threads it costs 2.8-3.5 times less for `load ()`, 2.4-2.9 times less for `compare_exchange_strong ()`, 2.0-2.3 times less for `exchange ()` and 1.6-1.8 times less for `store ()`. libstdc++ wins `store ()` with 2 to 6 threads. Uncontended, all four implementations cost 17-22 ns for `load ()`, `store ()` and `exchange ()`, and the lock-based compare-exchange is cheaper (44-47 ns against 57 ns). LumexLib's default selection at C++20, which wraps libstdc++'s type, measures the same as libstdc++ itself.
+For the thread counts, run conditions and ratios of this historical sweep, see [Machine and build of these results](#machine-and-build-of-these-results).
 
 ## What is compared
 
@@ -24,32 +67,30 @@ In short, on the machine below: under contention LumexLib's lock-based implement
 | --- | --- | --- |
 | LumexLib lock-based, C++11 | `atomic_shared_ptr_lock_based<int>` in a translation unit built at C++11, sleeping on the striped wait table | `lock_based_table_wait` |
 | LumexLib lock-based, C++20 | the same class at C++20, sleeping in `std::atomic::wait` | `lock_based_std_wait` |
-| LumexLib lock-free, C++11 | `atomic_shared_ptr_lock_free<int>`: the hazard-protected box engine, the replaced value destroyed immediately (the default policy) | `lock_free_table_wait` |
+| LumexLib lock-free, C++11 | `atomic_shared_ptr_lock_free<int>`: the hazard-protected box engine, the writer tries to reclaim the replaced box immediately and retires it if protected | `lock_free_table_wait` |
 | LumexLib lock-free, C++20 | the same class at C++20 | `lock_free_std_wait` |
 | LumexLib lock-free, C++20, deferred | `atomic_shared_ptr_lock_free<int, reclaim::deferred>`: the replaced box is retired, a pass of the hazard domain destroys it later | `lock_free_deferred_std_wait` |
-| LumexLib common name, C++20 | `atomic_shared_ptr<int>` with nothing forced: the lock-free engine where the build has it (a `static_assert` in the unit checks it), the lock-based one otherwise | `common_std_wait` |
+| LumexLib common name, C++20 | `atomic_shared_ptr<int>` with nothing forced. A `static_assert` checks the selected engine | `common_std_wait` |
 | LumexLib std-backed, C++20 | `atomic_shared_ptr_std_backed<int>`: the wrapper of the standard library's `std::atomic<std::shared_ptr<T>>` with a conforming `wait`; it was the C++20 default before the lock-free engine and is an explicit name now | `std_backed_std_wait` |
 | std::atomic, libstdc++ 13 | `std::atomic<std::shared_ptr<int>>` of the standard library | - |
 | boost::atomic_shared_ptr | only when CMake finds Boost: a spinlock around a `boost::shared_ptr` (another smart pointer family, a lock-based competitor, not a lock-free one) | `boost` |
 
-The harness checks which implementation each series measured: the units fail to compile when a forcing switch did not take effect, `--list` prints the selected inline namespace of every series, and `run_benchmark.py` stops when a LumexLib series measured something else.
-
-Not measured here:
+Each implementation unit records its selected path. Run `LumexAtomicBenchmark --list` to check the labels, paths, language modes and lock-free flags. The driver checks the common name and engine selection before timing.
 
 - **The libc++ lock-free method.** It works on libc++'s own control block and cannot run over another library's `std::shared_ptr` (see `lumex/core/atomic/README.md`); the lock-free series above is a different algorithm, the hazard-protected box. The author's measurements of the two libc++ methods are summarized [below](#the-libc-implementation-reference) for reference. Folly, just::thread and Daniel Anderson's repository are not offline-buildable and are not measured.
-- **The MSVC STL** is a separate series, on another machine: [MSVC STL](#msvc-stl). The `std` series there is MSVC's `std::atomic<std::shared_ptr<T>>`.
+- **The MSVC STL** was measured separately in the [historical Windows sweep](#msvc-stl).
 
 ## Method
 
-- **Operations**, as in the libc++ benchmark: `load ()`; `store ()` of the same value every time; `exchange ()` of the same value; and `load (relaxed)` followed by `compare_exchange_strong ()` towards the other of two values, the client pattern that exposed the livelock of the libc++ lock-free method. A fifth, `load_one_writer`: one thread stores alternating values in a loop while all the others `load ()` (the readers-heavy pattern in which the libc++ double-width method crashed); the time is per load of a reader.
-- **Contention**: 1, 2, 4, 6, ..., 20 threads on one shared object (1 and every even count up to the logical CPUs), plus an uncontended run: one thread on an object of its own.
-- **One measurement**: the threads start together, run the operation for 100 ms and stop together; the result is the wall time per operation and thread, the figure Google Benchmark reports for `Threads (N)->UseRealTime ()`.
-- **Normalization**: every block (one implementation at one thread count) starts with the baseline loop of the libc++ benchmark, `std::atomic<std::uint64_t>` `load (relaxed)` + `compare_exchange_strong` on one shared word with the same threads; each operation of the block is divided by it. Raw nanoseconds are only compared within one process.
-- **Interleaving**: all four implementations live in one executable (LumexLib's inline ABI namespaces keep its selections apart), and at every thread count they take turns, starting with a different one in every repetition, instead of running as blocks.
-- **Repetitions**: 100 runs of the program, a 30 s pause before every run but the first; the tables give the median of the per-run ratios with the 25th and 75th percentiles.
-- **Checks**: after every measurement the two values the threads passed around must hold their own reference only, so an implementation that leaks a reference fails the run instead of producing a number.
+- **Operations.** `load`, repeated `store` and `exchange` of the same value, and a relaxed load followed by a strong compare-exchange towards the other of two values. The current harness also measures the load and store pair on a private object. In the read-heavy case one writer alternates values while the other threads load. `load_one_writer` measures the readers and `one_writer_stores` the writer. With one thread they run in separate windows.
+- **Contention.** Each process measures one thread on a private object and then the selected thread counts on a shared object. The one-thread point on the shared-object charts has no competition.
+- **One measurement.** Workers start on a common signal. The controller requests a stop after the measurement window. The harness uses `std::chrono::steady_clock` to record elapsed time, and divides the sum of worker times by the operation count. The read-heavy case uses mean worker time for the writer and multiplies it by the number of readers for the reader result.
+- **Normalization.** Before each block the same number of threads run a relaxed load and a strong compare-exchange on one shared `std::atomic<std::uint64_t>`. Each ratio divides a time per operation by the time per baseline operation in that block.
+- **Interleaving.** The executable contains all selected series. Each repetition rotates the starting series, and each successive shared thread count advances the rotation once more.
+- **Repetitions.** Each run starts a fresh process. The tables report the median of the per-run ratios and the 25th and 75th percentiles.
+- **Checks.** After every measurement the two values the threads passed around must hold their own reference only, so an implementation that leaks a reference fails the run instead of producing a number.
 
-Two differences from the libc++ runner, both consequences of having every implementation in one process: the implementations alternate per block instead of per process, and each block has its own baseline instead of one per process. The baseline chart shows how much the machine drifted between the blocks: its lines should overlap.
+The baseline charts give the measured cost of the same code before each series. Their spread helps assess how much conditions changed between blocks. Hardware, scheduling and the choice of measurement windows can all affect the ratios.
 
 ## Running
 
@@ -59,11 +100,11 @@ cmake --build build-bench --target LumexAtomicBenchmark
 python benchmarks/atomic/run_benchmark.py --exe build-bench/bin/LumexAtomicBenchmark --quick --out-dir build-bench/atomic-quick
 ```
 
-`--quick` (3 runs, no pause, 20 ms windows) checks the setup in a few seconds; its numbers are not results, so it writes into the build directory (`--out-dir`) and leaves the committed `results/` alone. Without it the sweep uses the defaults above and takes about an hour and a half on 20 hardware threads. `run_benchmark.py` writes `results/atomic_benchmark.csv` and calls `plot_results.py`, which needs only the Python standard library and writes the SVG charts and the Markdown table next to the CSV. The target `LumexAtomicBenchmarkRun` does all of it and rewrites `results/`. Other options: `--scenario shared|weak|destroy` (the split-count section: weak pointers, destruction latency; `--name` sets the stem of the result files), `--repetitions`, `--settle-seconds`, `--duration-ms`, `--threads 1,2,4,8`, `--raw-csv FILE` (every row of every run).
+Use `--quick` for a smoke run of three repetitions with 20 ms windows and no pauses. The default sweep uses 100 repetitions with 30 s pauses and 100 ms windows. Thread counts start at one, then cover every even count and the logical CPU count. The default output directory is `results/`. The target `LumexAtomicBenchmarkRun` also writes there. Use `--out-dir` for a separate run and `--raw-csv FILE` to retain every observation. The scripts use only the Python standard library.
 
 ## The lock-free engine: a reduced run
 
-The charts and tables above are the full sweep of 2026-10-03 (100 runs), made before the lock-free engine existed; their "LumexLib default, C++20" series is what `atomic_shared_ptr_std_backed` is now. The lock-free engine and the new operation were measured with a reduced run (7 runs, 3 s pauses, 100 ms windows, threads 1, 2, 4, 8, 12, 16, 20, the same machine and GCC 13.2 as above, `python benchmarks/atomic/run_benchmark.py --repetitions 7 --settle-seconds 3 --threads 1,2,4,8,12,16,20`): the data is in [results/lock_free_reduced/](results/lock_free_reduced/atomic_benchmark.md), the CSV next to it. Reduced means fewer repetitions, and the machine was shared with the builds of other jobs (load average 8.5 at the start and 16.4 at the end, the benchmark's own threads included): read it as a measurement of the order of magnitude, not as a result with the confidence of the full sweep. Ratios to the uint64 compare-exchange at 2 / 8 / 20 threads (medians; lower is better), and nanoseconds uncontended:
+This earlier run used the original full scan of all hazard slots. The [reduced sweep](results/lock_free_reduced/atomic_benchmark.md) included seven runs with 3 s pauses, 100 ms windows and 1, 2, 4, 8, 12, 16 or 20 threads. It used the same machine and GCC 13.2 as the historical Linux sweep. Reduced means fewer repetitions, and the machine was shared with the builds of other jobs (load average 8.5 at the start and 16.4 at the end, the benchmark's own threads included): read it as a measurement of the order of magnitude, not as a result with the confidence of the full sweep. Ratios to the uint64 compare-exchange at 2 / 8 / 20 threads (medians; lower is better), and nanoseconds uncontended:
 
 | Operation | lock-based C++20 | lock-free C++20 (immediate) | lock-free C++20 (deferred) | std-backed C++20 | boost (spinlock) | uncontended ns: lock-based / lock-free / deferred / std-backed |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -76,12 +117,12 @@ The charts and tables above are the full sweep of 2026-10-03 (100 runs), made be
 What it shows:
 
 - **Scaling.** The lock-free engine's `load ()` stays at 2.0-2.3 times the baseline from 2 to 20 threads, against 10.5 for the lock-based engine and 31 for the standard library's type; at 20 threads `store ()` costs 3.9 against 11.9 and 18.4, `exchange ()` 5.8 against 11.9 and 21.9, `compare_exchange_strong ()` 8.5 against 27.3 and 57.5. The lock-free `compare_exchange_strong ()` and `store ()` are the first to beat the lock-based engine, from 4 threads on.
-- **Price.** Uncontended, a replacing operation allocates a box and scans the hazard slots for it: `store ()` 45 ns against 19 ns lock-based, `exchange ()` 53 against 18, `compare_exchange_strong ()` 74 against 44, `load ()` 20 against 17. The scan reads every hazard slot ever created (about 160 here after the 20-thread blocks, one cache line each), which is why the immediate policy costs more than a plain lock uncontended but nothing like what the lock costs under contention.
-- **Immediate against deferred.** The deferred policy is not cheaper: uncontended it is slower (`store ()` 65 ns against 45 ns, `exchange ()` 73 against 53), because retiring costs more than scanning one address, and at 8 to 20 threads the two agree within 15 %. The deferred policy also lets up to `max (1000, 2 * R) - 1 + R` replaced values live on. The immediate scan is therefore not too slow, and the common names pick the lock-free engine with the immediate policy.
+- **Price.** Uncontended median costs, in ns, for immediate reclamation against the lock-based implementation were 45 against 19 for `store`, 53 against 18 for `exchange`, 74 against 44 for `compare_exchange_strong` and 20 against 17 for `load`. This version scanned every hazard slot ever created.
+- **Immediate against deferred.** Uncontended, the deferred policy took 65 ns against 45 ns for `store` and 73 against 53 for `exchange`. These measurements predate the change to skip idle hazard records.
 - **Boost.** `boost::atomic_shared_ptr` is a spinlock and, for this short critical section on this machine, it is the fastest series for `load ()` (0.9-1.1 times the baseline at 20 threads) and for the readers-heavy pattern; the lock-free engine is within two times of it for `load ()` and loses to it on every replacing operation. Neither is wait-free; a preempted lock holder is not a problem the benchmark can show.
 - **Readers with one writer.** No series crashes or hangs (the libc++ double-width method did); the lock-free engine's reader time at 8 to 20 threads, 2.1, is the same as without the writer.
 
-The charts of the reduced run, in the same form as the charts of the full sweep above, one per operation with the ratios to the uint64 compare-exchange of the same block (nine series: the lock-based and the lock-free engine at C++11 and at C++20, the lock-free engine with the deferred policy, the common name, the std-backed wrapper, libstdc++ 13 and Boost). The files carry the `lock_free_reduced_` prefix so the Doxygen image names stay unique: `python benchmarks/atomic/plot_results.py --prefix lock_free_reduced_ benchmarks/atomic/results/lock_free_reduced/atomic_benchmark.csv` writes them from the CSV, and the same Markdown table next to it.
+The reduced sweep includes the eight `std::shared_ptr` series and Boost. To regenerate the charts and table, run `python benchmarks/atomic/plot_results.py --prefix lock_free_reduced_ benchmarks/atomic/results/lock_free_reduced/atomic_benchmark.csv`.
 
 ![Baseline of the reduced run](results/lock_free_reduced/lock_free_reduced_atomic_benchmark_baseline.svg)
 
@@ -123,7 +164,7 @@ Each series is a class in an inline namespace that names its way of sleeping (`s
 
 ### Method deltas
 
-The method of the sections above (baseline loop per block, interleaving, 100 ms windows, medians and quartiles, the leak check) is unchanged. Added:
+This sweep used the same baseline loop per block, interleaving, medians, quartiles and leak check, with 100 ms windows. The following details are specific to this run.
 
 - **New rows.** `one_writer_stores`: the writer's side of `load_one_writer` (one thread stores alternating values while the others load; the loads of the readers are `load_one_writer`; at one thread the thread loads or stores alone). `load_store`: one `load ()` and one `store ()` of the same value per iteration, on one thread. `weak_load` and `weak_load_lock`: `load ()` of a weak atomic, and `load ()` followed by `weak_ptr::lock ()`. Destruction latency: a thread replaces the value 20000 times with a new object that has a deleter; the latency of an object is the time from the start of the replacing store to the run of its deleter; with 4 threads the other three load in a loop, so the last owner can be a reader.
 - **Cycles.** For one thread the user-mode cycles and instructions of the timed loop are read with `perf_event_open` (`PERF_COUNT_HW_CPU_CYCLES`, `_INSTRUCTIONS`, the calling thread, user mode) and divided by the operations. The core clock is not fixed (governor `powersave`), so cycles and nanoseconds do not convert by a constant.
@@ -534,7 +575,7 @@ The reserve is lower at every thread count in both builds (1 to 10 %), so the ga
 
 ## Machine and build of these results
 
-This section describes the full sweep of 2026-10-03 (the first charts above); the machine and build of the split-count sweep of 2026-10-13 are under [The split-count engine](#machine-and-build).
+This section describes the historical Linux sweep before the box engine. The [split-count sweep](#machine-and-build) has its own record of the machine and build.
 
 | | |
 | --- | --- |
@@ -545,13 +586,13 @@ This section describes the full sweep of 2026-10-03 (the first charts above); th
 | Run | 2026-10-03, 100 runs, 30 s pauses, 100 ms windows, 91 minutes |
 | Load | An interactive desktop session ran throughout (KDE on X11 over xrdp; `kwin_x11` used about 70 % of one CPU). Load average 9.5 at the start (sanitizer runs had ended a minute before) and 12.0 / 10.5 / 10.1 at the end, the benchmark's own threads included. |
 
-The baseline rows agree within 3 % at every thread count (0.97 to 1.03 of their mean, table in [results/atomic_benchmark.md](results/atomic_benchmark.md)): the machine did not drift between the blocks, so the ratios are comparable across the series.
+The baseline rows agree within 3 % at every thread count (0.97 to 1.03 of their mean, table in [results/atomic_benchmark.md](results/atomic_benchmark.md)).
 
 ## Reading the results
 
 Ratios to the baseline at 1 / 4 / 8 / 20 threads (medians; lower is better):
 
-| Operation | LumexLib lock-based, C++11 | LumexLib lock-based, C++20 | LumexLib default, C++20 | std::atomic, libstdc++ 13 |
+| Operation | LumexLib lock-based, C++11 | LumexLib lock-based, C++20 | LumexLib std-backed, C++20 (legacy) | std::atomic, libstdc++ 13 |
 | --- | ---: | ---: | ---: | ---: |
 | `load ()` | 2.5 / 3.7 / 4.9 / 8.0 | 2.2 / 4.2 / 6.0 / 10.1 | 2.2 / 7.4 / 14.5 / 27.5 | 2.2 / 7.2 / 14.9 / 28.1 |
 | `store ()` | 2.9 / 5.5 / 7.4 / 10.4 | 2.4 / 5.8 / 7.8 / 11.6 | 2.6 / 2.7 / 7.9 / 17.2 | 2.6 / 2.8 / 9.1 / 18.8 |
@@ -562,7 +603,7 @@ Ratios to the baseline at 1 / 4 / 8 / 20 threads (medians; lower is better):
 - **Losses.** `store ()` with 2 to 6 threads: libstdc++ stays at 2.6-2.8 up to 4 threads, where the lock-based implementation needs 3.3-5.8, and it is still slightly cheaper at 6 threads (6.2 against 6.7-7.1); from 8 threads on the lock-based implementation is cheaper. `load ()` and `exchange ()` are even at 2 threads.
 - **Uncontended**, in nanoseconds: `load ()` 18.7 / 16.8 / 17.1 / 17.1, `store ()` 22.1 / 18.5 / 19.6 / 19.6, `exchange ()` 20.1 / 18.6 / 20.0 / 19.8, `compare_exchange_strong ()` 46.7 / 44.1 / 57.0 / 56.9 (same column order). The lock-based implementation built at C++20 is the cheapest for all four; the same code built at C++11 costs 8-20 % more for `load ()`, `store ()` and `exchange ()`. The cause was not analysed.
 - **C++11 against C++20.** Under contention the C++11 build of the lock-based implementation, which sleeps on the wait table, is cheaper than the C++20 build, which sleeps in `std::atomic::wait` (`compare_exchange_strong ()` 22.7 against 27.4 at 20 threads, `load ()` 8.0 against 10.1). The cause was not analysed either.
-- **LumexLib's default at C++20 costs nothing over the library's type.** It wraps libstdc++'s `std::atomic<std::shared_ptr<T>>`; its own `wait` uses a counter that only `notify_*` touches, so `load`, `store`, `exchange` and compare-exchange measure the same as libstdc++ itself (within the quartiles).
+- **Historical std-backed wrapper.** Its uncontended medians were 17.1 ns for `load` and 57.0 ns for `compare_exchange_strong`, compared with 17.1 ns and 56.9 ns for direct libstdc++ calls.
 - **Against the libc++ methods** (other machine and harness, table below): the lock-based compare-exchange at 20 threads (22.7-27.4) is in the range of the libc++ lock-based method (22.4); the libc++ lock-free method measured 19.5.
 
 ## The libc++ implementation (reference)
@@ -582,7 +623,7 @@ Uncontended, in nanoseconds (lock-free / lock-based): `load ()` 36.1 / 20.5, `st
 
 ## MSVC STL
 
-The same four series on Windows. The charts above stay the libstdc++ run; these are only the MSVC run. The files carry the `msvc_` prefix so the Doxygen image names stay unique (`plot_results.py --prefix msvc_ results/msvc/atomic_benchmark.csv` writes them under that name).
+These historical Windows charts cover the same four engines as the historical Linux sweep, before the box engine was available. The wrapper is marked **std-backed, C++20 (legacy)**. The C++11 source unit used C++14 mode, as shown by the recorded language value `201402`. Regenerate the charts with `plot_results.py --prefix msvc_ results/msvc/atomic_benchmark.csv`.
 
 ![Baseline](results/msvc/msvc_atomic_benchmark_baseline.svg)
 
@@ -612,29 +653,29 @@ The numbers: [results/msvc/atomic_benchmark.md](results/msvc/atomic_benchmark.md
 
 The five atomic suites were run on this build before the sweep: 2232 tests, 0 failed. `LumexAtomicSmartPtrConfigTest.GivenConstantInitialization_WhenTheObjectsAreUsed_ThenTheyWork` skips at `.cxx11` and `.cxx17` (`constinit` needs C++20) and runs at `.cxx20`.
 
-The baseline rows agree within 3 % at every thread count (0.975 to 1.021 of their mean, table in [results/msvc/atomic_benchmark.md](results/msvc/atomic_benchmark.md)): the machine did not drift between the blocks. None of the four series reports `is_lock_free`. The default series selected `std_backed_std_wait`, the C++20 lock-based series `lock_based_std_wait`.
+The baseline rows agree within 3 % at every thread count (0.975 to 1.021 of their mean, table in [results/msvc/atomic_benchmark.md](results/msvc/atomic_benchmark.md)). None of the four series reports `is_lock_free`. The historical wrapper selected `std_backed_std_wait`, the C++20 lock-based series `lock_based_std_wait`.
 
 ### Reading the results
 
 Ratios to the baseline at 1 / 4 / 8 / 20 threads (medians; lower is better):
 
-| Operation | LumexLib lock-based, C++11 | LumexLib lock-based, C++20 | LumexLib default, C++20 | std::atomic, MSVC STL |
+| Operation | LumexLib lock-based, C++14 | LumexLib lock-based, C++20 | LumexLib std-backed, C++20 (legacy) | std::atomic, MSVC STL |
 | --- | ---: | ---: | ---: | ---: |
 | `load ()` | 2.4 / 6.4 / 7.2 / 7.0 | 2.4 / 6.9 / 9.5 / 11.8 | 2.3 / 6.8 / 6.6 / 7.0 | 2.3 / 6.9 / 6.7 / 6.9 |
 | `store ()` | 2.7 / 5.4 / 7.2 / 8.4 | 2.6 / 5.5 / 7.8 / 12.0 | 2.5 / 5.6 / 7.3 / 7.9 | 2.5 / 5.8 / 7.4 / 7.7 |
 | `exchange ()` | 2.7 / 5.4 / 7.4 / 8.3 | 2.6 / 5.7 / 8.2 / 11.9 | 2.6 / 5.5 / 7.3 / 7.8 | 2.6 / 5.5 / 7.5 / 7.6 |
 | `compare_exchange_strong ()` | 6.6 / 14.6 / 16.5 / 17.4 | 6.5 / 15.1 / 20.4 / 25.9 | 6.5 / 15.2 / 16.4 / 17.7 | 6.3 / 14.7 / 16.8 / 17.1 |
 
-- **At 20 threads the MSVC STL does not blow up the way libstdc++ 13 did.** `load ()` of the MSVC STL, of LumexLib's default and of the lock-based C++11 build is 6.9-7.0, against 28.1 for libstdc++ on the other machine. `store ()` is 7.7-8.4, `exchange ()` 7.6-8.3, `compare_exchange_strong ()` 17.1-17.7. The quartiles of those three overlap. The ratios are not a comparison of the two machines: each is divided by that machine's own baseline.
+- **At 20 threads** the ratios of the MSVC STL, the historical wrapper and the C++14 lock-based build were 6.9-7.0 for `load`, 7.7-8.4 for `store`, 7.6-8.3 for `exchange` and 17.1-17.7 for `compare_exchange_strong`. Each ratio uses this machine's own baseline.
 - **The expensive series under heavy contention is the C++20 lock-based build**, which sleeps in `std::atomic::wait`: at 20 threads `load ()` 11.8, `store ()` 12.0, `exchange ()` 11.9, `compare_exchange_strong ()` 25.9. The lower quartile is wide (`load ()` 6.7-12.8 around the median 11.8), so a quarter of the runs sits with the other three and the median does not. The cause was not analysed.
 - **At 2 threads the lock-based builds are cheaper.** `load ()` 3.7-4.0 against 5.5-5.7, `store ()` 3.4 against 4.6-4.8. From 4 threads the four series are close, until the C++20 lock-based series pulls away.
 - **Uncontended**, in nanoseconds: `load ()` 26.4 / 26.1 / 25.2 / 25.1, `store ()` 29.4 / 28.5 / 27.3 / 27.3, `exchange ()` 29.3 / 28.5 / 27.5 / 27.6, `compare_exchange_strong ()` 69.8 / 70.7 / 68.1 / 66.8 (same column order). The MSVC STL is the cheapest of the four; the lock-based builds cost a few nanoseconds more. On the libstdc++ machine the lock-based compare-exchange was the cheap one.
-- **LumexLib's default at C++20 costs nothing over the MSVC STL.** It wraps `std::atomic<std::shared_ptr<T>>`; the medians stay inside each other's quartiles.
-- **Successful compare-exchanges at 20 threads:** 65 % for the C++11 lock-based build, 58 % for the C++20 lock-based build, 76 % for the default and 76 % for the MSVC STL.
+- **Historical std-backed wrapper.** Its uncontended medians were 25.2 ns for `load` and 68.1 ns for `compare_exchange_strong`, compared with 25.1 ns and 66.8 ns for direct MSVC STL calls.
+- **Successful compare-exchanges at 20 threads:** 65 % for the C++14 lock-based build, 58 % for the C++20 lock-based build, 76 % for the wrapper and 76 % for the MSVC STL.
 
 ## Windows (MSVC)
 
-Run on 2026-10-03, as recorded above. The commands below reproduce it. This run used Ninja from a normal PowerShell: `configure_msvc_vcvars()` imports the x64 toolset before `project()`, so a Developer prompt was not required for the suites or the benchmark. The binary directory was outside the source tree, and the targets built were the five suites and `LumexAtomicBenchmark`, so the `compile_commands.json` copy did not run. The consumer fixtures of the CMake cases still need that developer environment and report Skipped without it. The prompt below remains the way to get `cl` for x64 when CMake is not importing it.
+The archive reflects the earlier sources. A new run measures the series available in the current checkout.
 
 Open an **x64 Native Tools Command Prompt for VS 2022**, or a **Developer PowerShell for VS 2022** started for x64 (`Launch-VsDevShell.ps1 -Arch amd64 -HostArch amd64` from `Common7\Tools` of the Visual Studio installation; `cl` must report "for x64"), and change to the LumexLib checkout. The commands are the same in both shells. The consumer fixtures of the CMake cases need that developer environment and report Skipped without it.
 
@@ -645,7 +686,7 @@ cmake -S . -B build-msvc -G Ninja -DCMAKE_BUILD_TYPE=Release -DLUMEX_BUILD_TESTS
 cmake --build build-msvc --parallel
 ctest --test-dir build-msvc -R "^atomic\." --output-on-failure --parallel 8
 python benchmarks\atomic\run_benchmark.py --exe build-msvc\bin\LumexAtomicBenchmark.exe --quick --no-plot --out-dir build-msvc\atomic-quick
-python benchmarks\atomic\run_benchmark.py --exe build-msvc\bin\LumexAtomicBenchmark.exe --out-dir benchmarks\atomic\results\msvc
+python benchmarks\atomic\run_benchmark.py --exe build-msvc\bin\LumexAtomicBenchmark.exe --out-dir build-msvc\atomic-results
 ```
 
 or with the Visual Studio generator (multi-configuration; `-A x64` selects the platform whatever the prompt):
@@ -655,16 +696,16 @@ cmake -S . -B build-vs -G "Visual Studio 17 2022" -A x64 -DLUMEX_BUILD_TESTS=ON 
 cmake --build build-vs --config Release -- /m
 ctest --test-dir build-vs -C Release -R "^atomic\." --output-on-failure --parallel 8
 python benchmarks\atomic\run_benchmark.py --exe build-vs\bin\Release\LumexAtomicBenchmark.exe --quick --no-plot --out-dir build-vs\atomic-quick
-python benchmarks\atomic\run_benchmark.py --exe build-vs\bin\Release\LumexAtomicBenchmark.exe --out-dir benchmarks\atomic\results\msvc
+python benchmarks\atomic\run_benchmark.py --exe build-vs\bin\Release\LumexAtomicBenchmark.exe --out-dir build-vs\atomic-results
 ```
 
-In each block the third command runs the five atomic suites (`LumexAtomicCxx11Tests`, `LumexAtomicCxx17Tests`, `LumexAtomicCxx20Tests`, `LumexAtomicLockBasedCxx20Tests`, `LumexAtomicWaitTableCxx20Tests`; every CTest name starts with `atomic.` and ends with `.cxx11`, `.cxx17`, `.cxx20`, `.lock_based.cxx20` or `.wait_table.cxx20`). `-R "atomic"` instead also runs `cmake.wiring_atomic`, `cmake.atomic_compile_checks`, `cmake.consumer_atomic_cross_module` and the atomic examples. The fourth command is the smoke run (a few seconds, numbers not kept), the fifth the full sweep (100 runs with 30 s pauses, about an hour and a half on 20 hardware threads), which writes into `results\msvc` and leaves the Linux results alone. `python` is Python 3 (`py -3` where `python` is not on `PATH`); the scripts need only its standard library. To draw both series on one chart, pass both CSVs. `plot_results.py` writes the SVG files and the Markdown table next to the first CSV, so the command below replaces the Linux charts; the committed charts are the two separate series. The labels carry the compiler and the CPU, and the ratios make the machines comparable (the nanoseconds do not):
+Use an x64 developer environment for the consumer fixtures. The two Python commands check the executable and run the sweep. The following command combines the archived CSVs in one plot and overwrites the first set of charts. Each measurement uses a local baseline. Ratios can still differ because of the machines and workloads.
 
 ```bat
 python benchmarks\atomic\plot_results.py benchmarks\atomic\results\atomic_benchmark.csv benchmarks\atomic\results\msvc\atomic_benchmark.csv
 ```
 
-On MSVC the C++11 unit of the benchmark builds at C++14 (MSVC's lowest mode), the default series wraps MSVC's `std::atomic<std::shared_ptr<T>>`, and the `std` series measures it directly.
+On MSVC the C++11 source unit builds in C++14 mode. The `std` series measures the MSVC STL directly, and `lumex_std_backed` measures the wrapper when available. Check `--list` to see which engine the common name selected.
 
 ## Compile time
 
