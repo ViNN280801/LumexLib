@@ -37,12 +37,11 @@
  * overloads take a pointer and a size, a `lumex::core::span::view::span` of
  * `char`, `unsigned char`, `std::byte` (C++17) or the `byte` of the span
  * module, a `std::span` of the same element types (C++20), or an object with
- * `get_data()` and `get_data_size()`. The value type must
- * satisfy `traits::meta::is_extractible` of `LumexTypeTraits.hpp`: trivially
- * copyable, standard layout, neither a pointer nor a reference, and neither
- * `const` nor `volatile` (the bytes are copied into a local object of `T`, so
- * `as<int const>` finds no overload instead of failing inside the function);
- * any other type finds no overload. The constraints are the same SFINAE form
+ * `get_data()` and `get_data_size()`. The value type must satisfy
+ * `traits::meta::is_extractible`. It must have standard layout and be
+ * trivially copyable, default constructible and copy constructible. The
+ * reader rejects pointers, references, built-in arrays and cv-qualified
+ * values during overload resolution. The constraints use the same SFINAE form
  * in every standard (the concepts `Extractible` and `ByteLike` of C++20 stay
  * in `LumexTypeTraits.hpp` for their other users).
  */
@@ -158,8 +157,7 @@ struct is_byte_element
 
 /**
  * @brief Safely reinterprets a raw memory block as a value of type T.
- * @tparam T Trivially-copyable, standard-layout, non-pointer, non-reference,
- * non-cv-qualified type.
+ * @tparam T A value type satisfying `traits::meta::is_extractible`.
  * @param data Pointer to the source bytes (may be unaligned; memcpy handles
  * that correctly).
  * @param size Number of bytes available at `data`.
