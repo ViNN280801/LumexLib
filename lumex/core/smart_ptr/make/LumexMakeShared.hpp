@@ -57,8 +57,9 @@
  * `static_assert`, as by `shared_ptr (Y *)`.
  *
  * The array forms of C++20 (`make_shared<T[]>`, `make_shared<T[N]>`) are not
- * provided; naming one is a compile error with a message. Allocators must
- * have raw pointers.
+ * provided. A fancy allocation pointer must expose the raw address through
+ * `operator-> ()` and support nonthrowing default construction, copying
+ * and assignment. See `ctl/LumexSmartPtrCtlKinds.hpp` for the storage.
  */
 #ifndef LUMEX_CORE_SMART_PTR_MAKE_MAKE_SHARED_HPP
 #define LUMEX_CORE_SMART_PTR_MAKE_MAKE_SHARED_HPP

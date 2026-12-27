@@ -64,10 +64,9 @@
  * reference to another block (`add_weak` in `create`, `release_weak` in
  * `dispose`).
  *
- * Allocators must have raw pointers as `allocator_traits<A>::pointer`; fancy
- * pointers are not supported (a `static_assert` says so). The allocator is
- * copied into the block and a rebound copy is used to deallocate, as the
- * standard requires.
+ * The allocator is copied into the block. A rebound copy deallocates
+ * through the original allocation pointer, including any allocator state
+ * carried by a fancy pointer.
  */
 #ifndef LUMEX_CORE_SMART_PTR_CTL_SMART_PTR_CTL_KINDS_HPP
 #define LUMEX_CORE_SMART_PTR_CTL_SMART_PTR_CTL_KINDS_HPP
@@ -91,6 +90,100 @@ namespace smart_ptr
 {
 namespace detail
 {
+template <class Block, class Alloc>
+using rebound_allocator =
+    typename std::allocator_traits<Alloc>::template rebind_alloc<Block>;
+
+template <class Block, class Alloc>
+using allocation_pointer =
+    typename std::allocator_traits<rebound_allocator<Block, Alloc>>::pointer;
+
+/// Keep the exact pointer returned by allocate. Reconstructing it from
+/// the block address could lose information needed for deallocation.
+template <class Block, class Alloc, class Pointer> struct block_memory_t
+{
+  static_assert (std::is_nothrow_default_constructible<Pointer>::value
+                     && std::is_nothrow_copy_constructible<Pointer>::value
+                     && std::is_nothrow_copy_assignable<Pointer>::value
+                     && std::is_nothrow_move_constructible<Pointer>::value
+                     && std::is_nothrow_destructible<Pointer>::value,
+                 "smart_ptr: allocation pointers require nonthrowing "
+                 "construction, copying, assignment and destruction");
+
+  class storage : public ebo_member<Alloc, 1>
+  {
+  public:
+    LUMEX_CONSTEXPR_CTOR
+    explicit storage (Alloc const &alloc)
+        : ebo_member<Alloc, 1> (alloc), allocation ()
+    {
+    }
+    Pointer allocation;
+  };
+
+  static Block *
+  address (Pointer const &memory)
+  {
+    return memory.operator->();
+  }
+
+  static void
+  save (Block *block, Pointer const &memory) LUMEX_NOEXCEPT
+  {
+    static_cast<storage *> (block)->allocation = memory;
+  }
+
+  static Pointer
+  load (Block *block) LUMEX_NOEXCEPT
+  {
+    return static_cast<storage *> (block)->allocation;
+  }
+};
+
+/// A raw block address already is the allocation pointer.
+template <class Block, class Alloc>
+struct block_memory_t<Block, Alloc, Block *>
+{
+  using storage = ebo_member<Alloc, 1>;
+
+  static Block *
+  address (Block *memory) LUMEX_NOEXCEPT
+  {
+    return memory;
+  }
+
+  static void
+  save (Block *, Block *) LUMEX_NOEXCEPT
+  {
+  }
+
+  static Block *
+  load (Block *block) LUMEX_NOEXCEPT
+  {
+    return block;
+  }
+};
+
+// Raw allocators keep their exact base type and only rebind once Block
+// is complete. Fancy pointers must support a rebind to an incomplete type.
+template <class Block, class Alloc,
+          class Pointer = typename std::allocator_traits<Alloc>::pointer>
+struct allocator_storage_t
+{
+  using type =
+      typename block_memory_t<Block, Alloc,
+                              allocation_pointer<Block, Alloc>>::storage;
+};
+
+template <class Block, class Alloc, class T>
+struct allocator_storage_t<Block, Alloc, T *>
+{
+  using type = ebo_member<Alloc, 1>;
+};
+
+template <class Block, class Alloc>
+using allocator_storage = typename allocator_storage_t<Block, Alloc>::type;
+
 /**
  * @brief Allocates one object of @p Block with the allocator @p Alloc
  * rebound to it, constructs it with @p make and frees the memory if the
@@ -102,21 +195,29 @@ template <class Block, class Alloc, class Make>
 Block *
 create_block (Alloc const &alloc, Make make)
 {
-  using block_alloc =
-      typename std::allocator_traits<Alloc>::template rebind_alloc<Block>;
+  using block_alloc = rebound_allocator<Block, Alloc>;
   using block_traits = std::allocator_traits<block_alloc>;
-  static_assert (std::is_pointer<typename block_traits::pointer>::value,
-                 "smart_ptr: allocators with fancy pointers are not "
-                 "supported");
+  using pointer = typename block_traits::pointer;
+  using memory_traits = block_memory_t<Block, Alloc, pointer>;
+  static_assert (
+      !std::is_pointer<typename std::allocator_traits<Alloc>::pointer>::value
+          || std::is_same<pointer, Block *>::value,
+      "smart_ptr: a raw allocator must rebind to a raw pointer");
   block_alloc block_allocator_copy (alloc);
-  Block *memory = block_traits::allocate (block_allocator_copy, 1);
-  LUMEX_SMART_PTR_TRY { make (memory); }
+  pointer const memory = block_traits::allocate (block_allocator_copy, 1);
+  Block *block = nullptr;
+  LUMEX_SMART_PTR_TRY
+  {
+    block = memory_traits::address (memory);
+    make (block);
+    memory_traits::save (block, memory);
+  }
   LUMEX_SMART_PTR_CATCH_ALL
   {
     block_traits::deallocate (block_allocator_copy, memory, 1);
     LUMEX_SMART_PTR_RETHROW;
   }
-  return memory;
+  return block;
 }
 
 /**
@@ -129,11 +230,12 @@ template <class Block, class Alloc>
 void
 destroy_block (Block *block, Alloc const &alloc) LUMEX_NOEXCEPT
 {
-  using block_alloc =
-      typename std::allocator_traits<Alloc>::template rebind_alloc<Block>;
+  using block_alloc = rebound_allocator<Block, Alloc>;
+  using pointer = allocation_pointer<Block, Alloc>;
   block_alloc block_allocator_copy (alloc);
+  pointer const memory = block_memory_t<Block, Alloc, pointer>::load (block);
   block->~Block ();
-  std::allocator_traits<block_alloc>::deallocate (block_allocator_copy, block,
+  std::allocator_traits<block_alloc>::deallocate (block_allocator_copy, memory,
                                                   1);
 }
 
@@ -146,8 +248,11 @@ destroy_block (Block *block, Alloc const &alloc) LUMEX_NOEXCEPT
 template <class P, class D, class A>
 class ctl_ptr final : public ctl_base,
                       private ebo_member<D, 0>,
-                      private ebo_member<A, 1>
+                      private allocator_storage<ctl_ptr<P, D, A>, A>
 {
+  using allocator_base = allocator_storage<ctl_ptr, A>;
+  template <class, class, class> friend struct block_memory_t;
+
 public:
   /**
    * @brief Allocates and constructs a block.
@@ -175,7 +280,7 @@ private:
   LUMEX_CONSTEXPR_CTOR
   ctl_ptr (P pointer, D &&deleter, A const &alloc)
       : ctl_base (), ebo_member<D, 0> (static_cast<D &&> (deleter)),
-        ebo_member<A, 1> (alloc), pointer_ (pointer)
+        allocator_base (alloc), pointer_ (pointer)
   {
   }
 
@@ -188,7 +293,7 @@ private:
   A &
   allocator_ref () LUMEX_NOEXCEPT
   {
-    return ebo_member<A, 1>::get ();
+    return allocator_base::get ();
   }
 
   void
@@ -214,8 +319,12 @@ private:
  * @tparam A The allocator type.
  */
 template <class T, class A>
-class ctl_inplace final : public ctl_base, private ebo_member<A, 1>
+class ctl_inplace final : public ctl_base,
+                          private allocator_storage<ctl_inplace<T, A>, A>
 {
+  using allocator_base = allocator_storage<ctl_inplace, A>;
+  template <class, class, class> friend struct block_memory_t;
+
 public:
   using value_type = typename std::remove_cv<T>::type;
 
@@ -262,7 +371,7 @@ private:
 
   template <class... Args>
   explicit ctl_inplace (A const &alloc, Args &&...args)
-      : ctl_base (), ebo_member<A, 1> (alloc)
+      : ctl_base (), allocator_base (alloc)
   {
     value_alloc object_alloc (alloc);
     value_traits::construct (object_alloc, object (),
@@ -272,7 +381,7 @@ private:
   A &
   allocator_ref () LUMEX_NOEXCEPT
   {
-    return ebo_member<A, 1>::get ();
+    return allocator_base::get ();
   }
 
   void

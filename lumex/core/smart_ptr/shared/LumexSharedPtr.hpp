@@ -64,8 +64,9 @@
  *   derives from `std::enable_shared_from_this` and not from the module's
  *   `enable_shared_from_this` (the standard base would stay unset); see
  *   `LUMEX_SMART_PTR_ALLOW_STD_ENABLE_SHARED_FROM_THIS`.
- * - The deleter and the pointer type of an allocator must not be fancy
- *   pointers.
+ * - The managed pointer is raw. The block allocator can use a fancy
+ *   pointer with a raw `operator-> ()` and nonthrowing default construction,
+ *   copying and assignment.
  * - `get_deleter` finds the deleters of the module's own blocks only.
  *
  * Thread safety is that of [util.smartptr.shared.general]: the counters are
