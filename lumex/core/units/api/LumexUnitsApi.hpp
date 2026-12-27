@@ -891,11 +891,16 @@ struct big_t
   bool overflow;
 };
 
+// Earlier headers only initialized the significant limbs. Keep their
+// helpers separate so an older inline copy cannot supply a partial value.
+inline namespace initialized_limbs
+{
 inline void
 big_set (big_t &value, std::uint64_t number) LUMEX_NOEXCEPT
 {
-  value.size = 0;
-  value.overflow = false;
+  // Division takes the operands by value. Initialize every limb before
+  // the implicit copy, including those outside the significant range.
+  value = {};
   while (number != 0)
     {
       value.limb[value.size++] = static_cast<std::uint32_t> (number);
@@ -952,11 +957,8 @@ big_multiply_pi (big_t &value) LUMEX_NOEXCEPT
     }
   static std::uint32_t const pi_limbs[4]
       = { 0x80dc1cd1u, 0xc4c6628bu, 0x2168c234u, 0xc90fdaa2u };
-  big_t result;
-  result.overflow = false;
+  big_t result = {};
   result.size = value.size + 4;
-  for (int index = 0; index < result.size; ++index)
-    result.limb[index] = 0;
   for (int i = 0; i < value.size; ++i)
     {
       std::uint64_t carry = 0;
@@ -1002,11 +1004,8 @@ big_shift_left (big_t &value, int bits) LUMEX_NOEXCEPT
       value.overflow = true;
       return;
     }
-  big_t result;
-  result.overflow = false;
+  big_t result = {};
   result.size = value.size + whole;
-  for (int index = 0; index < whole; ++index)
-    result.limb[index] = 0;
   std::uint32_t carry = 0;
   for (int index = 0; index < value.size; ++index)
     {
@@ -1590,6 +1589,7 @@ multiply_add_dekker (double value, double high, double low) LUMEX_NOEXCEPT
   return multiply_add_scaled (value, high, low,
                               &multiply_add_two_product_core);
 }
+} // namespace initialized_limbs
 } // namespace route_detail
 } // namespace route
 
