@@ -785,18 +785,15 @@ canonical_scale (std::int32_t exponent10, std::int64_t numerator,
 // defines `__ASSOCIATIVE_MATH__` only from version 12, clang never; only
 // `-ffast-math` defines `__FAST_MATH__` in both), so the flag is not read for
 // the route: the code that must not be reassociated is protected where it
-// stands. The cores of the fused and the two-product routes, the split and
-// the scaling switch the reassociation off for themselves: clang with
+// stands. The fused and two-product cores and the split disable
+// reassociation locally. Clang does this with
 // `#pragma clang fp reassociate(off)` (clang 14 and later, where the pragma
 // exists and the route is measured; a clang before 14 takes the exact route),
-// GCC with `__attribute__ ((optimize ("no-associative-math")))` (GCC 9 to 13
-// measured; applied where the flag can be on: before GCC 12, which has no
-// macro to test, and from GCC 12 only where `__ASSOCIATIVE_MATH__` is
-// defined, because GCC 11 to 13 refuse to inline `multiply_add_scaled` into
-// `apply` under the attribute and a default build does not need it; 0 wrong
-// of 395712 random results with
-// `-funsafe-math-optimizations` at `-O3 -march=x86-64-v3`, on the default and
-// on the forced two-product route). Clang 15 under
+// GCC with `__attribute__ ((optimize ("no-associative-math")))`. GCC 12
+// and later report reassociation directly. Keep the attribute on older
+// versions even with a positive `__GCC_IEC_559`: on GCC 11 a local
+// optimization pragma can enable reassociation without changing that macro.
+// Clang 15 under
 // `-funsafe-math-optimizations` has `FLT_EVAL_METHOD` of -1 and takes the
 // exact route by that condition (clang 14, 16 and 18 keep `FLT_EVAL_METHOD`
 // of 0), and
@@ -1390,7 +1387,16 @@ multiply_add_two_product_core (double value, double high,
 // arithmetic that flushes the subnormals (`-ffast-math` start-up code, DAZ and
 // FTZ) would lose it. A subnormal value or result stays outside the
 // guarantee.
+//
+// GCC 11 cannot inline the scaling wrapper with the optimization attribute.
+// The only floating-point operations here are individual products, absolute
+// values and scaling by powers of two. Keep the rounding-sensitive sums and
+// differences inside the protected cores, even under a local GCC pragma.
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 11
+inline double
+#else
 inline double LUMEX_UNITS_GCC_STRICT
+#endif
 multiply_add_scaled (double value, double high, double low,
                      double (*core) (double, double, double)) LUMEX_NOEXCEPT
 {
