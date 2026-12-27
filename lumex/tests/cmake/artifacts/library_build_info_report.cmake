@@ -27,9 +27,13 @@ file(COPY "${LIBRARY}" "${OTHER_LIBRARY}" DESTINATION "${WORK_DIR}/bin")
 file(GLOB _files "${WORK_DIR}/bin/*")
 set(_report "${WORK_DIR}/LumexLib-build-info.json")
 
+# The install glob can include separate debug files. Even a newer symbol
+# file must leave the library set and the freshness of the report unchanged.
+set(_symbols "${WORK_DIR}/bin/libLumexCore_utility.so.2.0.4.1.debug")
+file(WRITE "${_symbols}" "separate debug symbols")
 function(_write)
     lumex_write_build_info("${LUMEX_SOURCE_DIR}/CMakeRoutines/utils"
-        "${LUMEX_SOURCE_DIR}" "${BINARY_DIR}" "${PYTHON}" "${_report}" ${_files})
+        "${LUMEX_SOURCE_DIR}" "${BINARY_DIR}" "${PYTHON}" "${_report}" ${_files} "${_symbols}")
 endfunction()
 
 _write()
@@ -98,14 +102,15 @@ foreach(_i RANGE 0 ${_last})
     endif()
     string(JSON _applied_config MEMBER "${_json}" libraries ${_i} target optimization_applied 0)
     string(JSON _applied_flag GET "${_json}" libraries ${_i} target optimization_applied "${_applied_config}")
-    if(NOT _applied_flag MATCHES "^[-/]O")
-        message(FATAL_ERROR "build_info_report: ${_name} applied level of ${_applied_config} is '${_applied_flag}', not an -O or /O flag")
+    if(NOT _applied_flag MATCHES "^[-/]O[^?]+$")
+        message(FATAL_ERROR "build_info_report: expected an unambiguous optimization flag for ${_name} in ${_applied_config}, got '${_applied_flag}'")
     endif()
 endforeach()
 
 # Current report: left alone.
 file(TIMESTAMP "${_report}" _first "%Y%m%d%H%M%S" UTC)
 execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 2)
+file(TOUCH "${_symbols}")
 _write()
 file(TIMESTAMP "${_report}" _second "%Y%m%d%H%M%S" UTC)
 if(NOT _first STREQUAL _second)
@@ -158,6 +163,32 @@ set(_files "")
 _write()
 if(EXISTS "${_report}")
     message(FATAL_ERROR "build_info_report: stale report for empty input")
+endif()
+
+# The standalone writer also accepts unfiltered input. Check both positions
+# of a numeric library version and reject extra filename extensions.
+set(_elf "${WORK_DIR}/libLumexCore_utility.so.2.0.4.1")
+set(_mach "${WORK_DIR}/libLumexCore_contracts.2.0.dylib")
+file(WRITE "${_elf}" "first library")
+file(WRITE "${_mach}" "second library")
+file(WRITE "${_mach}.debug" "symbols")
+file(WRITE "${WORK_DIR}/LumexCore_utility.dll.pdb" "symbols")
+execute_process(COMMAND "${PYTHON}" "${LUMEX_SOURCE_DIR}/Scripts/ReleaseTools/write_lumex_build_info.py"
+    --utils-dir "${LUMEX_SOURCE_DIR}/CMakeRoutines/utils" --source-dir "${LUMEX_SOURCE_DIR}"
+    --binary-dir "${BINARY_DIR}" --output "${_report}"
+    "${_elf}" "${_symbols}" "${_mach}" "${_mach}.debug" "${WORK_DIR}/LumexCore_utility.dll.pdb"
+    RESULT_VARIABLE _rc ERROR_VARIABLE _err)
+if(NOT _rc EQUAL 0)
+    message(FATAL_ERROR "build_info_report: standalone writer failed: ${_err}")
+endif()
+file(READ "${_report}" _text)
+string(JSON _count LENGTH "${_text}" libraries)
+string(JSON _first_path GET "${_text}" libraries 0 binary path)
+string(JSON _second_path GET "${_text}" libraries 1 binary path)
+file(TO_CMAKE_PATH "${_first_path}" _first_path)
+file(TO_CMAKE_PATH "${_second_path}" _second_path)
+if(NOT _count EQUAL 2 OR NOT _first_path STREQUAL _mach OR NOT _second_path STREQUAL _elf)
+    message(FATAL_ERROR "build_info_report: expected only the two versioned libraries")
 endif()
 
 # Bad context data makes the writer fail after a previous success.
