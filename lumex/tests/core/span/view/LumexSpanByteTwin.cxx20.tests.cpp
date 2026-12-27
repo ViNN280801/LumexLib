@@ -10,6 +10,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#if defined(__has_include)
+#if __has_include(<span>)
+#include <span>
+#endif
+#endif
 #include <type_traits>
 
 #include <gtest/gtest.h>
@@ -36,6 +41,9 @@ overload (span<byte const>)
 {
   return 2;
 }
+
+template <typename View>
+concept selects_overload = requires (View view) { overload (view); };
 } // namespace
 
 TEST (LumexSpanByteTwinStdSpanTest,
@@ -133,6 +141,20 @@ TEST (LumexSpanByteTwinStdSpanTest,
   EXPECT_EQ (stdFixed.size (), 3u);
   std::span<std::byte const> const stdDynamic = fixed;
   EXPECT_EQ (stdDynamic.size (), 3u);
+}
+
+TEST (LumexSpanByteTwinStdSpanTest,
+      GivenMixedByteView_WhenBothOverloadsMatch_ThenNameTheDestination)
+{
+  using mixed_view_t = span<std::byte const>;
+  static_assert (
+      std::is_convertible_v<mixed_view_t, std::span<std::byte const>>);
+  static_assert (std::is_convertible_v<mixed_view_t, span<byte const>>);
+  static_assert (!selects_overload<mixed_view_t>);
+  std::array<std::byte, 2> const storage{ { std::byte{ 1 }, std::byte{ 2 } } };
+  mixed_view_t const view (storage);
+  EXPECT_EQ (overload (std::span<std::byte const> (view)), 1);
+  EXPECT_EQ (overload (span<byte const> (view)), 2);
 }
 
 TEST (LumexSpanByteTwinStdSpanTest,

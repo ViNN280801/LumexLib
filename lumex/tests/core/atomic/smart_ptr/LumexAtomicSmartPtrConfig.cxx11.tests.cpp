@@ -126,6 +126,12 @@ TEST (LumexAtomicSmartPtrConfigTest,
                     smart_ptr::atomic_weak_ptr_lock_based<int>>::value,
       "distinct templates");
 #if LUMEX_ATOMIC_SMART_PTR_HAS_STD_BACKED
+  static_assert (!std::is_same<smart_ptr::atomic_shared_ptr_std_backed<int>,
+                               std::atomic<std::shared_ptr<int>>>::value,
+                 "the shared wrapper has its own type");
+  static_assert (!std::is_same<smart_ptr::atomic_weak_ptr_std_backed<int>,
+                               std::atomic<std::weak_ptr<int>>>::value,
+                 "the weak wrapper has its own type");
   static_assert (
       !std::is_same<smart_ptr::atomic_shared_ptr_lock_based<int>,
                     smart_ptr::atomic_shared_ptr_std_backed<int>>::value,
