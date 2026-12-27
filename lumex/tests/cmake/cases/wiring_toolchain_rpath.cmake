@@ -95,7 +95,7 @@ endforeach()
 file(READ "${LUMEX_SOURCE_DIR}/lumex/tests/cmake/consumer/run_consumer.cmake" _runner)
 foreach(_needle
         "-DCMAKE_BUILD_RPATH=\${_build_rpath}"
-        "-E env --unset=LD_LIBRARY_PATH")
+        "unset(ENV{LD_LIBRARY_PATH})")
     string(FIND "${_runner}" "${_needle}" _pos)
     if(_pos EQUAL -1)
         message(FATAL_ERROR "run_consumer.cmake does not contain: ${_needle}")

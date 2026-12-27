@@ -3,7 +3,7 @@
 # Required: CASE, LUMEX_SOURCE_DIR, WORK_DIR, GENERATOR, CXX_COMPILER.
 # Optional: BUILD_TYPE (default Release), EXTRA_ARGS (;-list of -D...),
 # CONFIGURE_ONLY (stop after a successful configure), RUN_PREFIX (a ;-list put
-# in front of the executable, after `cmake -E env`: a launcher or an emulator), CXX_FLAGS and
+# in front of the executable, e.g. a launcher or emulator), CXX_FLAGS and
 # CLANG_STDLIB (the calling tree's CMAKE_CXX_FLAGS and LUMEX_CLANG_STDLIB,
 # forwarded when set), BUILD_RPATH (the directories of the compiler's own C++
 # runtime when it lies outside the system paths, forwarded as
@@ -166,27 +166,28 @@ else()
     set(ENV{PATH} "${_joined}:$ENV{PATH}")
 endif()
 
-# On ELF hosts the executable finds the runtime of the compiler through the
-# RUNPATH it was linked with, not through the caller's LD_LIBRARY_PATH.
+# The fixture must find the compiler runtime through its RUNPATH. Clear the
+# variable only in this script process after the nested build. A cmake -E env
+# wrapper would turn a signal such as SIGABRT into its own exit code 1.
 if(UNIX)
-    # RUN_PREFIX (a ;-list) goes between `cmake -E env` and the executable, so
-    # that it runs the executable and nothing else: an emulator (qemu-x86_64
-    # -cpu Conroe) must emulate the fixture and not cmake, and a launcher such
-    # as setarch;x86_64;-R (GCC's ThreadSanitizer needs ASLR off) passes its
-    # personality on to the program that it starts in either place.
-    set(_run "${CMAKE_COMMAND}" -E env --unset=LD_LIBRARY_PATH ${RUN_PREFIX} "${_exe}")
-else()
-    set(_run "${_exe}")
+    unset(ENV{LD_LIBRARY_PATH})
 endif()
 execute_process(
-    COMMAND ${_run}
+    COMMAND ${RUN_PREFIX} "${_exe}"
     RESULT_VARIABLE _rc
     OUTPUT_VARIABLE _out
     ERROR_VARIABLE _out
 )
-if(NOT _rc EQUAL 0)
-    message(FATAL_ERROR
-        "consumer ${CASE}: executable exited with ${_rc} "
-        "(reflection_umbrella: 2 = LUMEX_WITH_FIELD_REFLECTION leaked into the consumer)\n${_out}")
+if(NOT _rc STREQUAL "0")
+    if(_rc MATCHES "^-?[0-9]+$")
+        set(_reason "executable exited with ${_rc}")
+        if(CASE STREQUAL "reflection_umbrella" AND _rc STREQUAL "2")
+            string(APPEND _reason " (LUMEX_WITH_FIELD_REFLECTION leaked into the consumer)")
+        endif()
+    else()
+        # CMake supplies a description for signals and failures to start.
+        set(_reason "execution failed (${_rc})")
+    endif()
+    message(FATAL_ERROR "consumer ${CASE}: ${_reason}\n${_out}")
 endif()
 message(STATUS "consumer ${CASE}: configure, build and run OK")

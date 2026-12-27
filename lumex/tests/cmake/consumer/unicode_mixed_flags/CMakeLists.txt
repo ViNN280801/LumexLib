@@ -12,8 +12,8 @@
 # address), that every unit selected the routine it must, and that the results
 # agree; the no_simd unit stays scalar when the SIMD unit is linked first.
 # On Linux the cases `*_without_avx` also run the executable under
-# qemu-x86_64 -cpu Conroe (RUN_PREFIX, which stands between `cmake -E env` and
-# the executable, so that qemu emulates the fixture), and the test names the
+# qemu-x86_64 -cpu Conroe (RUN_PREFIX precedes the fixture directly, so
+# qemu emulates the fixture), and the test names the
 # variant that this CPU must get in LUMEX_FIXTURE_EXPECT_VARIANT: a case that
 # ran on the host would see AVX2 and fail. A plain unit that ran a copy with VEX
 # encodings (a key without the instruction set) dies there with SIGILL.
