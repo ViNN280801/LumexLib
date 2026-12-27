@@ -2,9 +2,9 @@
 """Reference values of the LUMEX_MATH_CONSTANTS_* macros.
 
 Prints the LUMEX_TEST_MATH_CONSTANTS_REFERENCE table of
-LumexMathConstantsReference.hpp: for every macro the 60-decimal true value and
+LumexMathConstantsReference.hpp with each decimal reference and
 the correctly rounded (nearest, ties to even) float, double and x87 long
-double as mantissa * 2^exponent. Every value is computed here with the python
+double as mantissa * 2^exponent. Computed values use the Python
 `decimal` module at 140 digits from a formula that does not use the header
 (mpmath is not needed; python 3.7 is enough):
 
@@ -22,8 +22,8 @@ double as mantissa * 2^exponent. Every value is computed here with the python
 
 The exact physical constants (SI 2019, standard gravity of the CGPM 1901)
 are given as decimals; Planck and Avogadro with their decimal exponent
-(6.62607015e-34, 6.02214076e23); Brun's constant is the published 1.902160583104
-(OEIS A065421), which cannot be recomputed here.
+(6.62607015e-34, 6.02214076e23). For Brun's constant we preserve the spelling
+of Sebah's 2002 estimate. The final decimals are uncertain (OEIS A065421).
 
 The table is pasted into LumexMathConstantsReference.hpp and reformatted by
 clang-format there (cmake.wiring_math_constants reads the rows back).
@@ -263,7 +263,8 @@ def main(argv):
         via_double = round_to_bits(F(double_ref[0]) * F(2) ** double_ref[1], 24)
         if via_double != float_ref:
             sys.stderr.write('%s: float(double) differs from float\n' % name)
-        reference = (format(truncated(value, 60), 'f') if decimals
+        estimate = name == 'BRUNS_CONSTANT_TWIN_PRIMES'
+        reference = (format(truncated(value, 60), 'f') if decimals and not estimate
                      else format(value, 'f'))
         if name in EXPONENT_FORMS:
             reference = '%se%s' % EXPONENT_FORMS[name]
@@ -272,16 +273,17 @@ def main(argv):
         token = tokens.get(name)
         if token is not None:
             token_value = D(token)
-            if name in EXPONENT_FORMS:
+            if estimate:
+                good = token == reference
+            elif name in EXPONENT_FORMS:
                 good = token_value == value
-                shown = 0
             else:
                 shown = len(token.split('.')[1])
                 good = token_value in (truncated(value, shown),
                                        value.quantize(D(10) ** -shown))
             if not good:
-                sys.stderr.write('%s: header %s is wrong (true %s)\n'
-                                 % (name, token, truncated(value, shown)))
+                sys.stderr.write('%s: header %s is wrong (reference %s)\n'
+                                 % (name, token, reference))
                 problems += 1
             for bits, expected in ((24, float_ref), (53, double_ref),
                                    (64, long_ref)):
@@ -289,7 +291,7 @@ def main(argv):
                     sys.stderr.write('%s: header rounds differently at %d'
                                      ' bits\n' % (name, bits))
                     problems += 1
-        lines.append('  X (%s, "%s", %d, %dULL, %d, %dULL, %d, %dULL, %d)'
+        lines.append('  X (%s, %s, %d, %dULL, %d, %dULL, %d, %dULL, %d)'
                      % (name, reference, decimals, float_ref[0], float_ref[1],
                         double_ref[0], double_ref[1], long_ref[0],
                         long_ref[1]))

@@ -48,7 +48,7 @@
  * @see http://www.numberworld.org/digits/
  */
 
-// 50 digits precision
+// Computed constants have 50 decimal places. Brun's constant is an estimate.
 #define LUMEX_MATH_CONSTANTS_PI                                               \
   3.14159265358979323846264338327950288419716939937510
 #define LUMEX_MATH_CONSTANTS_EULER_NUMBER                                     \
@@ -79,9 +79,8 @@
   3.62560990822190831193068515586767200299516768288006
 #define LUMEX_MATH_CONSTANTS_GAMMA_1_3                                        \
   2.67893853470774763365569294097467764412868937795730
-#define LUMEX_MATH_CONSTANTS_BRUNS_CONSTANT_TWIN_PRIMES                       \
-  1.902160583104 // 12 digits from calculla, no 50 digit source easily
-                 // available
+// Sebah's estimate (2002). Its last decimals are uncertain.
+#define LUMEX_MATH_CONSTANTS_BRUNS_CONSTANT_TWIN_PRIMES 1.902160583104
 #define LUMEX_MATH_CONSTANTS_PLASTIC_NUMBER                                   \
   1.32471795724474602596090885447809734073440405690173
 #define LUMEX_MATH_CONSTANTS_RECIPROCAL_PI                                    \

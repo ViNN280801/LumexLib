@@ -4,7 +4,7 @@
 // long double against the correctly rounded reference of
 // LumexMathConstantsReference.hpp (mantissa * 2^exponent, computed outside the
 // library), and its use in constant expressions. The macros are double
-// literals: the double is the nearest double to the true value, a float
+// literals. The double is the nearest double to the reference, a float
 // variable gets the nearest float, and a long double with all of its digits
 // needs the suffix pasted on the expanded token
 // (LUMEX_TEST_LONG_DOUBLE_LITERAL builds 3.14...L). The header defines macros
@@ -23,6 +23,7 @@
 #include "lumex/core/math/constants/LumexMathConstants.hpp"
 
 #include "LumexMathConstantsReference.hpp"
+#include "LumexMathConstantsSupport.hpp"
 
 using lumex_math_constants_test::make;
 
@@ -147,6 +148,19 @@ TEST (MathConstantsValuesTest,
       EXPECT_TRUE (row.macro > 0.0);
       EXPECT_TRUE (row.macro <= (std::numeric_limits<double>::max) ());
     }
+}
+
+TEST (MathConstantsValuesTest,
+      GivenLongDouble_WhenCompared_ThenItRetainsTheReferencePrecision)
+{
+  // Paste L directly onto the reference digits to avoid rounding via double.
+  using lumex_math_constants_test::constants;
+#define LUMEX_TEST_CHECK_LONG_DOUBLE(NAME, DIGITS, ...)                       \
+  EXPECT_EQ (constants<long double>::NAME (),                                 \
+             LUMEX_TEST_LONG_DOUBLE_LITERAL (DIGITS))                         \
+      << #NAME;
+  LUMEX_TEST_MATH_CONSTANTS_REFERENCE (LUMEX_TEST_CHECK_LONG_DOUBLE)
+#undef LUMEX_TEST_CHECK_LONG_DOUBLE
 }
 
 TEST (MathConstantsValuesTest, GivenFloat_WhenCompared_ThenItIsTheNearestFloat)

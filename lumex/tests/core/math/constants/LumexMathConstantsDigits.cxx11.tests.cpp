@@ -23,12 +23,12 @@ struct digits_row
 {
   char const *name;
   std::string token;     // the text of the expanded macro
-  std::string reference; // the true value, 60 decimals
+  std::string reference; // the independent decimal reference
   int decimals;          // how many decimals the header must carry
 };
 
 #define LUMEX_TEST_DIGITS_ROW(NAME, DIGITS, DECIMALS, FM, FE, DM, DE, LM, LE) \
-  { #NAME, LUMEX_TEST_STRINGIZE (LUMEX_MATH_CONSTANTS_##NAME), DIGITS,        \
+  { #NAME, LUMEX_TEST_STRINGIZE (LUMEX_MATH_CONSTANTS_##NAME), #DIGITS,       \
     DECIMALS },
 
 std::vector<digits_row>
@@ -154,9 +154,8 @@ TEST (MathConstantsDigitsTest,
 TEST (MathConstantsDigitsTest,
       GivenEveryMacro_WhenExpanded_ThenItCarriesTheDocumentedDigits)
 {
-  // "50 digits precision" of the header: 50 decimals for the computed
-  // constants, the 12 published digits of Brun's constant, and the exact
-  // physical constants with however many zeros.
+  // Computed constants have 50 decimal places. Check the spelling of
+  // Brun's estimate separately because trailing zeros would imply precision.
   for (digits_row const &row : make_rows ())
     {
       SCOPED_TRACE (row.name);
@@ -169,9 +168,17 @@ TEST (MathConstantsDigitsTest,
 }
 
 TEST (MathConstantsDigitsTest,
-      GivenEveryMacro_WhenComparedWithTheTrueValue_ThenEveryDigitIsRight)
+      GivenBrunsEstimate_WhenExpanded_ThenItHasNoExtraDecimals)
 {
-  // The header may cut the true value or round it at its last digit; any
+  EXPECT_STREQ (
+      "1.902160583104",
+      LUMEX_TEST_STRINGIZE (LUMEX_MATH_CONSTANTS_BRUNS_CONSTANT_TWIN_PRIMES));
+}
+
+TEST (MathConstantsDigitsTest,
+      GivenEveryMacro_WhenComparedWithTheReference_ThenEveryDigitIsRight)
+{
+  // The header may cut the reference or round it at its last digit. Any
   // other digit is wrong. A value with more decimals than the 60 of the
   // table is padded with zeros (the exact physical constants). The exponent
   // of a constant that has one (Planck, Avogadro) must be equal.
