@@ -36,13 +36,21 @@ if(NOT bin_dir OR bin_dir STREQUAL "")
   return()
 endif()
 
-if(NOT EXISTS "${bin_dir}")
-  message(WARNING "PublishDistr: bin_dir does not exist: '${bin_dir}'.")
+if(NOT distr_dir OR distr_dir STREQUAL "")
+  message(WARNING "PublishDistr: distr_dir not set; skipping.")
   return()
 endif()
 
-if(NOT distr_dir OR distr_dir STREQUAL "")
-  message(WARNING "PublishDistr: distr_dir not set; skipping.")
+if(build_info_utils_dir AND build_info_binary_dir AND source_dir)
+  include("${CMAKE_CURRENT_LIST_DIR}/LumexBuildInfo.cmake")
+  set(_lumex_bi_output "${distr_dir}/LumexLib-build-info.json")
+endif()
+
+if(NOT EXISTS "${bin_dir}")
+  if(_lumex_bi_output)
+    _lumex_discard_build_info("${_lumex_bi_output}")
+  endif()
+  message(WARNING "PublishDistr: bin_dir does not exist: '${bin_dir}'.")
   return()
 endif()
 
@@ -128,15 +136,28 @@ function(_lumex_distr_copy_one _src)
 endfunction()
 
 set(_copied 0)
+set(_lumex_bi_files)
 foreach(_src IN LISTS _to_copy)
   set(_lumex_distr_copied_local 0)
   _lumex_distr_copy_one("${_src}")
   if(_lumex_distr_copied_local)
     math(EXPR _copied "${_copied} + 1")
+    if(_lumex_bi_output)
+      get_filename_component(_name "${_src}" NAME)
+      list(APPEND _lumex_bi_files "${distr_dir}/${_name}")
+    endif()
   endif()
 endforeach()
 
 message(STATUS "PublishDistr: ${_copied} file(s) -> ${distr_dir}")
+
+# Only libraries copied by this invocation belong in the report. An empty
+# set must invalidate an older report even when there is no runtime to copy.
+if(_lumex_bi_output)
+  lumex_write_build_info("${build_info_utils_dir}" "${source_dir}"
+    "${build_info_binary_dir}" "${python_exe}"
+    "${_lumex_bi_output}" ${_lumex_bi_files})
+endif()
 
 if(_copied EQUAL 0)
   return()
@@ -202,17 +223,6 @@ if(UNIX AND NOT APPLE AND cxx_compiler)
       endif()
     endif()
   endforeach()
-endif()
-
-# One build report for all the libraries that ship
-# (cmake/LumexBuildInfo.cmake).
-if(build_info_utils_dir AND build_info_binary_dir AND python_exe AND source_dir)
-  include("${CMAKE_CURRENT_LIST_DIR}/LumexBuildInfo.cmake")
-  file(GLOB _lumex_bi_files
-    "${distr_dir}/Lumex*.dll" "${distr_dir}/libLumex*.so*" "${distr_dir}/libLumex*.dylib")
-  lumex_write_build_info("${build_info_utils_dir}" "${source_dir}"
-    "${build_info_binary_dir}" "${python_exe}"
-    "${distr_dir}/LumexLib-build-info.json" ${_lumex_bi_files})
 endif()
 
 # Last, over the final content of the folder: the commits it was built from
