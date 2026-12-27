@@ -1,4 +1,4 @@
-# LumexContracts: `contract_assert` from C++11 {#lumex_contracts}
+# LumexContracts: contract_assert from C++11 {#lumex_contracts}
 
 `lumex::core::contracts` (target `lumex::contracts`, a compiled library whose macros are header-only) provides `LUMEX_CONTRACT_ASSERT (predicate);`, the contract assertion of C++26 (`contract_assert`, P2900), on every standard from C++11, with an installable violation handler and the types that describe a violation (`contract_violation`, `source_location`, `assertion_kind`, `evaluation_semantic`, `detection_mode`). The classes are the module's own on every standard and toolchain (no aliases of the `std` ones, which no library ships yet); their API shape is the one of `<contracts>` of the C++26 draft ([support.contract]).
 
@@ -39,7 +39,7 @@ The semantic is chosen per build by the CMake option `LUMEX_CONTRACTS_SEMANTIC` 
 
 `NDEBUG` has no effect: a contract assertion is not `assert`. To drop the checks of a release build choose `ignore` for it. The default is `enforce` because [basic.contract.eval] recommends it.
 
-## The real `contract_assert`
+## The real contract_assert
 
 `__cpp_contracts` of 202502L (P2900) or more means the compiler has the keyword. No installed toolchain here has it, so the native path is tested with a mock (`contract_assert` defined as a macro in a test translation unit). `__cpp_contracts` of 201906L is the withdrawn contracts of the C++20 draft (GCC `-fcontracts`, `[[assert: ...]]`), which have no `contract_assert`; it does not count. The native keyword is used only for the semantic `p2900`: with any other semantic the emulation of this module runs, so the library handler is the one that is called. With the keyword, the compiler's own flags and `handle_contract_violation` decide, and the handler of this module is not consulted. `contract_violation` has an explicit constructor from any object with the accessors of `std::contracts::contract_violation`, so a handler of the compiler can forward into the same code.
 
