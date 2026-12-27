@@ -117,16 +117,22 @@ if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "header_only")
 elseif(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
     list(APPEND _lumex_args -DLUMEX_BUILD_CORE=ON -DLUMEX_BUILD_APPLIED=ON
         -DLUMEX_BUILD_XML=ON)
-    set(_example_dirs
-        atomic base64 circular_buffer contracts crc environment exceptions
-        expected filesystem fmt framing generators hardware hazard_pointer
-        interprocess json logger logging math optional protocol reflection
-        resource_monitor serial settings smart_ptr span string string_view
-        temporary time transport unicode utility xml)
-    set(_example_build_dirs protocol settings xml interprocess)
-    set(_benchmark_dirs
-        atomic circular_buffer expected fmt hazard_pointer optional span
-        string_view transport)
+    # Read the expected projects from the checkout. Enumerating the installed
+    # directories would hide a missing install rule.
+    foreach(_kind example benchmark)
+        if(_kind STREQUAL "example")
+            set(_root "${LUMEX_SOURCE_DIR}/lumex/examples")
+        else()
+            set(_root "${LUMEX_SOURCE_DIR}/benchmarks")
+        endif()
+        file(GLOB _projects RELATIVE "${_root}" "${_root}/*/CMakeLists.txt")
+        set(_${_kind}_dirs "")
+        foreach(_project IN LISTS _projects)
+            get_filename_component(_dir "${_project}" DIRECTORY)
+            list(APPEND _${_kind}_dirs "${_dir}")
+        endforeach()
+    endforeach()
+    set(_example_build_dirs protocol settings xml interprocess units)
     # The expected benchmark needs GCC or Clang (asm statements as optimizer
     # barriers) and has no targets on cl.exe: it is built there too, to prove
     # that the installed copy configures and builds as empty, and the span
@@ -209,7 +215,7 @@ if(NOT TARGET lumex::Lumex)
 endif()
 if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
     foreach(_target lumex::xml lumex::settings lumex::transport lumex::protocol
-            lumex::framing lumex::utility)
+            lumex::framing lumex::units lumex::utility)
         if(NOT TARGET ${_target})
             message(FATAL_ERROR "find_package(LumexLib) did not provide ${_target}")
         endif()
@@ -248,6 +254,13 @@ endif()
 _lumex_require_no_path("${_lumex_prefix}/share/LumexLib/docs" "the old documentation place")
 
 if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
+    # The protocol benchmark has recorded data but no standalone project.
+    set(_protocol_bench "${_lumex_prefix}/share/benchmarks/protocol")
+    _lumex_require_path("${_protocol_bench}/README.md" "the protocol benchmark guide")
+    _lumex_require_path("${_protocol_bench}/results/compile_time.csv" "the protocol measurements")
+    foreach(_file compile_time.py compile_time.cpp)
+        _lumex_require_no_path("${_protocol_bench}/${_file}" "the checkout-only benchmark")
+    endforeach()
     # The protocol examples carry their helper headers, and the udev rules stay
     # where the permission hint of the transport names them.
     foreach(_header example_protocol_beacon.hpp example_protocol_check.hpp
