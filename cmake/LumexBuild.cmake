@@ -194,6 +194,13 @@ function(lumex_apply_maximum_standard_compliance target_name)
   set_property(TARGET "${target_name}" PROPERTY LUMEX_MAX_STD_CONFIGURED TRUE)
 endfunction()
 
+# Changing a requested option can leave the binaries untouched (Portable
+# ignores LTO). file(GENERATE) updates the timestamp only on a content change.
+if(LUMEX_GENERATE_BUILD_INFO AND GBINFO_PYTHON_EXECUTABLE)
+  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/LumexLib-build-info-options.txt"
+    CONTENT "${LUMEX_OPTIMIZATION_LEVEL}\n${LUMEX_ENABLE_LTO}\n")
+endif()
+
 # Per-library build info (LUMEX_GENERATE_BUILD_INFO, default ON): the
 # configure step writes the context and the target properties into the build
 # tree; publish_distr and the install hook write the report of each shipped
@@ -243,7 +250,9 @@ function(lumex_apply_build_info target_name)
   # generate_build_info_file; the full call stays as the fallback.
   if(COMMAND _gbinfo_write_context_json AND GBINFO_PYTHON_EXECUTABLE)
     _gbinfo_write_context_json("${target_name}"
-      "${CMAKE_BINARY_DIR}/${target_name}-build-info-context.json")
+      "${CMAKE_BINARY_DIR}/${target_name}-build-info-context.json"
+      OPTIMIZATION_LEVEL "${LUMEX_OPTIMIZATION_LEVEL}"
+      ENABLE_LTO "${LUMEX_ENABLE_LTO}")
   elseif(COMMAND generate_build_info_file)
     generate_build_info_file("${target_name}" "${_cfg_out}")
   endif()
