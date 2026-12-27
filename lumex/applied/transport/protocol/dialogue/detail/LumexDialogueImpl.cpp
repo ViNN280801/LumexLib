@@ -471,6 +471,7 @@ dialogue_impl::make (frame_link link, pindex::protocol_index_t const &index,
   return made;
 }
 
+/// @cond LUMEX_INTERNAL
 dialogue_impl::dialogue_impl (frame_link link,
                               pindex::protocol_index_t const &index,
                               dialogue_options_t const &options)
@@ -525,6 +526,7 @@ dialogue_impl::dialogue_impl (frame_link link,
   std::shared_ptr<keepalive_generator_t const> none;
   build_watches (options.features, none);
 }
+/// @endcond
 
 dialogue_impl::~dialogue_impl () {}
 

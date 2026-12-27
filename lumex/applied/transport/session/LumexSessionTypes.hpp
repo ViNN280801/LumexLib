@@ -144,7 +144,9 @@ struct reconnect_policy_t
 };
 
 /**
- * @brief The wait after the failed attempt `failed_attempt` (from 1).
+ * @brief The wait before trying to reconnect.
+ * @param policy Delay limits, multiplier and jitter.
+ * @param failed_attempt Number of the failed attempt, starting at 1.
  * @param random01 A random number in [0, 1) (the session's random source);
  * 0.5 gives the wait without jitter.
  */

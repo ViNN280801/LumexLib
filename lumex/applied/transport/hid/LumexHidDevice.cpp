@@ -666,6 +666,7 @@ struct reader_body
 };
 } // namespace
 
+/// @cond LUMEX_INTERNAL
 void
 write_task::operator() () const
 {
@@ -975,6 +976,7 @@ open_task::run (result_t &result) const
         }
     }
 }
+/// @endcond
 
 void
 hid_device_impl::finish_open (

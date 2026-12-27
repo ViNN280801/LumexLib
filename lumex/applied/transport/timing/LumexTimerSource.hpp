@@ -145,8 +145,8 @@ namespace timing
  * of `std::chrono::steady_clock` (the steady source uses it); a virtual clock
  * keeps its own epoch in the same type. The type is the library's own, not
  * `steady_clock`, so that a time point of `std::chrono::steady_clock` does
- * not mix with the seam: `async_wait_until (std::chrono::steady_clock::now ()
- * + d, ...)` does not compile, and a deadline is computed from the source's
+ * not mix with the seam. Passing a standard clock deadline to
+ * `async_wait_until` fails to compile. Compute the deadline from the source's
  * own `now ()` (`timer::now ()`, `timer_source::now ()`). Durations are the
  * usual `std::chrono` durations.
  */

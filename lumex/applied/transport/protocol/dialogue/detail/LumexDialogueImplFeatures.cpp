@@ -488,6 +488,7 @@ dialogue_impl::run_select_layer (pindex::protocol_index_t const *index,
   pump ();
 }
 
+/// @cond LUMEX_INTERNAL
 row_watch_t *
 dialogue_impl::watch_of (pindex::row_t const *row) LUMEX_NOEXCEPT
 {
@@ -505,6 +506,7 @@ dialogue_impl::watch_of (pindex::row_t const *row) const LUMEX_NOEXCEPT
       = watch_index_.find (row);
   return found != watch_index_.end () ? &watches_[found->second] : nullptr;
 }
+/// @endcond
 
 std::shared_ptr<retry_policy_t const>
 dialogue_impl::row_policy (pindex::row_t const *row) const

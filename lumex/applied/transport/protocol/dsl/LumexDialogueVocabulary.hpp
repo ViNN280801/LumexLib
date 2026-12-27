@@ -505,6 +505,7 @@ template <typename T> struct part_writer_t<T, 0>
   }
 };
 
+/// @cond LUMEX_INTERNAL
 // The describe hook of every reply kind of the dialogue: the classification
 // of decode_reply_fields, written as the log line (defined after the kinds).
 template <typename P, typename Row>
@@ -512,6 +513,7 @@ std::error_code describe_reply_kind (layout::bytes_view_t payload,
                                      field::decode_context_t const *context,
                                      index::describe_options_t const &options,
                                      std::string &out);
+/// @endcond
 
 // Whether a value is zero: a number, a flag, an enumeration or a scaled
 // number by its raw value; known is false for any other value.
@@ -2070,6 +2072,7 @@ template <typename P> struct option_layers_t<P, void>
   using type = dsl::type_list<P>;
 };
 
+/// @cond LUMEX_INTERNAL
 // The layer a chain of LUMEX_PROTOCOL_EXTEND starts from.
 template <typename P, typename Base = typename P::base_protocol>
 struct root_protocol_t : root_protocol_t<Base>
@@ -2080,6 +2083,7 @@ template <typename P> struct root_protocol_t<P, void>
 {
   using type = P;
 };
+/// @endcond
 
 template <typename P, typename K>
 struct protocol_option_t

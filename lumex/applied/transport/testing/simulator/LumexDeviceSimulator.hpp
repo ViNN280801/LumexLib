@@ -2055,8 +2055,11 @@ public:
   /**
    * @brief A device on the mock stream behind `control`; the mock must run
    * on timers of `clock` (`mock_options_t::timers`).
+   * @param control Handle to the mock stream.
    * @param codec The frame codec the code under test frames with (a codec of
    * `core/framing`, moved in).
+   * @param clock Virtual clock shared with the mock.
+   * @param options Settings for the simulated device.
    */
   template <typename Codec>
   device_simulator (mock_stream_control control, Codec codec,

@@ -370,7 +370,10 @@ using identity_result_t
  * An error ends the identification with it.
  */
 template <typename P>
-struct identity_of_t : identity_of_t<typename P::base_protocol>
+struct identity_of_t
+/// @cond LUMEX_INTERNAL
+    : identity_of_t<typename P::base_protocol>
+/// @endcond
 {
 };
 

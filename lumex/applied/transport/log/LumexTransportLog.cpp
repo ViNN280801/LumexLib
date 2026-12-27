@@ -257,6 +257,7 @@ is_dump_unlimited () LUMEX_NOEXCEPT
   return g_dump_unlimited.load (std::memory_order_relaxed);
 }
 
+/// @cond LUMEX_INTERNAL
 std::string
 format_dump (log_bytes_t bytes)
 {
@@ -286,6 +287,7 @@ format_dump (log_bytes_t bytes)
     out += " (+" + std::to_string (bytes.size () - shown) + " B)";
   return out;
 }
+/// @endcond
 
 bool
 log_enabled (log_level level, char const *component) LUMEX_NOEXCEPT
@@ -304,6 +306,7 @@ log_enabled (log_level level, char const *component) LUMEX_NOEXCEPT
     }
 }
 
+/// @cond LUMEX_INTERNAL
 void
 log_write (log_level level, char const *component, char const *instance,
            std::string const &message, log_bytes_t bytes)
@@ -316,6 +319,7 @@ log_write (log_level level, char const *component, char const *instance,
   record.bytes = bytes;
   sink_slot::invoke_or (&default_sink, record);
 }
+/// @endcond
 } // namespace log
 } // namespace transport
 } // namespace applied
