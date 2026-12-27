@@ -215,9 +215,10 @@ public:
   /**
    * @brief Protects `ptr` without checking a source (ends the previous
    * protection).
-   * @details For an object that is already protected some other way, for
-   * example by another holder (hand-over-hand traversal). A null `ptr` ends
-   * the protection.
+   * @details The caller must ensure the object remains safe without
+   * validation. To transfer protection, move or swap the holder. A scan
+   * can miss a pointer copied to another slot if the original slot is
+   * then cleared without revalidation. A null `ptr` ends the protection.
    * @pre The holder is not empty. `T` is hazard-protectable.
    */
   template <class T>

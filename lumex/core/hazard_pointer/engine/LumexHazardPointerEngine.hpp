@@ -56,10 +56,10 @@
  * node it is about to use in its slot, issues a sequentially consistent
  * fence, and re-reads the source: if the source still holds the same pointer,
  * the node cannot be reclaimed. A reclamation pass takes the retired nodes,
- * issues a sequentially consistent fence, reads every slot and reclaims the
- * nodes that no slot names. The two fences are totally ordered, so either the
- * pass sees the announcement or the reader sees the removal that preceded the
- * retirement ([atomics.fences]).
+ * issues a sequentially consistent fence, scans the active slots and reclaims
+ * the nodes that no slot names. The two fences are totally ordered, so either
+ * the pass sees the announcement or the reader sees the removal that preceded
+ * the retirement ([atomics.fences]).
  *
  * `reader_fence ()` is the only place that chooses the reader's fence. It is a
  * plain `seq_cst` thread fence today; an asymmetric variant (a compiler
@@ -174,8 +174,14 @@ enum test_point_id_t
   /// A reclamation pass took its nodes and issued the fence, before it reads
   /// the slots.
   pass_fenced = 2,
-  /// A pass read every slot, before it reclaims.
+  /// A scan finished reading slots, before it reclaims.
   pass_scanned = 3,
+  /// A scan loaded one slot outside the shared pool.
+  slot_read = 9,
+  /// A new block has been published and fenced, before any pool push.
+  block_fenced = 10,
+  /// A pool checkout has set its bit and fenced, before returning the slot.
+  checkout_fenced = 11,
   /// `retire_node` pushed a node.
   retire_pushed = 4,
   /// A thread-exit hook is about to hand the cache back.
@@ -280,12 +286,12 @@ LUMEX_HAZARD_POINTER_API void retire_node (node_t *node) LUMEX_NOEXCEPT;
  * is set and whose `next` still points at itself.
  * @return True when the object was reclaimed before the call returned; false
  * when a slot named it and it was handed to the domain like `retire_node`.
- * @details Scans the slots for the one address of `node` (cost proportional
- * to the number of slots ever created, no allocation) instead of waiting for
- * a pass over all retired nodes. The reclaiming function runs on the calling
- * thread, without any lock held, so it may use hazard pointers and retire
- * other objects. The caller must not hold a slot that names the object
- * itself; it would keep the object alive and send it down the retire path.
+ * @details Scans pool membership masks and the slots outside the pool
+ * for the one address of `node` (no allocation) instead of waiting for
+ * a pass over all retired nodes. Immediate reclamation runs on the calling
+ * thread without a lock, so the deleter may use hazard pointers and retire
+ * other objects. A slot held by this thread also protects the object
+ * and causes the call to retire it and return false.
  * Retiring or reclaiming a node twice aborts through `LUMEX_ASSERT`.
  */
 LUMEX_HAZARD_POINTER_API bool reclaim_or_retire (node_t *node) LUMEX_NOEXCEPT;

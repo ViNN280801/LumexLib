@@ -60,8 +60,8 @@
 //
 // Retired nodes sit in kShards lists, pushed lock-free. A pass (at most one at
 // a time) takes all of them, issues a sequentially consistent fence, reads
-// every slot into a hash set, reclaims what no slot holds and pushes the
-// protected rest back. A pass runs on the thread whose retire crosses the
+// slots outside the pool into a hash set, reclaims unprotected nodes and puts
+// the protected rest back. A pass runs on the thread whose retire crosses the
 // threshold (twice the number of slots, at least 1000, or two seconds since
 // the last pass); deleters run on that thread. There are no background
 // threads.
@@ -169,9 +169,20 @@ static LUMEX_CONSTEXPR std::memory_order kSlotRead = std::memory_order_relaxed;
 #pragma warning(push)
 #pragma warning(disable : 4324)
 #endif
+// A set bit means a record may be used, including from a thread's cache.
+// Only transfers to and from the shared pool update these words.
+static LUMEX_CONSTEXPR std::size_t kMaskWidth = 32;
+
+struct mask_t
+{
+  std::atomic<std::uint32_t> bits{ 0 };
+};
+
 struct alignas (kLine) record_t : slot_t
 {
   record_t *next_free;
+  mask_t *group;
+  std::uint32_t bit;
 };
 
 static_assert (sizeof (record_t) == kLine, "one slot per cache line");
@@ -181,6 +192,7 @@ struct block_t
   block_t *next;
   record_t *records;
   std::size_t count;
+  mask_t masks[(kMaxBlock + kMaskWidth - 1) / kMaskWidth];
 };
 
 struct alignas (kLine) shard_t
@@ -200,8 +212,8 @@ struct cache_t
 // operator new, so a program that replaces only the throwing forms with a
 // scheme that is not malloc/free would pass a block of its own to the
 // library's operator delete at thread exit. malloc gives alignof
-// (std::max_align_t), which both types need at most; both are trivial, so no
-// constructor or destructor has to run.
+// (std::max_align_t), which both types need at most. Both are trivially
+// destructible.
 static_assert (alignof (cache_t) <= alignof (std::max_align_t),
                "std::malloc must align the cache");
 static_assert (alignof (std::uintptr_t) <= alignof (std::max_align_t),
@@ -328,6 +340,12 @@ pop_pool () LUMEX_NOEXCEPT
               std::memory_order_acq_rel, std::memory_order_acquire))
         {
           g_domain.pooled.fetch_sub (1, std::memory_order_relaxed);
+          top->group->bits.fetch_or (top->bit, std::memory_order_relaxed);
+          // The holder may move to another thread before it announces.
+          // Before C++20 the mask update must be sequenced before an SC
+          // fence on this thread, even when it happens before validation.
+          std::atomic_thread_fence (std::memory_order_seq_cst);
+          LUMEX_HAZARD_POINTER_TEST_POINT (checkout_fenced);
           return top;
         }
     }
@@ -346,16 +364,21 @@ take_from_new_block ()
   std::size_t const bytes
       = sizeof (block_t) + count * sizeof (record_t) + kLine;
   void *const raw = ::operator new (bytes);
-  block_t *const block = static_cast<block_t *> (raw);
+  block_t *const block = ::new (raw) block_t ();
   std::uintptr_t const aligned
       = (reinterpret_cast<std::uintptr_t> (raw) + sizeof (block_t) + kLine - 1)
         & ~(std::uintptr_t (kLine) - 1);
-  record_t *const records = reinterpret_cast<record_t *> (aligned);
+  // Start the lifetime of the array before indexing its elements.
+  record_t *const records
+      = ::new (reinterpret_cast<void *> (aligned)) record_t[count]();
   for (std::size_t i = 0; i < count; ++i)
     {
-      new (&records[i]) record_t ();
       records[i].next_free = i + 1 < count ? &records[i + 1] : nullptr;
+      records[i].group = &block->masks[i / kMaskWidth];
+      records[i].bit = std::uint32_t (1) << (i % kMaskWidth);
     }
+  // The first record goes directly to the caller. All others start pooled.
+  block->masks[0].bits.store (1, std::memory_order_relaxed);
   block->records = records;
   block->count = count;
   block_t *top = g_domain.blocks.load (std::memory_order_relaxed);
@@ -365,6 +388,10 @@ take_from_new_block ()
     }
   while (!g_domain.blocks.compare_exchange_weak (
       top, block, std::memory_order_release, std::memory_order_relaxed));
+  // Order both the block link and the first bit before handing out any
+  // record. Another thread can pop a slot before push_chain returns.
+  std::atomic_thread_fence (std::memory_order_seq_cst);
+  LUMEX_HAZARD_POINTER_TEST_POINT (block_fenced);
   g_domain.records.fetch_add (count, std::memory_order_relaxed);
   if (count > 1)
     {
@@ -376,6 +403,16 @@ take_from_new_block ()
 // ---------------------------------------------------------------------------
 // The per-thread cache and its exit hook
 // ---------------------------------------------------------------------------
+
+// Clear only after the last use and before publishing the record in the
+// pool. A scan that skips the slot must still acquire the reader's release.
+// All changes after block publication are read-modify-write operations, so
+// an update of a neighboring bit preserves the release sequence.
+void
+mark_pooled (record_t *rec) LUMEX_NOEXCEPT
+{
+  rec->group->bits.fetch_and (~rec->bit, std::memory_order_release);
+}
 
 // Hands the slots of a cache back to the pool and retires the cache; the
 // thread goes on without one.
@@ -394,6 +431,7 @@ evict_cache (cache_t *cache) LUMEX_NOEXCEPT
       for (std::size_t i = 0; i < cache->count; ++i)
         {
           record_t *rec = static_cast<record_t *> (cache->items[i]);
+          mark_pooled (rec);
           rec->next_free = first;
           if (last == nullptr)
             {
@@ -600,16 +638,12 @@ public:
       {
         capacity *= 2;
       }
-    table_ = static_cast<std::uintptr_t *> (
-        std::malloc (capacity * sizeof (std::uintptr_t)));
-    if (table_ == nullptr)
+    void *const storage = std::malloc (capacity * sizeof (std::uintptr_t));
+    if (storage == nullptr)
       {
         return false;
       }
-    for (std::size_t i = 0; i < capacity; ++i)
-      {
-        table_[i] = 0;
-      }
+    table_ = ::new (storage) std::uintptr_t[capacity]();
     mask_ = capacity - 1;
     return true;
   }
@@ -660,23 +694,55 @@ private:
   std::size_t mask_;
 };
 
-// True when a slot of the blocks holds `value`.
+// A successful validation places the reader's fence before our scan
+// fence. Block publication and checkout are each followed on the same
+// thread by an SC fence that happens before the reader's fence. This
+// orders all three fences before the scan even if the holder moved.
+// A scan can then miss the bit only if the reader has returned the slot.
+// For a set bit the slot itself still decides whether the object is held.
+// The caller issues an acquire fence after reading the masks and slots.
+template <class Visitor>
 bool
-slots_hold (block_t const *blocks, std::uintptr_t value) LUMEX_NOEXCEPT
+visit_slots (block_t const *blocks, Visitor visit) LUMEX_NOEXCEPT
 {
   for (block_t const *block = blocks; block != nullptr; block = block->next)
     {
-      for (std::size_t i = 0; i < block->count; ++i)
+      for (std::size_t first = 0; first < block->count; first += kMaskWidth)
         {
-          if (reinterpret_cast<std::uintptr_t> (
-                  block->records[i].value.load (kSlotRead))
-              == value)
+          std::uint32_t bits
+              = block->masks[first / kMaskWidth].bits.load (kSlotRead);
+          for (std::size_t i = first; bits != 0; ++i, bits >>= 1)
             {
-              return true;
+              if ((bits & 1u) != 0)
+                {
+                  void const *held = block->records[i].value.load (kSlotRead);
+                  LUMEX_HAZARD_POINTER_TEST_POINT (slot_read);
+                  if (held != nullptr
+                      && visit (reinterpret_cast<std::uintptr_t> (held)))
+                    {
+                      return true;
+                    }
+                }
             }
         }
     }
   return false;
+}
+
+bool
+slots_hold (block_t const *blocks, std::uintptr_t value) LUMEX_NOEXCEPT
+{
+  return visit_slots (blocks,
+                      [value] (std::uintptr_t held) { return held == value; });
+}
+
+// The acquire fence must follow the last load, including when no hash set
+// was built and each node is checked by a separate scan.
+void
+finish_scan () LUMEX_NOEXCEPT
+{
+  LUMEX_HAZARD_POINTER_TEST_POINT (pass_scanned);
+  std::atomic_thread_fence (std::memory_order_acquire);
 }
 
 // Reclaims or keeps the nodes of one batch; `residue` collects the kept ones.
@@ -709,23 +775,15 @@ sweep (node_t *batch, std::size_t taken, node_t *&residue,
         }
       if (set.reserve (slots))
         {
-          for (block_t const *block = blocks; block != nullptr;
-               block = block->next)
-            {
-              for (std::size_t i = 0; i < block->count; ++i)
-                {
-                  void const *held = block->records[i].value.load (kSlotRead);
-                  if (held != nullptr)
-                    {
-                      set.insert (reinterpret_cast<std::uintptr_t> (held));
-                    }
-                }
-            }
+          visit_slots (blocks,
+                       [&set] (std::uintptr_t held)
+                         {
+                           set.insert (held);
+                           return false;
+                         });
+          finish_scan ();
         }
     }
-  LUMEX_HAZARD_POINTER_TEST_POINT (pass_scanned);
-  // The slots' release stores (a reader that finished) become visible here.
-  std::atomic_thread_fence (std::memory_order_acquire);
 
   node_t *node = batch;
   while (node != nullptr)
@@ -734,6 +792,10 @@ sweep (node_t *batch, std::size_t taken, node_t *&residue,
       std::uintptr_t const address = reinterpret_cast<std::uintptr_t> (node);
       bool const held = set.usable () ? set.contains (address)
                                       : slots_hold (blocks, address);
+      if (!set.usable ())
+        {
+          finish_scan ();
+        }
       if (held)
         {
           node->next = residue;
@@ -837,12 +899,15 @@ void
 acquire_slots (slot_t **out, std::size_t count)
 {
   std::size_t got = 0;
+#if LUMEX_COMPILER_HAS_EXCEPTIONS
   try
     {
+#endif
       for (; got < count; ++got)
         {
           out[got] = take_one ();
         }
+#if LUMEX_COMPILER_HAS_EXCEPTIONS
     }
   catch (...)
     {
@@ -852,6 +917,7 @@ acquire_slots (slot_t **out, std::size_t count)
         }
       throw;
     }
+#endif
 }
 
 void
@@ -869,6 +935,7 @@ release_slot (slot_t *slot) LUMEX_NOEXCEPT
       return;
     }
   record_t *rec = static_cast<record_t *> (slot);
+  mark_pooled (rec);
   push_chain (rec, rec, 1);
 }
 
@@ -915,7 +982,7 @@ reclaim_or_retire (node_t *node) LUMEX_NOEXCEPT
   block_t const *blocks = g_domain.blocks.load (std::memory_order_acquire);
   bool const held
       = slots_hold (blocks, reinterpret_cast<std::uintptr_t> (node));
-  LUMEX_HAZARD_POINTER_TEST_POINT (pass_scanned);
+  finish_scan ();
   if (held)
     {
       // Somebody names it (or a reader announced it and has not validated
@@ -923,9 +990,6 @@ reclaim_or_retire (node_t *node) LUMEX_NOEXCEPT
       retire_node (node);
       return false;
     }
-  // The slots' release stores (a reader that finished) become visible here,
-  // before the object is reclaimed.
-  std::atomic_thread_fence (std::memory_order_acquire);
   g_domain.retired.fetch_add (1, std::memory_order_relaxed);
   g_domain.reclaimed.fetch_add (1, std::memory_order_relaxed);
   node->reclaim (node);

@@ -282,14 +282,13 @@ public:
    * @return True when the deleter ran before the call returned; false when
    * a hazard pointer named the object and it was retired (reclaimed once
    * nobody protects it).
-   * @pre As `retire`. The calling thread holds no hazard pointer that
-   * protects this object (it would keep it alive and send it down the retire
-   * path).
-   * @note The scan reads every hazard slot ever created, one address
-   * against all of them: cost proportional to their number, no allocation,
-   * no pass over the retired objects of other threads. The deleter runs on
-   * this thread with nothing locked, so it may use hazard pointers and
-   * retire other objects. Not in the standard's interface.
+   * @pre As `retire`. Remove the object from its shared source first.
+   * @note A hazard pointer held by this thread also causes retirement.
+   * @note The scan checks pool membership masks and reads the slots that
+   * can be in use, including cached slots. It needs no allocation and
+   * does not traverse other retired objects. Immediate reclamation calls
+   * the deleter on this thread without a lock. A retired object may be
+   * reclaimed on another thread. Not in the standard's interface.
    */
   bool
   reclaim_or_retire (D d = D ()) LUMEX_NOEXCEPT
