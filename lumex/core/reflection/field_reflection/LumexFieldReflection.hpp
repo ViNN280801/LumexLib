@@ -29,10 +29,10 @@
  * @details Works from C++11. `to_json` needs the field names of the
  *          aggregate. They come from a registration next to the type,
  *          `LUMEX_DEFINE_FIELD_NAMES (Type, a, b, c)` of
- *          `LumexAggregateFields.hpp`, in every standard; without one,
- *          from C++20 the compiler supplies them (`LUMEX_FUNCTION_NAME` of
- *          a pointer NTTP), and below C++20 `to_json` of an unregistered
- *          type is a `static_assert` that names the macro. The fields are
+ *          `LumexAggregateFields.hpp`, in every standard. A C++20 compiler
+ *          can also supply the names when `LUMEX_FIELD_REFLECTION_HAS_NAMES`
+ *          is true. GCC 8.3 needs the registration even with `-std=c++2a`.
+ *          An aggregate without fields needs no names. The fields are
  *          read with `get<I>`: a registered aggregate through its registered
  *          members, any other from C++14 through the automatic `get`. JSON
  *          is vendored nlohmann 3.12.0 at `3rdparty/nlohmann/json.hpp` (it
@@ -290,7 +290,8 @@ to_json_fields (Struct const &, std::false_type)
       sizeof (Struct) == 0,
       "to_json needs the field names of the aggregate: register them with "
       "LUMEX_DEFINE_FIELD_NAMES (Type, field, ...) next to the definition of "
-      "the type, or build for C++20 (names then come from the compiler)");
+      "the type, or use a C++20 compiler with automatic field names "
+      "(LUMEX_FIELD_REFLECTION_HAS_NAMES)");
   return nlohmann::json::object ();
 }
 } // namespace detail
@@ -313,12 +314,12 @@ to_json_fields (Struct const &, std::false_type)
  *            through `to_json` itself, at any depth.
  *
  *          The keys are the names of the fields: the registered ones
- *          (`LUMEX_DEFINE_FIELD_NAMES`) in every standard, otherwise, from
- *          C++20, the ones the compiler supplies. Below C++20 an aggregate
- *          without a registration, the nested ones included, is a
- *          `static_assert`, except an aggregate without fields, which gives an
- *          empty object. A nested aggregate with a `to_json` of its own
- *          needs no names.
+ *          (`LUMEX_DEFINE_FIELD_NAMES`) in every standard, otherwise the
+ *          ones the compiler supplies. If `LUMEX_FIELD_REFLECTION_HAS_NAMES`
+ *          is false, an unregistered aggregate with fields triggers a
+ *          `static_assert`, including in a nested object. An aggregate without
+ *          fields gives an empty object. A nested aggregate with a `to_json`
+ *          of its own needs no names.
  * @tparam Struct A simple standard-layout aggregate (no user
  *         constructors, no private or protected members, no base
  *         classes, no virtual functions), at most 32 fields.

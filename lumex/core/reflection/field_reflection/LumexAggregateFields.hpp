@@ -875,8 +875,8 @@ names_of (std::integral_constant<int, 3>) LUMEX_NOEXCEPT
       sizeof (Agg) == 0,
       "names_as_array and to_json need the field names of the aggregate: "
       "register them with LUMEX_DEFINE_FIELD_NAMES (Type, field, ...) next "
-      "to the definition of the type, or build for C++20 (names then come "
-      "from the compiler)");
+      "to the definition of the type, or use a C++20 compiler with automatic "
+      "field names (LUMEX_FIELD_REFLECTION_HAS_NAMES)");
   return std::array<char const *, aggregate_traits<Agg>::count> ();
 }
 
@@ -1072,10 +1072,10 @@ get (Aggregate const &value) LUMEX_NOEXCEPT
  * @brief The names of the fields of an aggregate, in declaration order.
  * @details The names come from the registration of the aggregate
  *          (`LUMEX_DEFINE_FIELD_NAMES`) when there is one, in every
- *          standard; otherwise, from C++20, from the compiler. Below C++20 an
- *          aggregate without a registration is a `static_assert` that names
- *          the macro, except an aggregate without fields, whose array is
- *          empty.
+ *          standard. Otherwise the compiler supplies the names when
+ *          `LUMEX_FIELD_REFLECTION_HAS_NAMES` is true. If neither source is
+ *          available, an aggregate with fields triggers a `static_assert`.
+ *          An aggregate without fields always gives an empty array.
  * @tparam Aggregate A simple aggregate (see `LumexFieldReflection.hpp`).
  * @return One pointer to a static string per field. The strings live for the
  *         whole run.
