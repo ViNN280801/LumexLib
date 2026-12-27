@@ -1,20 +1,21 @@
-#include <cstdio> // For remove
+#include <fstream>
 #include <iostream>
+#include <set>
+#include <sstream>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "lumex/core/exceptions/LumexException"
 #include "lumex/core/filesystem/LumexFilesystem"
-#include "lumex/core/time/LumexTime"
 #include "lumex/core/utility/LumexUtility"
 
 #include "lumex/tests/core/exceptions/exception/LumexExceptionTestFixtures.hpp"
 #include "lumex/tests/support/LumexPerfSkip.hpp"
 #include "lumex/tests/support/LumexTestCyrillicCopy.hpp"
 #include "lumex/tests/support/LumexTestNarrowSkip.hpp"
+#include "lumex/tests/support/LumexTestThreads.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -165,116 +166,106 @@ TEST_F (LumexExceptionTest, LumexBaseException_ToStderr_OutputsCorrectFormat)
       << "Expected message: " << expected_prefix << ", Actual: " << output;
 }
 
-// API Contract Verifier & Concurrency Specialist: Test `to_crash_report()`
-// creates file and content
+namespace
+{
+// The writer chooses one file per process. Never remove its directory or
+// its lock between cases, and leave reports from earlier runs untouched.
+std::set<lumex::path>
+report_files ()
+{
+  std::set<lumex::path> files;
+  auto const directory = lumex::filesystem::get_exe_path ().parent_path ()
+                         / KDEFAULT_CRASHES_DIR_PATH;
+  if (lumex::filesystem::exists (directory))
+    for (auto const &entry : lumex::filesystem::directory_contents (directory))
+      if (entry.path ().filename ().string ().find (
+              KDEFAULT_CRASH_REPORT_PREFIX)
+              == 0
+          && entry.is_regular_file () && !entry.is_symlink ())
+        files.insert (entry.path ());
+  return files;
+}
+
+std::set<lumex::path> previous_files;
+lumex::path report;
+std::string previous_text;
+} // namespace
+
+void
+LumexExceptionTest::SetUpTestSuite ()
+{
+  previous_files = report_files ();
+  report = lumex::path ();
+  previous_text.clear ();
+}
+
+void
+LumexExceptionTest::TearDownTestSuite ()
+{
+  if (!report.empty ())
+    EXPECT_TRUE (lumex::filesystem::remove (report).success ());
+}
+
+void
+LumexExceptionTest::read_report (std::string const &message,
+                                 std::string &appended)
+{
+  auto files = report_files ();
+  for (auto const &old : previous_files)
+    files.erase (old);
+  ASSERT_EQ (files.size (), 1U);
+  auto const &path = *files.begin ();
+  if (!report.empty ())
+    ASSERT_EQ (report, path);
+  std::ifstream file;
+  ASSERT_TRUE (lumex::filesystem::open_stream (file, path).success ());
+  std::ostringstream buffer;
+  buffer << file.rdbuf ();
+  std::string const text = buffer.str ();
+  ASSERT_EQ (text.compare (0, previous_text.size (), previous_text), 0);
+  appended = text.substr (previous_text.size ());
+  ASSERT_NE (appended.find ("========== Crash Report =========="),
+             std::string::npos);
+  ASSERT_NE (appended.find ("Message    : " + message + "\nStack trace:\n"),
+             std::string::npos);
+  report = path;
+  previous_text = text;
+}
+
 TEST_F (LumexExceptionTest,
         LumexBaseException_ToCrashReport_CreatesFileWithContent)
 {
-  // Arrange
-  std::string msg = "Crash report test message";
+  std::string const msg = "Crash report test message";
   lumex_base_exception ex (msg);
-
-  // Act
   ex.to_crash_report ();
 
-  // Assert - Check if a file starting with "crash_report_" exists in the
-  // default crashes directory
-  lumex::path default_crash_path
-      = lumex::core::filesystem::fs::lumex_filesystem::get_exe_path ()
-            .parent_path ()
-        / KDEFAULT_CRASHES_DIR_PATH;
-  auto entries
-      = lumex::core::filesystem::fs::lumex_filesystem::directory_contents (
-          default_crash_path);
-  ASSERT_FALSE (entries.empty ());
-
-  lumex::path report_file_path;
-  for (auto const &entry : entries)
-    {
-      if (entry.path ().filename ().string ().rfind (
-              KDEFAULT_CRASH_REPORT_PREFIX, 0)
-          == 0)
-        {
-          report_file_path = entry.path ();
-          break;
-        }
-    }
-  ASSERT_FALSE (report_file_path.empty ()) << "No crash report file found!";
-
-  std::string file_content = read_file_content (report_file_path);
-  EXPECT_TRUE (file_content.find ("========== Crash Report ==========")
-               != std::string::npos);
-  EXPECT_TRUE (file_content.find ("Message    : " + msg) != std::string::npos);
-  EXPECT_TRUE (file_content.find ("Stack trace:") != std::string::npos);
-
-  std::cout << "file_content: " << file_content << std::endl;
-
+  std::string text;
+  ASSERT_NO_FATAL_FAILURE (read_report (msg, text));
 #if LUMEX_OS_WINDOWS
-  EXPECT_FALSE (
-      file_content.find (" #0 ")
-      == std::string::npos); // Should contain at least one stack entry
-#else
-  // On Linux in Release builds, stack traces might be very limited due to
-  // optimizations Just check that the crash report structure is present
-  std::cout << "Note: Linux Release builds may have limited stack trace info "
-               "due to optimizations"
-            << std::endl;
+  EXPECT_NE (text.find (" #0 "), std::string::npos);
 #endif
 }
 
-// Concurrency Specialist: `to_crash_report` thread safety
 TEST_F (LumexExceptionTest, LumexBaseException_ToCrashReport_ThreadSafe)
 {
-  // Arrange
-  // Clean up the default crash directory to ensure a fresh start for this test
-  lumex::path default_crash_path
-      = lumex::core::filesystem::fs::lumex_filesystem::get_exe_path ()
-            .parent_path ()
-        / KDEFAULT_CRASHES_DIR_PATH;
-  if (lumex::core::filesystem::fs::lumex_filesystem::exists (
-          default_crash_path))
-    lumex::core::filesystem::fs::lumex_filesystem::remove_all (
-        default_crash_path);
-
   int const num_threads = 5;
-  std::vector<std::thread> threads;
   std::vector<lumex_base_exception> exceptions;
   for (int i = 0; i < num_threads; ++i)
     exceptions.emplace_back ("Concurrent crash message " + std::to_string (i));
 
-  // Act
-  for (int i = 0; i < num_threads; ++i)
-    threads.emplace_back ([&exceptions, i] ()
-                            { exceptions[i].to_crash_report (); });
+  std::string const error
+      = lumex_test::run_threads (num_threads, [&exceptions] (int i)
+                                   { exceptions[i].to_crash_report (); });
+  ASSERT_TRUE (error.empty ()) << error;
 
-  for (auto &t : threads)
-    if (t.joinable ())
-      t.join ();
-
-  // Assert - Check if only one crash report file was created (due to
-  // std::once_flag) and if it contains messages from all threads.
-  auto entries
-      = lumex::core::filesystem::fs::lumex_filesystem::directory_contents (
-          default_crash_path);
-  ASSERT_GT (entries.size (), 0)
-      << "Expected at least one crash report file for concurrent writes.";
-
-  lumex::path report_file_path = entries[0].path ();
-  std::string file_content = read_file_content (report_file_path);
-
-  std::cout << "Crash report file content:\n" << file_content << std::endl;
-  std::cout << "File size: " << file_content.size () << " bytes" << std::endl;
-
-  for (int i = 0; i < num_threads; ++i)
+  std::string text;
+  ASSERT_NO_FATAL_FAILURE (read_report (exceptions.front ().what (), text));
+  for (auto const &ex : exceptions)
     {
-      std::string search_text
-          = "Concurrent crash message " + std::to_string (i);
-      bool found = file_content.find (search_text) != std::string::npos;
-      std::cout << "Looking for: '" << search_text << "' - "
-                << (found ? "FOUND" : "NOT FOUND") << std::endl;
-
-      EXPECT_TRUE (found) << "Missing message from thread " << i
-                          << " in crash report.";
+      std::string const record
+          = std::string ("Message    : ") + ex.what () + "\nStack trace:\n";
+      EXPECT_NE (text.find (record), std::string::npos) << record;
+      EXPECT_EQ (text.find (record), text.rfind (record)) << record;
     }
 }
 
@@ -353,16 +344,8 @@ TEST_F (LumexExceptionTest, LUMEX_EXCEPTION_HANDLE_BLOCK_CatchesLumexException)
       << "Expected stderr output: " << expected_output_content
       << ", Actual: " << output;
 
-  // Verify crash report file was created
-  lumex::path default_crash_path
-      = lumex::core::filesystem::fs::lumex_filesystem::get_exe_path ()
-            .parent_path ()
-        / KDEFAULT_CRASHES_DIR_PATH;
-  auto entries
-      = lumex::core::filesystem::fs::lumex_filesystem::directory_contents (
-          default_crash_path);
-  EXPECT_FALSE (entries.empty ())
-      << "Expected a crash report file to be created.";
+  std::string text;
+  read_report (expected_output_content, text);
 }
 
 TEST_F (LumexExceptionTest, LUMEX_EXCEPTION_HANDLE_BLOCK_CatchesStdException)
@@ -379,6 +362,8 @@ TEST_F (LumexExceptionTest, LUMEX_EXCEPTION_HANDLE_BLOCK_CatchesStdException)
   // Assert
   std::string output = capture.get_output ();
   EXPECT_TRUE (output.find ("[std::exception] " + msg) != std::string::npos);
+  std::string text;
+  read_report (msg, text);
 }
 
 TEST_F (LumexExceptionTest,

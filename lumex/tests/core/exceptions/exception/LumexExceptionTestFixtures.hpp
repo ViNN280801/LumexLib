@@ -29,15 +29,9 @@
 #ifndef LUMEX_TESTS_CORE_EXCEPTIONS_EXCEPTION_HPP
 #define LUMEX_TESTS_CORE_EXCEPTIONS_EXCEPTION_HPP
 
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include <gtest/gtest.h>
-
-#include "lumex/core/exceptions/LumexException"
-#include "lumex/core/filesystem/LumexFilesystem"
-#include "lumex/core/time/LumexTime"
 
 // Fixture of the lumex_base_exception tests. The test sources of every
 // standard (LumexException.cxx11.tests.cpp, .cxx17) add tests to the same
@@ -45,66 +39,13 @@
 
 class LumexExceptionTest : public ::testing::Test
 {
+public:
+  static void SetUpTestSuite ();
+  static void TearDownTestSuite ();
+
 protected:
-  lumex::path test_crash_dir;
-
-  void
-  SetUp () override
-  {
-    // Create a unique temporary directory for each test fixture run
-    // to avoid conflicts with crash reports from other tests.
-    test_crash_dir
-        = lumex::core::filesystem::fs::lumex_filesystem::temp_directory_path ()
-              .value ()
-          / ("LumexTestCrashes_" + lumex_time::get_timestamp_ns ());
-    lumex::core::filesystem::fs::lumex_filesystem::create_directories (
-        test_crash_dir);
-
-    // This is important for to_crash_report to create new files in each test.
-    // It relies on
-    // lumex::core::filesystem::fs::lumex_filesystem::get_exe_path().parent_path()
-    // / KDEFAULT_CRASHES_DIR_PATH We need to ensure KDEFAULT_CRASHES_DIR_PATH
-    // is relative to our test_crash_dir For testing purposes, we need to
-    // temporarily redirect the "default" crash path. This cannot be easily
-    // done without modifying the `DefaultPaths.hpp` directly or using
-    // environment variables, which the current `to_crash_report`
-    // implementation does not take into account for its static initialization.
-    // As a workaround for testing, we'll clean up the default crashes
-    // directory before each test, or just check the presence of new files. For
-    // concurrent tests, we'll check for the total number of entries.
-  }
-
-  void
-  TearDown () override
-  {
-    // Clean up the temporary directory
-    if (lumex::core::filesystem::fs::lumex_filesystem::exists (test_crash_dir))
-      lumex::core::filesystem::fs::lumex_filesystem::remove_all (
-          test_crash_dir);
-    // Also clean up the global default crash directory if it's not the same as
-    // test_crash_dir
-    lumex::path default_crash_path
-        = lumex::core::filesystem::fs::lumex_filesystem::get_exe_path ()
-              .parent_path ()
-          / KDEFAULT_CRASHES_DIR_PATH;
-    if (lumex::core::filesystem::fs::lumex_filesystem::exists (
-            default_crash_path)
-        && default_crash_path != test_crash_dir)
-      lumex::core::filesystem::fs::lumex_filesystem::remove_all (
-          default_crash_path);
-  }
-
-  // Helper to read content of a file
-  std::string
-  read_file_content (lumex::path const &path)
-  {
-    std::ifstream file (path.string ());
-    if (!file.is_open ())
-      return "";
-    std::stringstream buffer;
-    buffer << file.rdbuf ();
-    return buffer.str ();
-  }
+  // Read only the text appended by this test.
+  static void read_report (std::string const &message, std::string &appended);
 };
 
 #endif // !LUMEX_TESTS_CORE_EXCEPTIONS_EXCEPTION_HPP
