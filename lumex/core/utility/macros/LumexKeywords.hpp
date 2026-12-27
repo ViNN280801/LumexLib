@@ -104,8 +104,8 @@
 #define LUMEX_RESTRICT
 #endif
 
-#if __cplusplus >= 202303L
-// C++23 and newer has relaxed constraints for constexpr for all of these
+#if __cplusplus >= 202302L
+// C++23 relaxes the constexpr restrictions on special members.
 #define LUMEX_CONSTEXPR_FUNCTION constexpr
 #define LUMEX_CONSTEXPR_VIRTUAL_FUNCTION constexpr
 #define LUMEX_CONSTEXPR_CTOR constexpr
