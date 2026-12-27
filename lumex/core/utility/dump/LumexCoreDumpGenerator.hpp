@@ -1927,13 +1927,19 @@ core_dump_generator::_posix_sigwait_thread ()
 // Thread-safe time formatting
 namespace
 {
+// The POSIX monitor can log during shutdown. Its localtime_r buffer is
+// local to the call, so it needs no mutex with a separate lifetime.
+#if LUMEX_OS_IS_WINDOWS()
 std::mutex
     s_timeMutex; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+#endif
 
 std::string
 format_time (char const *format)
 {
+#if LUMEX_OS_IS_WINDOWS()
   std::lock_guard<std::mutex> lock (s_timeMutex);
+#endif
   auto now = std::time (nullptr);
 
 #if defined(_MSC_VER)
@@ -3613,6 +3619,8 @@ core_dump_generator::_instant_systemd_monitor () noexcept
       char event_buffer[4096]
           __attribute__ ((aligned (__alignof__ (struct inotify_event))));
 
+      // A function-local static could be destroyed before this worker joins.
+      std::string exe_name;
       while (!s_monitorThreadShouldStop.load (std::memory_order_acquire))
         {
           // Use select() for timeout support (allows clean shutdown)
@@ -3651,7 +3659,6 @@ core_dump_generator::_instant_systemd_monitor () noexcept
 
                           // Auto-detect executable name from /proc/self/exe
                           // (UNIVERSAL)
-                          static std::string exe_name;
                           if (exe_name.empty ())
                             {
                               char buf[PATH_MAX];
