@@ -63,6 +63,8 @@ class LumexLibConan(ConanFile):
         "lumex/*",
         "benchmarks/*",
         "Scripts/Doxygen/*",
+        "Scripts/ProtocolTools/*",
+        "Scripts/ReleaseTools/*",
     )
 
     def set_version(self):
@@ -116,13 +118,6 @@ class LumexLibConan(ConanFile):
             cmake.test()
 
     def package(self):
-        for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
-            copy(
-                self,
-                name,
-                src=self.source_folder,
-                dst=os.path.join(self.package_folder, "licenses"),
-            )
         # cmake.install () lays out the package: bin/lib/include/dev, the
         # license and the udev rules in share/LumexLib, the sources of the
         # examples and of the benchmarks in share/examples and share/benchmarks
@@ -130,6 +125,15 @@ class LumexLibConan(ConanFile):
         # share/doc/html with with_docs.
         cmake = CMake(self)
         cmake.install()
+        # Keep Conan's licenses directory usable on its own. Copy the
+        # installed set rather than every LICENSE under the source tree.
+        copy(
+            self,
+            "*",
+            src=os.path.join(self.package_folder, "share", "LumexLib"),
+            dst=os.path.join(self.package_folder, "licenses"),
+            excludes=("udev/*",),
+        )
 
     def _component(self, name, target, libs=None, requires=None):
         """One component per CMake target `lumex::<target>`."""
