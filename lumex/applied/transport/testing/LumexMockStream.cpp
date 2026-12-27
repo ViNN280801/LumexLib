@@ -53,6 +53,7 @@
 #include "lumex/applied/transport/detail/LumexHandlerKeeper.hpp"
 #include "lumex/applied/transport/detail/LumexScheduledDeliveries.hpp"
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
+#include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
 #include "lumex/applied/transport/testing/LumexMockStream.hpp"
 
 #if defined(__clang__)
@@ -85,7 +86,7 @@ using error::transport_errc;
 /// The implementation of a mock stream; every member is guarded by mutex_
 /// (the control is called from test threads, the do_* functions on the
 /// strand). Observers are called outside the lock.
-class mock_stream_impl final : public stream::stream_impl
+class mock_stream_impl : public stream::stream_impl
 {
 public:
   mock_stream_impl (executor_type const &executor,
@@ -713,6 +714,98 @@ private:
   std::error_code delayed_write_error_;
   std::size_t writes_before_failure_ = 0;
 };
+
+// A dedicated mock can observe actual read and close requests on its
+// strand. A write observer alone would miss both, and all failed writes.
+class exchange_replay::stream_mock final : public mock_stream_impl
+{
+public:
+  stream_mock (executor_type const &executor, exchange_replay const &replay)
+      : mock_stream_impl (executor, mock_options_t ()), replay_ (replay)
+  {
+  }
+  ~stream_mock () override = default;
+  stream_mock (stream_mock const &) = delete;
+  stream_mock &operator= (stream_mock const &) = delete;
+  stream_mock (stream_mock &&) = delete;
+  stream_mock &operator= (stream_mock &&) = delete;
+
+private:
+  void
+  do_open (status_handler_t handler) override
+  {
+    auto const step = replay_.next (exchange_kind::open);
+    if (step.error)
+      {
+        set_open (false);
+        fail_open (step.error);
+      }
+    mock_stream_impl::do_open (std::move (handler));
+  }
+
+  void
+  do_read_some (mutable_bytes_t buffer, io_handler_t handler) override
+  {
+    auto const step = replay_.next (exchange_kind::read, buffer.size ());
+    if (step.error)
+      {
+        // The ordinary mock can only fail with zero bytes. A recorded
+        // partial read returns both its prefix and its original error.
+        if (!step.bytes.empty ())
+          std::copy (step.bytes.begin (), step.bytes.end (), buffer.begin ());
+        finish_error (step, std::move (handler));
+        return;
+      }
+    if (step.bytes.empty ())
+      complete_next_read_empty ();
+    else
+      feed (step.bytes);
+    mock_stream_impl::do_read_some (buffer, std::move (handler));
+  }
+
+  void
+  do_write_some (const_bytes_t data, io_handler_t handler) override
+  {
+    auto const step = replay_.next (exchange_kind::write, data.size (), data);
+    if (step.error)
+      {
+        finish_error (step, std::move (handler));
+        return;
+      }
+    if (!step.count)
+      {
+        complete (std::move (handler), {}, 0);
+        return;
+      }
+    mock_stream_impl::do_write_some (data.first (step.count),
+                                     std::move (handler));
+  }
+
+  void
+  finish_error (step_t const &step, io_handler_t handler)
+  {
+    if (error::is_transport_error (step.error, transport_errc::disconnected))
+      disconnect ();
+    complete (std::move (handler), step.error, step.count);
+  }
+
+  void
+  do_close () override
+  {
+    replay_.next (exchange_kind::close);
+    mock_stream_impl::do_close ();
+  }
+
+  exchange_replay replay_;
+};
+
+stream::byte_stream
+exchange_replay::make_stream (executor_type const &executor)
+{
+  auto mock = std::make_shared<stream_mock> (executor, *this);
+  attach (exchange_medium::stream);
+  return stream::byte_stream (std::move (mock));
+}
 
 mock_stream_control::mock_stream_control (
     std::shared_ptr<mock_stream_impl> impl)

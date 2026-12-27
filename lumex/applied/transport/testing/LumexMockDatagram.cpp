@@ -52,6 +52,7 @@
 #include "lumex/applied/transport/detail/LumexHandlerKeeper.hpp"
 #include "lumex/applied/transport/detail/LumexScheduledDeliveries.hpp"
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
+#include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
 #include "lumex/applied/transport/testing/LumexMockDatagram.hpp"
 
 #if defined(__clang__)
@@ -84,7 +85,7 @@ using error::transport_errc;
 
 /// The implementation of a mock message transport; every member is guarded
 /// by mutex_. Observers are called outside the lock.
-class mock_datagram_impl final : public datagram::message_impl
+class mock_datagram_impl : public datagram::message_impl
 {
 public:
   mock_datagram_impl (executor_type const &executor,
@@ -636,6 +637,88 @@ private:
   std::error_code delayed_send_error_;
   std::size_t sends_before_failure_ = 0;
 };
+
+// A dedicated mock can observe actual read and close requests on its
+// strand. A write observer alone would miss both, and all failed writes.
+class exchange_replay::datagram_mock final : public mock_datagram_impl
+{
+public:
+  datagram_mock (executor_type const &executor, exchange_replay const &replay)
+      : mock_datagram_impl (executor, mock_options_t ()), replay_ (replay)
+  {
+  }
+  ~datagram_mock () override = default;
+  datagram_mock (datagram_mock const &) = delete;
+  datagram_mock &operator= (datagram_mock const &) = delete;
+  datagram_mock (datagram_mock &&) = delete;
+  datagram_mock &operator= (datagram_mock &&) = delete;
+
+private:
+  void
+  do_open (status_handler_t handler) override
+  {
+    auto const step = replay_.next (exchange_kind::open);
+    if (step.error)
+      {
+        set_open (false);
+        fail_open (step.error);
+      }
+    mock_datagram_impl::do_open (std::move (handler));
+  }
+
+  void
+  do_receive (datagram::message_handler_t handler) override
+  {
+    auto step = replay_.next (exchange_kind::read);
+    message_t message;
+    message.report_id = step.report_id;
+    if (step.error)
+      {
+        if (error::is_transport_error (step.error,
+                                       transport_errc::disconnected))
+          disconnect ();
+        complete (std::move (handler), step.error, std::move (message));
+        return;
+      }
+    message.payload = std::move (step.bytes);
+    deliver (message);
+    mock_datagram_impl::do_receive (std::move (handler));
+  }
+
+  void
+  do_send (message_t message, status_handler_t handler) override
+  {
+    auto const step
+        = replay_.next (exchange_kind::write, message.payload.size (),
+                        exchange_bytes_t (message.payload), message.report_id);
+    if (step.error)
+      {
+        if (error::is_transport_error (step.error,
+                                       transport_errc::disconnected))
+          disconnect ();
+        complete (std::move (handler), step.error);
+        return;
+      }
+    mock_datagram_impl::do_send (std::move (message), std::move (handler));
+  }
+
+  void
+  do_close () override
+  {
+    replay_.next (exchange_kind::close);
+    mock_datagram_impl::do_close ();
+  }
+
+  exchange_replay replay_;
+};
+
+datagram::message_transport
+exchange_replay::make_datagram (executor_type const &executor)
+{
+  auto mock = std::make_shared<datagram_mock> (executor, *this);
+  attach (exchange_medium::datagram);
+  return datagram::message_transport (std::move (mock));
+}
 
 mock_datagram_control::mock_datagram_control (
     std::shared_ptr<mock_datagram_impl> impl)
