@@ -346,6 +346,13 @@ public:
     cell_.notify_all ();
   }
 
+protected:
+  cell_type const &
+  cell () const LUMEX_NOEXCEPT
+  {
+    return cell_;
+  }
+
 private:
   cell_type cell_;
 };
@@ -453,8 +460,8 @@ public:
  * `is_always_lock_free` and `is_lock_free ()` are true in the sense of the
  * steady state: the first operation of a thread takes a hazard record and
  * every `store`, `exchange` and successful compare-exchange allocates a box,
- * which may block in the allocator. An allocation failure terminates the
- * program (every operation is `noexcept`). See
+ * which may block in the allocator. Failure to allocate a box or a hazard
+ * record terminates the program. See
  * `LumexAtomicSmartPtrLockFreeCell.hpp` for the algorithm and the
  * destruction of replaced values.
  * @tparam T The element type of the shared pointer.
@@ -486,6 +493,30 @@ public:
   atomic_shared_ptr_lock_free (value_type desired) LUMEX_NOEXCEPT
       : base_type (std::move (desired))
   {
+  }
+
+  /**
+   * @brief Invokes a visitor once with a protected const reference to the
+   * stored smart pointer, including an empty one.
+   * @param visitor Take a const reference to avoid copying. A by-value
+   * parameter copies the smart pointer.
+   * @param order A valid load order, as for `load`.
+   * @return The visitor's value or void. Reference results are rejected.
+   * @pre Keep this atomic alive until the call returns. Do not retain
+   * borrowed pointers, references or views beyond the call.
+   * @note The visitor may replace the value. Exceptions from the visitor
+   * or a result transfer propagate after protection ends. Copy the smart
+   * pointer to retain it.
+   */
+  template <class Visitor>
+  Detail::snapshot_value_t<Visitor, value_type>
+  snapshot (Visitor &&visitor,
+            std::memory_order order = std::memory_order_seq_cst) const
+      LUMEX_NOEXCEPT_IF (
+          Detail::snapshot_nothrow_t<Visitor, value_type>::value)
+          LUMEX_ATOMIC_SMART_PTR_CHECK_LOAD_ORDER (order)
+  {
+    return this->cell ().snapshot (std::forward<Visitor> (visitor), order);
   }
 
   using base_type::operator=;

@@ -58,13 +58,12 @@
  *   box (`hazard_pointer_obj_base::reclaim_or_retire`) and destroys it before
  *   the call returns when no reader names it, so `use_count ()` and the
  *   deleter of the replaced value behave as with the lock-based engine. A box
- *   some reader is copying at that moment is retired instead and destroyed
- *   by a later reclamation pass. The scan costs one read of every hazard
- *   slot ever created per replacing operation.
+ *   protected by a reader, including a snapshot visitor on the same
+ *   thread, is retired for a later pass. The scan skips pooled slots.
  * - `deferred`: the box is retired at once (`retire`) and destroyed by a
  *   reclamation pass of the hazard domain on whichever thread runs it, up to
  *   a threshold of retired objects later. `store` is then cheaper, and the
- *   replaced value outlives the call.
+ *   replaced value may outlive the call.
  *
  * Everything here is an implementation detail of `lumex/core/atomic`, except
  * the two policy tags, which are template arguments of
@@ -129,8 +128,8 @@ struct box_t
 /**
  * @brief Hands a box that was removed from its cell to the policy.
  * @return True when the box is already destroyed, false when it was
- * retired (a reader named it, or the policy defers).
- * @details The caller holds no hazard pointer that names the box.
+ * retired (a reader named it or the policy defers). A visitor on the
+ * calling thread can be that reader.
  */
 template <typename Pointer>
 bool

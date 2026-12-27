@@ -82,24 +82,11 @@
  * - `wait`, `notify_one`, `notify_all`: the epoch counter shared with the
  *   other engines.
  *
- * Destruction of the replaced value. A removed box is destroyed by the
- * policy template argument: `reclaim::immediate` scans the hazard slots for
- * that one box (cost proportional to the number of slots) and destroys it in
- * the call when no reader names it (the deleter of the replaced value, and
- * `use_count ()` of everything it owned, then behave as in the lock-based
- * engine); only a box a reader holds at that moment goes to the retired list
- * of the hazard domain. `reclaim::deferred` always retires. The deleter of a
- * replaced value therefore runs on the replacing thread, inside the call or
- * (retired boxes) inside a later replacing call of any thread, never on a
- * thread that only reads; it may use any atomic smart pointer. The number of
- * boxes that wait is bounded by the hazard module (see its README). The
- * destructor of the cell destroys the last box at once. With the immediate
- * policy a cell that had to retire a box (a reader named it) also runs a pass
- * of the hazard domain (`clean_up ()`), so everything the cell ever held is
- * destroyed by the time the cell is, as with the other engines (a deleter may
- * therefore refer to objects that die with the atomic). With the deferred
- * policy boxes retired earlier stay with the domain until a pass reclaims
- * them, and the deleters of replaced values must outlive the atomic.
+ * The immediate policy destroys an unprotected box inside the replacing
+ * call, even from a deleter. A protected box, including one borrowed by a
+ * snapshot, can outlive the replacement. A pass drains new retirements
+ * iteratively. Cleanup called inside a pass returns immediately. Keep
+ * deleter state alive through reclamation.
  *
  * `is_always_lock_free` and `is_lock_free ()` are true in the steady-state
  * sense: no operation waits for another thread. The first operation of a
@@ -120,8 +107,8 @@
 
 #include <atomic>
 #include <cstdint>
-#include <exception>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "lumex/core/atomic/smart_ptr/LumexAtomicSmartPtrBox.hpp"
@@ -168,6 +155,29 @@ enum test_point_id_t
   cas_checked = 2
 };
 
+template <class Visitor, class Pointer>
+using snapshot_result_t
+    = decltype (std::declval<Visitor> () (std::declval<Pointer const &> ()));
+
+// A reference could outlive the protected box or the local empty pointer.
+template <class Visitor, class Pointer>
+using snapshot_value_t = typename std::enable_if<
+    !std::is_reference<snapshot_result_t<Visitor, Pointer>>::value,
+    snapshot_result_t<Visitor, Pointer>>::type;
+
+// A return can use a throwing copy even with an explicit noexcept move.
+// Keep a conservative specification for class results on every standard.
+template <class Visitor, class Pointer>
+struct snapshot_nothrow_t
+    : std::integral_constant<
+          bool, LUMEX_NOEXCEPT_IF (std::declval<Visitor> () (
+                    std::declval<Pointer const &> ()))
+                    && (std::is_void<snapshot_value_t<Visitor, Pointer>>::value
+                        || std::is_scalar<
+                            snapshot_value_t<Visitor, Pointer>>::value)>
+{
+};
+
 /**
  * @brief Lock-free atomic cell over an ordinary smart pointer.
  * @tparam Pointer `std::shared_ptr<T>` or `std::weak_ptr<T>`.
@@ -203,12 +213,8 @@ public:
   lock_free_cell (lock_free_cell const &) = delete;
   lock_free_cell &operator= (lock_free_cell const &) = delete;
 
-  /// Destroys the last box at once: nobody uses the object any more. With
-  /// the immediate policy, a box this cell had to retire (a reader named it
-  /// at that moment) is reclaimed by a pass of the hazard domain before the
-  /// destructor returns, so everything the cell ever held is destroyed when
-  /// the cell is, as with the other engines; no reader names those boxes any
-  /// more, because none may be inside an operation of a destroyed object.
+  /// Destroys the final box synchronously. For immediate replacements
+  /// that were retired, request a pass unless already inside one.
   ~lock_free_cell ()
   {
     delete word_.exchange (nullptr, std::memory_order_acquire);
@@ -228,6 +234,18 @@ public:
     box_type const *const box = protect (holder, order);
     LUMEX_ATOMIC_SMART_PTR_TEST_POINT (load_protected);
     return box == nullptr ? Pointer () : box->value;
+  }
+
+  template <class Visitor>
+  snapshot_value_t<Visitor, Pointer>
+  snapshot (Visitor &&visitor, std::memory_order order) const
+      LUMEX_NOEXCEPT_IF (snapshot_nothrow_t<Visitor, Pointer>::value)
+  {
+    holder_type holder = acquire_holder ();
+    box_type const *const box = protect (holder, order);
+    Pointer const empty;
+    return std::forward<Visitor> (visitor) (box == nullptr ? empty
+                                                           : box->value);
   }
 
   void
@@ -315,19 +333,11 @@ private:
     }
   };
 
-  /// A hazard record; running out of memory ends the program, because every
-  /// operation is `noexcept`.
+  /// Running out of memory while acquiring a hazard record terminates.
   static holder_type
   acquire_holder () LUMEX_NOEXCEPT
   {
-    try
-      {
-        return ::lumex::core::hazard_pointer::make_hazard_pointer ();
-      }
-    catch (...)
-      {
-        std::terminate ();
-      }
+    return ::lumex::core::hazard_pointer::make_hazard_pointer ();
   }
 
   /// Order of the read that validates an announcement, and of loads: the
@@ -356,14 +366,7 @@ private:
   {
     if (traits_type::is_plain_empty (value))
       return nullptr;
-    try
-      {
-        return new box_type (std::move (value));
-      }
-    catch (...)
-      {
-        std::terminate ();
-      }
+    return new box_type (std::move (value));
   }
 
   /// Announces and validates the box the cell holds; the returned box (or
@@ -381,8 +384,7 @@ private:
     return box;
   }
 
-  /// Hands a removed box to the policy. The caller holds no hazard pointer
-  /// that names it.
+  /// An enclosing snapshot can still hold this box.
   void
   dispose (box_type *box) LUMEX_NOEXCEPT
   {
