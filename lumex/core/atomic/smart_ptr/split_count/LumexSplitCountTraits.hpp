@@ -334,6 +334,12 @@ struct split_pointer_traits_t<::lumex::core::smart_ptr::weak_ptr<T>>
                                            split_erase (stored_pointer));
   }
 };
+template <typename T>
+bool const split_pointer_traits_t<
+    ::lumex::core::smart_ptr::shared_ptr<T>>::mirror_holder;
+template <typename T>
+bool const split_pointer_traits_t<
+    ::lumex::core::smart_ptr::weak_ptr<T>>::mirror_holder;
 } // namespace Detail
 } // namespace LUMEX_ATOMIC_SMART_PTR_ABI_NAMESPACE
 } // namespace smart_ptr

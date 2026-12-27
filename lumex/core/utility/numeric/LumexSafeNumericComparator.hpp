@@ -597,6 +597,15 @@ template <typename T, typename U> struct comparison_traits
                                                          ///< safe conversion
 };
 
+template <typename T, typename U>
+bool const comparison_traits<T, U>::same_type;
+template <typename T, typename U>
+bool const comparison_traits<T, U>::both_integral;
+template <typename T, typename U>
+bool const comparison_traits<T, U>::both_floating;
+template <typename T, typename U>
+bool const comparison_traits<T, U>::mixed_types;
+
 // === SFINAE helper for C++11 compatibility ===
 
 /**

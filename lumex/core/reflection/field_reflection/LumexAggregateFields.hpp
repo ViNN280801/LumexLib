@@ -192,6 +192,9 @@ template <typename Aggregate, std::size_t N> struct can_construct_n
   static const bool value = type::value;
 };
 
+template <typename Aggregate, std::size_t N>
+bool const can_construct_n<Aggregate, N>::value;
+
 template <typename Aggregate, std::size_t Lo, std::size_t Hi,
           bool Done = (Lo == Hi)>
 struct count_fields_impl;
@@ -210,6 +213,9 @@ struct count_fields_impl<Aggregate, Lo, Hi, false>
   static const std::size_t value = count_fields_impl < Aggregate,
                            ok ? mid : Lo, ok ? Hi : mid - 1 > ::value;
 };
+
+template <typename Aggregate, std::size_t Lo, std::size_t Hi>
+bool const count_fields_impl<Aggregate, Lo, Hi, false>::ok;
 
 #if __cplusplus >= 201402L && !LUMEX_AGGREGATE_FIELDS_USE_SB
 // CWG 2118 friend-injection loophole (Boost.PFR / Alexandr Poltavsky shape).
