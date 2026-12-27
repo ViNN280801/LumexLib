@@ -87,7 +87,7 @@
 #define LUMEX_SMART_PTR_CATCH_ALL else
 #define LUMEX_SMART_PTR_RETHROW static_cast<void> (0)
 #define LUMEX_SMART_PTR_THROW(expression)                                     \
-  (static_cast<void> (sizeof (expression)), std::abort ())
+  (static_cast<void> (sizeof ((expression))), std::abort ())
 #endif
 
 #if defined(__SANITIZE_THREAD__)
