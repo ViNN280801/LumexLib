@@ -1,0 +1,37 @@
+name: Units on Linux ARM64
+
+on:
+  push:
+    paths:
+      - '.github/workflows/units-arm64.yml'
+      - 'lumex/core/units/**'
+      - 'lumex/tests/core/units/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  units:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Configure for native ARM64
+        run: |
+          test "$(uname -m)" = aarch64
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -DLUMEX_BUILD_TESTS=ON -DLUMEX_BUILD_DOCUMENTATION=OFF \
+            -DLUMEX_DEBUG_SYMBOLS=OFF -DCMAKE_CXX_FLAGS_DEBUG=-O2
+      - name: Build the conversion routes
+        run: |
+          cmake --build build --parallel 2 --target \
+            LumexUnitsApiCxx11Tests LumexUnitsApiTwoProductCxx11Tests \
+            LumexUnitsApiExactCxx11Tests LumexUnitsApiUnsafeMathCxx11Tests
+      - name: Test the units API
+        run: |
+          ctest --test-dir build --output-on-failure --no-tests=error \
+            --timeout 180 -R '^units[.]api[.].*[.]cxx11$'
