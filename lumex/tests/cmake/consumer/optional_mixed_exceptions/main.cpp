@@ -21,6 +21,7 @@
 #endif
 
 #include "lumex/core/optional/opt/LumexOptional.hpp"
+#include "lumex/core/utility/attr/LumexAttributes.hpp"
 
 #include "lib.hpp"
 
@@ -49,14 +50,19 @@ throws_here (int overload)
       switch (overload)
         {
         case 0:
-          return empty.value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (empty.value ());
+          break;
         case 1:
-          return std::move (empty).value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (std::move (empty).value ());
+          break;
         case 2:
-          return const_empty.value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (const_empty.value ());
+          break;
         default:
-          return std::move (const_empty).value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (std::move (const_empty).value ());
+          break;
         }
+      return false;
     }
   catch (lo::lumex_bad_optional_access const &)
     {

@@ -22,6 +22,7 @@
 #endif
 
 #include "lumex/core/span/LumexSpan"
+#include "lumex/core/utility/attr/LumexAttributes.hpp"
 
 #include "lib.hpp"
 
@@ -52,14 +53,19 @@ throws_here (int overload)
       switch (overload)
         {
         case 0:
-          return dynamic.at (3) == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (dynamic.at (3));
+          break;
         case 1:
-          return dynamic.at (99) == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (dynamic.at (99));
+          break;
         case 2:
-          return const_elements.at (3) == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (const_elements.at (3));
+          break;
         default:
-          return fixed.at (3) == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (fixed.at (3));
+          break;
         }
+      return false;
     }
   catch (std::out_of_range const &)
     {

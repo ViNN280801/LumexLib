@@ -21,6 +21,7 @@
 #endif
 
 #include "lumex/core/expected/Expected"
+#include "lumex/core/utility/attr/LumexAttributes.hpp"
 
 #include "lib.hpp"
 
@@ -50,25 +51,30 @@ throws_here (int overload)
       switch (overload)
         {
         case 0:
-          return error.value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (error.value ());
+          break;
         case 1:
-          return std::move (error).value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (std::move (error).value ());
+          break;
         case 2:
-          return const_error.value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (const_error.value ());
+          break;
         case 3:
-          return std::move (const_error).value () == 0;
+          LUMEX_ATTRIBUTE_MAYBE_UNUSED_VAR (std::move (const_error).value ());
+          break;
         case 4:
           static_cast<lx::result::expected<void, int> const &> (void_error)
               .value ();
-          return false;
+          break;
         default:
           std::move (void_error).value ();
-          return false;
+          break;
         }
+      return false;
     }
-  catch (lx::error::bad_expected_access<int> const &)
+  catch (lx::error::bad_expected_access<int> const &ex)
     {
-      return true;
+      return ex.error () == 1;
     }
 }
 
@@ -132,7 +138,8 @@ main (int argc, char **argv)
       if (!throws_here (overload))
         {
           std::fprintf (
-              stderr, "overload %d: the unit with exceptions did not throw\n",
+              stderr,
+              "overload %d: expected bad_expected_access<int> with error 1\n",
               overload);
           ++failures;
         }
