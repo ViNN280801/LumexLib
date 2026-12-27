@@ -35,3 +35,24 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure --no-tests=error \
             --timeout 180 -R '^units[.]api[.].*[.]cxx11$'
+      - name: Report the selected arithmetic routes
+        run: |
+          ctest --test-dir build --no-tests=error -V \
+            -R '^units[.]api[.].*GivenTheRouteMacro_.*[.]cxx11$'
+      - uses: actions/checkout@v4
+        with:
+          ref: v2.0.4.1
+          path: build/previous
+          persist-credentials: false
+      - name: Link both catalog editions in either order
+        run: |
+          source=lumex/tests/core/units/compatibility/CatalogEditions.cpp
+          c++ -std=c++11 -Ibuild/previous -DLUMEX_TEST_PREVIOUS_CATALOG \
+            -c "$source" -o build/previous.o
+          c++ -std=c++11 -I. -c "$source" -o build/current.o
+          for order in "previous current" "current previous"; do
+            read -r first second <<< "$order"
+            c++ "build/$first.o" "build/$second.o" -Lbuild/bin \
+              -Wl,-rpath,"$PWD/build/bin" -lLumexCore_utility -o build/catalog
+            build/catalog
+          done
