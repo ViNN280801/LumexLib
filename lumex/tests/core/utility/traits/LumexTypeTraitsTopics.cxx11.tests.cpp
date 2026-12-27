@@ -158,6 +158,23 @@ struct extractible_base_t
   std::int32_t a;
 };
 
+struct no_default_t
+{
+  explicit no_default_t (int v) : value (v) {}
+  int value;
+};
+
+struct move_only_t
+{
+  move_only_t () = default;
+  move_only_t (move_only_t const &) = delete;
+  move_only_t (move_only_t &&) = default;
+  move_only_t &operator= (move_only_t const &) = delete;
+  move_only_t &operator= (move_only_t &&) = default;
+  ~move_only_t () = default;
+  int value;
+};
+
 /** Trivially copyable, but not standard layout: members in two classes. */
 struct extractible_mixed_t : extractible_base_t
 {
@@ -189,6 +206,12 @@ TEST (LumexTypeTraitsTopicsTest,
   EXPECT_FALSE (traits::meta::is_extractible<int *>::value);
   EXPECT_FALSE (traits::meta::is_extractible<int &>::value);
   EXPECT_FALSE (traits::meta::is_extractible<int &&>::value);
+  EXPECT_FALSE (traits::meta::is_extractible<int[4]>::value);
+  EXPECT_FALSE (traits::meta::is_extractible<int[2][2]>::value);
+  EXPECT_FALSE (traits::meta::is_extractible<no_default_t>::value);
+  static_assert (std::is_trivially_copyable<move_only_t>::value,
+                 "the optional must also be able to copy the local value");
+  EXPECT_FALSE (traits::meta::is_extractible<move_only_t>::value);
   EXPECT_FALSE (traits::meta::is_extractible<std::string>::value);
   EXPECT_FALSE (traits::meta::is_extractible<std::vector<int>>::value);
   EXPECT_FALSE (traits::meta::is_extractible<extractible_virtual_t>::value);

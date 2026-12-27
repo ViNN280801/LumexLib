@@ -104,6 +104,13 @@ TEST (LumexTypeTraitsTopicsTest, GivenTypes_WhenExtractible_ThenPodValuesOnly)
   EXPECT_TRUE ((traits::meta::Extractible<std::array<char, 4>>));
   EXPECT_FALSE (traits::meta::Extractible<int *>);
   EXPECT_FALSE (traits::meta::Extractible<int &>);
+  EXPECT_FALSE (traits::meta::Extractible<int[4]>);
+  struct no_default_t
+  {
+    no_default_t () = delete;
+    int value;
+  };
+  EXPECT_FALSE (traits::meta::Extractible<no_default_t>);
   EXPECT_FALSE (traits::meta::Extractible<std::string>);
   EXPECT_FALSE (traits::meta::Extractible<base_t>);
   EXPECT_FALSE (traits::meta::Extractible<int const>);
@@ -137,6 +144,7 @@ TEST (LumexTypeTraitsTopicsTest, GivenTypes_WhenTraitAndConcept_ThenTheyAgree)
   LUMEX_TRAITS_AGREE (is_extractible, Extractible, concept_pair_t);
   LUMEX_TRAITS_AGREE (is_extractible, Extractible, int *);
   LUMEX_TRAITS_AGREE (is_extractible, Extractible, int &);
+  LUMEX_TRAITS_AGREE (is_extractible, Extractible, int[4]);
   LUMEX_TRAITS_AGREE (is_extractible, Extractible, std::string);
   LUMEX_TRAITS_AGREE (is_extractible, Extractible, base_t);
   LUMEX_TRAITS_AGREE (is_extractible, Extractible, concept_array_t);

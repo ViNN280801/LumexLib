@@ -87,6 +87,12 @@ struct plain_point
   std::int32_t y;
 };
 
+struct needs_argument_t
+{
+  explicit needs_argument_t (int value) : data (value) {}
+  int data;
+};
+
 struct base_part
 {
   std::int32_t a;
@@ -220,6 +226,26 @@ TEST (LumexMemReadConstraintsTest,
   EXPECT_FALSE (reads_from_pointer<int &>::value);
   EXPECT_FALSE (reads_from_pointer<plain_point &>::value);
   EXPECT_FALSE (reads_from_pointer<void (*) ()>::value);
+}
+
+TEST (LumexMemReadConstraintsTest,
+      GivenInvalidResultTypes_WhenReading_ThenEverySourceRejectsThem)
+{
+  static_assert (std::is_trivially_copyable<needs_argument_t>::value,
+                 "the bytes can be copied");
+  static_assert (std::is_standard_layout<needs_argument_t>::value,
+                 "only the default constructor is missing");
+  EXPECT_FALSE (reads_from_pointer<int[4]>::value);
+  EXPECT_FALSE (reads_from_pointer<needs_argument_t>::value);
+  EXPECT_FALSE ((reads_from_source<int[4], good_source>::value));
+  EXPECT_FALSE ((reads_from_source<needs_argument_t, good_source>::value));
+  EXPECT_FALSE ((reads_from_span<int[4], byte>::value));
+  EXPECT_FALSE ((reads_from_span<needs_argument_t, char>::value));
+
+  std::array<int, 4> const values{ { 1, 2, 3, 4 } };
+  auto const decoded = as<std::array<int, 4>> (&values, sizeof (values));
+  ASSERT_TRUE (decoded.has_value ());
+  EXPECT_EQ (*decoded, values);
 }
 
 TEST (LumexMemReadConstraintsTest,
