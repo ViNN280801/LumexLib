@@ -39,11 +39,12 @@
  * module, a `std::span` of the same element types (C++20), or an object with
  * `get_data()` and `get_data_size()`. The value type must satisfy
  * `traits::meta::is_extractible`. It must have standard layout and be
- * trivially copyable, default constructible and copy constructible. The
- * reader rejects pointers, references, built-in arrays and cv-qualified
- * values during overload resolution. The constraints use the same SFINAE form
- * in every standard (the concepts `Extractible` and `ByteLike` of C++20 stay
- * in `LumexTypeTraits.hpp` for their other users).
+ * trivially copyable. The reader initializes the local value with `T{}`
+ * and constructs the optional from `T &`. Before C++17 the optional must
+ * also be movable or copyable. The reader rejects pointers, references,
+ * built-in arrays and cv-qualified values during overload resolution.
+ * The constraints use the same SFINAE form in every standard. The C++20
+ * concepts `Extractible` and `ByteLike` remain in `LumexTypeTraits.hpp`.
  */
 #ifndef LUMEX_CORE_UTILITY_MEM_HPP
 #define LUMEX_CORE_UTILITY_MEM_HPP
@@ -177,7 +178,7 @@ optional_t<T> as (void const *data, std::size_t size) LUMEX_NOEXCEPT
     return optional_t<T> ();
 
   T res{};
-  std::memcpy (std::addressof (res), data, sizeof (T));
+  std::memcpy (static_cast<void *> (std::addressof (res)), data, sizeof (T));
   return optional_t<T> (res);
 }
 

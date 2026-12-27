@@ -256,20 +256,38 @@ template <typename T> struct indirection_of<T &>
 template <typename T>
 using indirection_of_t = typename indirection_of<T>::type;
 
+namespace detail
+{
+template <typename T, typename = void>
+struct accepts_empty_braces : std::false_type
+{
+};
+
+template <typename T>
+struct accepts_empty_braces<T, void_t<decltype (T{})>> : std::true_type
+{
+};
+} // namespace detail
+
 /**
  * @brief Whether `mem::as<T>` can read a trivially copyable, standard-layout
  * value from raw bytes.
- * @details The reader default-constructs a writable object and copies it
- * into an optional. A built-in array cannot be the result. Use
- * `std::array` for a fixed sequence of values.
+ * @details The reader creates a writable object with `T{}` and passes a
+ * mutable lvalue to the optional. Before C++17 the returned optional also
+ * needs a move or copy constructor. Use `std::array` for a fixed sequence.
  */
 template <typename T>
 struct is_extractible
     : std::integral_constant<
           bool, std::is_trivially_copyable<T>::value
                     && std::is_standard_layout<T>::value
-                    && std::is_default_constructible<T>::value
-                    && std::is_copy_constructible<T>::value
+                    && detail::accepts_empty_braces<T>::value
+                    && std::is_constructible<
+                        T, typename std::add_lvalue_reference<T>::type>::value
+#if !LUMEX_HAS_GUARANTEED_COPY_ELISION
+                    && (std::is_move_constructible<T>::value
+                        || std::is_copy_constructible<T>::value)
+#endif
                     && !std::is_array<T>::value && !std::is_pointer<T>::value
                     && !std::is_reference<T>::value && !std::is_const<T>::value
                     && !std::is_volatile<T>::value>
