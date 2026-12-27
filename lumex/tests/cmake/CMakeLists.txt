@@ -444,6 +444,10 @@ if(UNIX AND NOT APPLE)
         ${_lumex_tsan_run_prefix})
 endif()
 lumex_add_consumer_test(consumer_third_party_hidapi third_party_hidapi)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    lumex_add_consumer_test(consumer_third_party_hidapi_libusb third_party_hidapi
+        -DLUMEX_HIDAPI_BACKEND=libusb)
+endif()
 lumex_add_consumer_test(consumer_third_party_warnings third_party_warnings)
 # One exception-handling model per compile command of this tree (two make
 # cl.exe print D9025 and the last one wins). compile_commands.json is written

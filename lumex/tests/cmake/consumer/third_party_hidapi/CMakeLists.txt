@@ -3,7 +3,7 @@
 # The vendored hidapi 0.16.0 (cmake/LumexHidapi.cmake): the consumer calls the
 # lumex_setup_hidapi macro from file scope (it enables C) and runs an
 # enumeration of all HID devices; no device is needed and hid_exit is never
-# called. On Linux without libudev (hidraw backend) the case is skipped.
+# called. Each Linux backend needs its own development package.
 
 cmake_minimum_required(VERSION 3.16)
 project(LumexThirdPartyHidapiConsumer LANGUAGES CXX)
@@ -20,13 +20,18 @@ if(NOT LUMEX_SOURCE_DIR)
     message(FATAL_ERROR "pass -DLUMEX_SOURCE_DIR=<LumexLib checkout>")
 endif()
 
-if(NOT WIN32 AND NOT APPLE AND NOT LUMEX_HIDAPI_BACKEND STREQUAL "libusb")
+if(NOT WIN32 AND NOT APPLE)
+    if(LUMEX_HIDAPI_BACKEND STREQUAL "libusb")
+        set(_backend_package libusb-1.0)
+    else()
+        set(_backend_package libudev)
+    endif()
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
-        pkg_check_modules(FIXTURE_UDEV QUIET libudev)
+        pkg_check_modules(FIXTURE_HID QUIET "${_backend_package}")
     endif()
-    if(NOT FIXTURE_UDEV_FOUND)
-        message("LUMEX_CONSUMER_SKIP: libudev is not installed (hidraw backend of hidapi)")
+    if(NOT FIXTURE_HID_FOUND)
+        message("LUMEX_CONSUMER_SKIP: pkg-config could not find ${_backend_package} for hidapi")
         return()
     endif()
 endif()
