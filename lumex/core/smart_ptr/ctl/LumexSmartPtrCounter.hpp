@@ -140,6 +140,7 @@ public:
   }
 
   /// Creates a counter whose count is @p count and whose ext is 0.
+  LUMEX_CONSTEXPR_CTOR
   explicit split_counter (std::uint32_t count) LUMEX_NOEXCEPT : word_ (count)
   {
   }

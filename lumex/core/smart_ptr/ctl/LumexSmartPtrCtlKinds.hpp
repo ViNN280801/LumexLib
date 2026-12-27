@@ -172,8 +172,9 @@ public:
   }
 
 private:
+  LUMEX_CONSTEXPR_CTOR
   ctl_ptr (P pointer, D &&deleter, A const &alloc)
-      : ctl_base (), ebo_member<D, 0> (std::move (deleter)),
+      : ctl_base (), ebo_member<D, 0> (static_cast<D &&> (deleter)),
         ebo_member<A, 1> (alloc), pointer_ (pointer)
   {
   }
@@ -351,6 +352,7 @@ public:
   }
 
 private:
+  LUMEX_CONSTEXPR_CTOR
   ctl_holder (ctl_base *owner, void *pointer) LUMEX_NOEXCEPT
       : ctl_base (),
         owner_ (owner),
@@ -431,6 +433,7 @@ public:
   }
 
 private:
+  LUMEX_CONSTEXPR_CTOR
   ctl_weak_holder (ctl_base *owner, void *pointer) LUMEX_NOEXCEPT
       : ctl_base (),
         owner_ (owner),

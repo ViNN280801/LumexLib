@@ -114,14 +114,17 @@ protected:
   enable_shared_from_this () LUMEX_NOEXCEPT {}
 
   // A copy is a new object: it has no owner yet.
+  LUMEX_CONSTEXPR_CTOR
   enable_shared_from_this (enable_shared_from_this const &) LUMEX_NOEXCEPT {}
 
+  LUMEX_CONSTEXPR_CXX14
   enable_shared_from_this &
   operator= (enable_shared_from_this const &) LUMEX_NOEXCEPT
   {
     return *this;
   }
 
+  LUMEX_CONSTEXPR_DEFAULTED_DTOR
   ~enable_shared_from_this () = default;
 
 private:

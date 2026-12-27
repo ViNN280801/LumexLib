@@ -332,10 +332,12 @@ public:
   }
 
 protected:
+  LUMEX_CONSTEXPR_CTOR
   ctl_base () LUMEX_NOEXCEPT : strong_ (1), weak_ (1), anchor_ (0) {}
 
   // Blocks are finished by dispose () and destroy (); nobody deletes
   // through the base.
+  LUMEX_CONSTEXPR_DEFAULTED_DTOR
   ~ctl_base () = default;
 
 private:

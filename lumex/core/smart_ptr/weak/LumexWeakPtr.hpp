@@ -89,6 +89,7 @@ public:
   weak_ptr () LUMEX_NOEXCEPT : ptr_ (nullptr), cb_ (nullptr) {}
 
   /// Observes what @p r observes.
+  LUMEX_CONSTEXPR_CXX14
   weak_ptr (weak_ptr const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
   {
     if (cb_ != nullptr)
@@ -99,7 +100,9 @@ public:
   /// `T *`.
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  weak_ptr (weak_ptr<Y> const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
+  LUMEX_CONSTEXPR_CXX14
+  weak_ptr (weak_ptr<Y> const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_),
+                                                   cb_ (r.cb_)
   {
     if (cb_ != nullptr)
       cb_->add_weak ();
@@ -108,13 +111,16 @@ public:
   /// Observes the object @p r owns.
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  weak_ptr (shared_ptr<Y> const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
+  LUMEX_CONSTEXPR_CXX14
+  weak_ptr (shared_ptr<Y> const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_),
+                                                     cb_ (r.cb_)
   {
     if (cb_ != nullptr)
       cb_->add_weak ();
   }
 
   /// Takes what @p r observes; @p r is left empty.
+  LUMEX_CONSTEXPR_CXX14
   weak_ptr (weak_ptr &&r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
   {
     r.ptr_ = nullptr;
@@ -124,7 +130,9 @@ public:
   /// Takes what @p r observes; @p r is left empty.
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  weak_ptr (weak_ptr<Y> &&r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
+  LUMEX_CONSTEXPR_CXX14
+  weak_ptr (weak_ptr<Y> &&r) LUMEX_NOEXCEPT : ptr_ (r.ptr_),
+                                              cb_ (r.cb_)
   {
     r.ptr_ = nullptr;
     r.cb_ = nullptr;
@@ -132,13 +140,14 @@ public:
 
   /// Releases the weak reference; deallocates the control block when it was
   /// the last reference of any kind.
+  LUMEX_CONSTEXPR_DTOR
   ~weak_ptr ()
   {
     if (cb_ != nullptr)
       cb_->release_weak ();
   }
 
-  weak_ptr &
+  LUMEX_CONSTEXPR_CXX14 weak_ptr &
   operator= (weak_ptr const &r) LUMEX_NOEXCEPT
   {
     weak_ptr (r).swap (*this);
@@ -147,7 +156,7 @@ public:
 
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  weak_ptr &
+  LUMEX_CONSTEXPR_CXX14 weak_ptr &
   operator= (weak_ptr<Y> const &r) LUMEX_NOEXCEPT
   {
     weak_ptr (r).swap (*this);
@@ -156,14 +165,14 @@ public:
 
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  weak_ptr &
+  LUMEX_CONSTEXPR_CXX14 weak_ptr &
   operator= (shared_ptr<Y> const &r) LUMEX_NOEXCEPT
   {
     weak_ptr (r).swap (*this);
     return *this;
   }
 
-  weak_ptr &
+  LUMEX_CONSTEXPR_CXX14 weak_ptr &
   operator= (weak_ptr &&r) LUMEX_NOEXCEPT
   {
     weak_ptr (std::move (r)).swap (*this);
@@ -172,7 +181,7 @@ public:
 
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  weak_ptr &
+  LUMEX_CONSTEXPR_CXX14 weak_ptr &
   operator= (weak_ptr<Y> &&r) LUMEX_NOEXCEPT
   {
     weak_ptr (std::move (r)).swap (*this);
@@ -180,7 +189,7 @@ public:
   }
 
   /// Exchanges what the two observe.
-  void
+  LUMEX_CONSTEXPR_CXX14 void
   swap (weak_ptr &r) LUMEX_NOEXCEPT
   {
     element_type *const p = ptr_;
@@ -200,7 +209,7 @@ public:
 
   /// The number of `shared_ptr` objects that own the object (0 when it is
   /// gone or the weak pointer is empty).
-  long
+  LUMEX_CONSTEXPR_CXX14 long
   use_count () const LUMEX_NOEXCEPT
   {
     return cb_ != nullptr ? cb_->use_count () : 0;
@@ -217,7 +226,7 @@ public:
 
   /// True when the object is gone: the strong word is zero, that is no count
   /// and no owner in transit (the same test as `lock ()`).
-  bool
+  LUMEX_CONSTEXPR_CXX14 bool
   expired () const LUMEX_NOEXCEPT
   {
     return cb_ == nullptr || !cb_->strong_counter ().alive ();
@@ -259,6 +268,7 @@ private:
   friend class detail::access;
 
   // Takes over a weak count the caller owns (detail::access::adopt_weak).
+  LUMEX_CONSTEXPR_CTOR
   weak_ptr (element_type *p, detail::ctl_base *cb,
             detail::access::adopt_tag_t) LUMEX_NOEXCEPT : ptr_ (p),
                                                           cb_ (cb)

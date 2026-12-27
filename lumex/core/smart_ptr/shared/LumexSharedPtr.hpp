@@ -204,6 +204,7 @@ public:
    * `get ()` returns @p p.
    */
   template <class Y>
+  LUMEX_CONSTEXPR_CXX14
   shared_ptr (shared_ptr<Y> const &r, element_type *p) LUMEX_NOEXCEPT
       : ptr_ (p),
         cb_ (r.cb_)
@@ -215,6 +216,7 @@ public:
   /// The aliasing constructor for an rvalue (C++20): takes the ownership of
   /// @p r, which is left empty.
   template <class Y>
+  LUMEX_CONSTEXPR_CXX14
   shared_ptr (shared_ptr<Y> &&r, element_type *p) LUMEX_NOEXCEPT : ptr_ (p),
                                                                    cb_ (r.cb_)
   {
@@ -223,6 +225,7 @@ public:
   }
 
   /// Shares ownership with @p r.
+  LUMEX_CONSTEXPR_CXX14
   shared_ptr (shared_ptr const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
   {
     if (cb_ != nullptr)
@@ -233,6 +236,7 @@ public:
   /// `T *`.
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
+  LUMEX_CONSTEXPR_CXX14
   shared_ptr (shared_ptr<Y> const &r) LUMEX_NOEXCEPT : ptr_ (r.ptr_),
                                                        cb_ (r.cb_)
   {
@@ -241,6 +245,7 @@ public:
   }
 
   /// Takes the ownership of @p r, which is left empty.
+  LUMEX_CONSTEXPR_CXX14
   shared_ptr (shared_ptr &&r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
   {
     r.ptr_ = nullptr;
@@ -250,7 +255,9 @@ public:
   /// Takes the ownership of @p r, which is left empty.
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  shared_ptr (shared_ptr<Y> &&r) LUMEX_NOEXCEPT : ptr_ (r.ptr_), cb_ (r.cb_)
+  LUMEX_CONSTEXPR_CXX14
+  shared_ptr (shared_ptr<Y> &&r) LUMEX_NOEXCEPT : ptr_ (r.ptr_),
+                                                  cb_ (r.cb_)
   {
     r.ptr_ = nullptr;
     r.cb_ = nullptr;
@@ -278,12 +285,17 @@ public:
                 detail::is_ptr_compatible<Y, T>::value
                 && std::is_convertible<typename std::unique_ptr<Y, D>::pointer,
                                        element_type *>::value>::type>
-  shared_ptr (std::unique_ptr<Y, D> &&r) : ptr_ (nullptr), cb_ (nullptr)
+#if LUMEX_FEATURE_STD_CONSTEXPR_MEMORY >= 202202L
+  LUMEX_CONSTEXPR_CTOR
+#endif
+  shared_ptr (std::unique_ptr<Y, D> &&r)
+      : ptr_ (nullptr), cb_ (nullptr)
   {
     adopt_unique (r, std::is_reference<D> ());
   }
 
   /// Drops one owner; deletes the object when it was the last.
+  LUMEX_CONSTEXPR_DTOR
   ~shared_ptr ()
   {
     if (cb_ != nullptr)
@@ -292,7 +304,7 @@ public:
 
   // -- Assignment ([util.smartptr.shared.assign]) --
 
-  shared_ptr &
+  LUMEX_CONSTEXPR_CXX14 shared_ptr &
   operator= (shared_ptr const &r) LUMEX_NOEXCEPT
   {
     shared_ptr (r).swap (*this);
@@ -301,14 +313,14 @@ public:
 
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  shared_ptr &
+  LUMEX_CONSTEXPR_CXX14 shared_ptr &
   operator= (shared_ptr<Y> const &r) LUMEX_NOEXCEPT
   {
     shared_ptr (r).swap (*this);
     return *this;
   }
 
-  shared_ptr &
+  LUMEX_CONSTEXPR_CXX14 shared_ptr &
   operator= (shared_ptr &&r) LUMEX_NOEXCEPT
   {
     shared_ptr (std::move (r)).swap (*this);
@@ -317,7 +329,7 @@ public:
 
   template <class Y, class = typename std::enable_if<
                          detail::is_ptr_compatible<Y, T>::value>::type>
-  shared_ptr &
+  LUMEX_CONSTEXPR_CXX14 shared_ptr &
   operator= (shared_ptr<Y> &&r) LUMEX_NOEXCEPT
   {
     shared_ptr (std::move (r)).swap (*this);
@@ -329,8 +341,11 @@ public:
                 detail::is_ptr_compatible<Y, T>::value
                 && std::is_convertible<typename std::unique_ptr<Y, D>::pointer,
                                        element_type *>::value>::type>
-  shared_ptr &
-  operator= (std::unique_ptr<Y, D> &&r)
+#if LUMEX_FEATURE_STD_CONSTEXPR_MEMORY >= 202202L
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
+      shared_ptr &
+      operator= (std::unique_ptr<Y, D> &&r)
   {
     shared_ptr (std::move (r)).swap (*this);
     return *this;
@@ -339,7 +354,7 @@ public:
   // -- Modifiers ([util.smartptr.shared.mod]) --
 
   /// Exchanges the pointers and the ownership; never throws.
-  void
+  LUMEX_CONSTEXPR_CXX14 void
   swap (shared_ptr &r) LUMEX_NOEXCEPT
   {
     element_type *const p = ptr_;
@@ -393,7 +408,7 @@ public:
   // -- Observers ([util.smartptr.shared.obs]) --
 
   /// The stored pointer.
-  element_type *
+  LUMEX_CONSTEXPR_CXX14 element_type *
   get () const LUMEX_NOEXCEPT
   {
     return ptr_;
@@ -431,7 +446,7 @@ public:
 
   /// The number of `shared_ptr` objects that own the object (0 for an
   /// empty pointer).
-  long
+  LUMEX_CONSTEXPR_CXX14 long
   use_count () const LUMEX_NOEXCEPT
   {
     return cb_ != nullptr ? cb_->use_count () : 0;
@@ -449,7 +464,7 @@ public:
   }
 
   /// True when the stored pointer is not null.
-  explicit
+  LUMEX_CONSTEXPR_CXX14 explicit
   operator bool () const LUMEX_NOEXCEPT
   {
     return ptr_ != nullptr;
@@ -479,6 +494,7 @@ private:
   friend class detail::access;
 
   // Takes over a count the caller owns (detail::access::adopt).
+  LUMEX_CONSTEXPR_CTOR
   shared_ptr (element_type *p, detail::ctl_base *cb,
               detail::access::adopt_tag_t) LUMEX_NOEXCEPT : ptr_ (p),
                                                             cb_ (cb)
@@ -517,8 +533,11 @@ private:
 
   // unique_ptr with a deleter object: the deleter moves into the block.
   template <class Y, class D>
-  void
-  adopt_unique (std::unique_ptr<Y, D> &r, std::false_type)
+#if LUMEX_FEATURE_STD_CONSTEXPR_MEMORY >= 202202L
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
+      void
+      adopt_unique (std::unique_ptr<Y, D> &r, std::false_type)
   {
     typename std::unique_ptr<Y, D>::pointer const p = r.get ();
     if (p == nullptr)
@@ -535,8 +554,11 @@ private:
 
   // unique_ptr with a deleter reference: the block refers to the deleter.
   template <class Y, class D>
-  void
-  adopt_unique (std::unique_ptr<Y, D> &r, std::true_type)
+#if LUMEX_FEATURE_STD_CONSTEXPR_MEMORY >= 202202L
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
+      void
+      adopt_unique (std::unique_ptr<Y, D> &r, std::true_type)
   {
     using deleter_object = typename std::remove_reference<D>::type;
     using deleter_ref = std::reference_wrapper<deleter_object>;

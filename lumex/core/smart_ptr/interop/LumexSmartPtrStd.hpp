@@ -140,6 +140,9 @@ private:
 class lumex_owner_deleter
 {
 public:
+#if __cplusplus >= 202002L
+  LUMEX_CONSTEXPR_CTOR
+#endif
   explicit lumex_owner_deleter (shared_ptr<void> owner)
       : owner_ (std::move (owner))
   {
@@ -153,6 +156,9 @@ public:
   }
 
   /// The owner the deleter holds.
+#if __cplusplus >= 202002L
+  LUMEX_CONSTEXPR_FUNCTION
+#endif
   shared_ptr<void> const &
   owner () const LUMEX_NOEXCEPT
   {

@@ -137,8 +137,10 @@ template <class T, int Tag,
 class ebo_member
 {
 public:
+  LUMEX_CONSTEXPR_CTOR
   explicit ebo_member (T const &value) : value_ (value) {}
-  explicit ebo_member (T &&value) : value_ (std::move (value)) {}
+  LUMEX_CONSTEXPR_CTOR
+  explicit ebo_member (T &&value) : value_ (static_cast<T &&> (value)) {}
 
   T &
   get () LUMEX_NOEXCEPT
@@ -153,8 +155,10 @@ private:
 template <class T, int Tag> class ebo_member<T, Tag, true> : private T
 {
 public:
+  LUMEX_CONSTEXPR_CTOR
   explicit ebo_member (T const &value) : T (value) {}
-  explicit ebo_member (T &&value) : T (std::move (value)) {}
+  LUMEX_CONSTEXPR_CTOR
+  explicit ebo_member (T &&value) : T (static_cast<T &&> (value)) {}
 
   T &
   get () LUMEX_NOEXCEPT
@@ -223,9 +227,11 @@ template <class T> class block_allocator
 public:
   using value_type = T;
 
+  LUMEX_CONSTEXPR_CTOR
   block_allocator () LUMEX_NOEXCEPT {}
 
   template <class U>
+  LUMEX_CONSTEXPR_CTOR
   block_allocator (block_allocator<U> const &) LUMEX_NOEXCEPT
   {
   }
