@@ -6,5 +6,8 @@
 # (lumex/tests/LumexTestStandards.cmake).
 # LumexStringTestFixtures.hpp holds the LumexStringifyTest fixture and the
 # types the stringify and the case conversion tests share.
+if(TARGET lumex::expected AND TARGET lumex::math AND TARGET lumex::string_view)
+    add_subdirectory(parse)
+endif()
 add_subdirectory(text)
 add_subdirectory(utility)
