@@ -54,11 +54,12 @@ public:
       = default;
 
   /**
-   * @brief Checks `raw`, including whether it parses. A strict
-   * implementation throws on the first violation; a non-strict one never
-   * throws for a violation and discards it.
-   * @throws lumex::applied::json::schema::LumexJsonSchemaException Strict
-   * implementations only.
+   * @brief Checks `raw`, including whether it parses. The configured error
+   * policy determines whether to throw or discard a violation.
+   * @throws lumex::applied::json::schema::LumexJsonSchemaException From
+   * strict legacy implementations.
+   * @throws lumex::applied::json::schema::LumexJsonDraft7Exception From
+   * LumexJsonDraft7 when configured to throw.
    */
   virtual void
   validate (lumex::core::string_view::view::lumex_string_view raw) const

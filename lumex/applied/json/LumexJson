@@ -48,7 +48,8 @@
  * includes the report sink (`diagnostics/`), `helper/LumexJsonHelper.hpp`, the
  * normalizer and validator contracts with their schema-based implementations
  * (`normalization/`, `validation/`) and the schema walker with its exception
- * (`schema/`).
+ * (`schema/`). LumexJsonDraft7 and LumexJsonSchemaRegistry opt into a
+ * separate subset with local references and strict keyword checks.
  */
 #include "diagnostics/LumexJsonDiagnostics.hpp"
 
@@ -57,7 +58,10 @@
 #include "normalization/ILumexJsonNormalizer.hpp"
 #include "normalization/LumexJsonSchemaNormalizer.hpp"
 
+#include "schema/LumexJsonDraft7.hpp"
+#include "schema/LumexJsonDraft7Exception.hpp"
 #include "schema/LumexJsonSchemaException.hpp"
+#include "schema/LumexJsonSchemaRegistry.hpp"
 #include "schema/LumexJsonSchemaTraverser.hpp"
 
 #include "validation/ILumexJsonSchemaValidator.hpp"

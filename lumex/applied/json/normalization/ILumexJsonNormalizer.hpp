@@ -56,11 +56,12 @@ public:
       = default;
 
   /**
-   * @brief Returns the canonical document. A strict implementation throws
-   * on the first violation (including unparsable text); a non-strict one
-   * returns a `null` document instead of throwing.
-   * @throws lumex::applied::json::schema::LumexJsonSchemaException Strict
-   * implementations only.
+   * @brief Returns the canonical document. On invalid input the configured
+   * error policy determines whether to throw or return a `null` document.
+   * @throws lumex::applied::json::schema::LumexJsonSchemaException From
+   * strict legacy implementations.
+   * @throws lumex::applied::json::schema::LumexJsonDraft7Exception From
+   * LumexJsonDraft7 when configured to throw.
    */
   LUMEX_ATTRIBUTE_NODISCARD ("the normalized document is the result")
   virtual nlohmann::json
