@@ -139,3 +139,11 @@ TEST (CrcCatalog, LumexStringView_WhenCatalogCrc_ThenSameAsStdStringView)
   EXPECT_EQ (compute_crc_with_rev_eng_params (params, lumex_string_view ()),
              0U);
 }
+
+TEST (CrcFullCatalogTest, StdStringViewPreservesDarcCheck)
+{
+  EXPECT_EQ (compute_full_crc_catalog (112U, kCheckMessage),
+             crc82_darc_spec_t::kCatalogCheck);
+  EXPECT_EQ (compute_full_crc_catalog (112U, std::string_view{}),
+             crc_value_t{});
+}

@@ -72,3 +72,18 @@ TEST (LumexCrcCatalogStdSpanTest,
   GTEST_SKIP () << "the standard library has no std::span";
 #endif
 }
+
+TEST (CrcFullCatalogTest, StdSpanPreservesDarcCheck)
+{
+#if LUMEX_HAS_STD_SPAN
+  using namespace lumex::core::crc::parametric;
+  std::uint8_t const bytes[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+  std::span<std::uint8_t const, 9> const view (bytes);
+  EXPECT_EQ (compute_full_crc_catalog (112U, view),
+             crc82_darc_spec_t::kCatalogCheck);
+  EXPECT_EQ (compute_full_crc_catalog (112U, view.first (4)),
+             Crc82Darc::calculate (view.first (4)));
+#else
+  GTEST_SKIP () << "the standard library has no std::span";
+#endif
+}
