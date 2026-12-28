@@ -1095,35 +1095,28 @@ TYPED_TEST (ExpectedTest,
   using SuccessType = typename TestFixture::SuccessType;
   using ErrorType = typename TestFixture::ErrorType;
 
-  // Arrange: successful expected
-  SuccessType original_s_val = this->s_val1;
-  expected<SuccessType, ErrorType> success_uut (original_s_val);
-  // Act
+  int calls = 0;
   auto func = [&] (SuccessType &&)
-    { return expected<SuccessType, ErrorType> (this->s_val2); };
-  expected<SuccessType, ErrorType> result_s
-      = std::move (success_uut).and_then (func);
-  // Assert
-  EXPECT_TRUE (result_s.has_value ());
-  EXPECT_EQ (result_s.value (), this->s_val2);
-  // For ComplexSuccess, the source SuccessType in uut must be moved.
-  if (std::is_same<SuccessType, ComplexSuccess>::value)
-    EXPECT_TRUE (
-        success_uut.has_value ()); // expected still holds SuccessType, but it
-                                   // has been moved from
+    {
+      ++calls;
+      return expected<SuccessType, ErrorType> (this->s_val2);
+    };
 
-  // TODO: Fix this part of the test - SFINAE issue with and_then on moved
-  // error expected
-  // // Arrange: expected holding an error
-  // ErrorType original_e_val = this->e_val1;
-  // expected<SuccessType, ErrorType>
-  // error_uut(unexpected<ErrorType>(original_e_val));
-  // // Act
-  // expected<SuccessType, ErrorType> result_e =
-  // std::move(error_uut).and_then(func);
-  // // Assert
-  // EXPECT_FALSE(result_e.has_value());
-  // EXPECT_EQ(result_e.error(), original_e_val);
+  expected<SuccessType, ErrorType> success_uut (this->s_val1);
+  auto result_s = std::move (success_uut).and_then (func);
+  EXPECT_EQ (calls, 1);
+  ASSERT_TRUE (result_s.has_value ());
+  EXPECT_EQ (result_s.value (), this->s_val2);
+  EXPECT_TRUE (success_uut.has_value ());
+
+  assign_perf_error (this->e_val1, 1);
+  expected<SuccessType, ErrorType> error_uut (unexpect, this->e_val1);
+  auto result_e = std::move (error_uut).and_then (func);
+  EXPECT_EQ (calls, 1);
+  ASSERT_FALSE (result_e.has_value ());
+  EXPECT_EQ (result_e.error (), this->e_val1);
+  ASSERT_FALSE (error_uut.has_value ());
+  expect_moved_from (error_uut.error ());
 }
 
 // Check and_then() const && (const rvalue reference).
@@ -1136,43 +1129,28 @@ TYPED_TEST (
   using SuccessType = typename TestFixture::SuccessType;
   using ErrorType = typename TestFixture::ErrorType;
 
-  // Arrange: successful expected
-  SuccessType original_s_val = this->s_val1;
-  expected<SuccessType, ErrorType> const success_uut (original_s_val);
-  // Act
+  int calls = 0;
   auto func = [&] (SuccessType const &&)
-    { return expected<SuccessType, ErrorType> (this->s_val2); };
-  expected<SuccessType, ErrorType> result_s
-      = std::move (success_uut).and_then (func);
-  // Assert
-  EXPECT_TRUE (result_s.has_value ());
-  EXPECT_EQ (result_s.value (), this->s_val2);
-  // For ComplexSuccess, the source expected must stay unchanged
-  if (std::is_same<SuccessType, ComplexSuccess>::value)
-    EXPECT_EQ (success_uut.value (), original_s_val);
+    {
+      ++calls;
+      return expected<SuccessType, ErrorType> (this->s_val2);
+    };
 
-  // TODO: Fix this part of the test - SFINAE issue with and_then on moved
-  // error expected
-  // // Arrange: expected holding an error
-  // ErrorType original_e_val = this->e_val1;
-  // expected<SuccessType, ErrorType>
-  // error_uut(unexpected<ErrorType>(original_e_val));
-  // // Act
-  // expected<SuccessType, ErrorType> result_e =
-  // std::move(error_uut).and_then(func);
-  // // Assert
-  // EXPECT_FALSE(result_e.has_value());
-  // EXPECT_EQ(result_e.error(), original_e_val);
-  // // For ComplexError, the source expected must stay unchanged
-  // if(std::is_same<ErrorType, ComplexError>::value)
-  // {
-  //   // Unfortunately, compiler complains on error C2660:
-  //   'testing::internal::EqHelper::Compare': function does not
-  //   // take
-  //   // 3 arguments, so I will place temporary variable for this purpose with
-  //   explicit type to help the compiler. ErrorType expected_error =
-  //   error_uut.error(); EXPECT_EQ(expected_error, original_e_val);
-  // }
+  expected<SuccessType, ErrorType> const success_uut (this->s_val1);
+  auto result_s = std::move (success_uut).and_then (func);
+  EXPECT_EQ (calls, 1);
+  ASSERT_TRUE (result_s.has_value ());
+  EXPECT_EQ (result_s.value (), this->s_val2);
+  EXPECT_EQ (success_uut.value (), this->s_val1);
+
+  assign_perf_error (this->e_val1, 1);
+  expected<SuccessType, ErrorType> const error_uut (unexpect, this->e_val1);
+  auto result_e = std::move (error_uut).and_then (func);
+  EXPECT_EQ (calls, 1);
+  ASSERT_FALSE (result_e.has_value ());
+  EXPECT_EQ (result_e.error (), this->e_val1);
+  ASSERT_FALSE (error_uut.has_value ());
+  EXPECT_EQ (error_uut.error (), this->e_val1);
 }
 
 // Check transform() & (lvalue reference).
