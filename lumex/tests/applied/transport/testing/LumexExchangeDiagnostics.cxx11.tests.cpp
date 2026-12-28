@@ -378,6 +378,9 @@ TEST (LumexExchangeDiagnostics, StartEndAndInconsistentPositions)
   EXPECT_EQ ("Invalid replay position\n",
              tt::describe_exchange (trace, pending, 100));
   trace.dropped = 1;
+  EXPECT_EQ ("Incomplete exchange: first_dropped=10 dropped=1\n",
+             tt::describe_exchange (trace, pending, 100));
+  trace.events.front ().sequence = 0;
   EXPECT_EQ ("Invalid or incomplete exchange\n",
              tt::describe_exchange (trace, pending, 100));
   EXPECT_EQ ("Invalid or incomplete exchange\n",
