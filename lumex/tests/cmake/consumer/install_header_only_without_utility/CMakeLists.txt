@@ -95,6 +95,10 @@ if(TARGET lumex::utility OR EXISTS "${_lumex_prefix}/include/lumex/core/utility/
     message(FATAL_ERROR "the prefix contains the utility module; the case needs it absent")
 endif()
 
+if(EXISTS "${_lumex_prefix}/include/lumex/core/string/parse/LumexParseNumber.hpp")
+    message(FATAL_ERROR "the prefix contains a parser without its dependencies")
+endif()
+
 set(_targets
     lumex::atomic lumex::math lumex::number_generator lumex::optional
     lumex::smart_ptr lumex::span lumex::string lumex::string_view)

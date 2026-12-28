@@ -886,6 +886,10 @@ lumex_add_consumer_test(consumer_transport_without_framing
 # headers they include are installed whatever that option says.
 lumex_add_consumer_test(install_header_only_without_utility
     install_header_only_without_utility)
+# The optional number parser works from an install without fmt or a logger.
+lumex_add_consumer_test(install_string_parse install_string_parse)
+lumex_test_name(_ctest_name install_string_parse)
+set_property(TEST ${_ctest_name} APPEND PROPERTY LABELS install)
 # The layout of the package (user, 2026-11-05): the examples and the benchmarks
 # as sources under share/, per module, each directory a project of its own that
 # builds against the installed package. The header-only modules need no library

@@ -277,6 +277,10 @@ endif()
 _lumex_require_no_path("${_lumex_prefix}/share/LumexLib/docs" "the old documentation place")
 
 if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
+    _lumex_require_path("${_lumex_prefix}/include/lumex/core/string/parse/LumexParseNumber.hpp"
+        "the number parser")
+    _lumex_require_path("${_lumex_prefix}/include/lumex/core/string/parse/LumexNumberDiagnostics.hpp"
+        "the number diagnostics")
     # The protocol benchmark has recorded data but no standalone project.
     set(_protocol_bench "${_lumex_prefix}/share/benchmarks/protocol")
     _lumex_require_path("${_protocol_bench}/README.md" "the protocol benchmark guide")
