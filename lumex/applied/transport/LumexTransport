@@ -112,9 +112,8 @@
 
 #include "timing/LumexTimerSource.hpp"
 
-// The mocks for tests of code built on the transport
-// (LUMEX_TRANSPORT_WITH_TESTING, off by default): the transport library
-// defines this macro for itself and its consumers then.
+// Testing is enabled by default. The transport target propagates its
+// feature macro to consumers when built with the testing runtime.
 #if defined(LUMEX_TRANSPORT_WITH_TESTING)
 #include "testing/LumexBehaviors.hpp"
 #include "testing/LumexMockDatagram.hpp"

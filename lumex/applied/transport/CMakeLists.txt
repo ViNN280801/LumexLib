@@ -186,6 +186,9 @@ if(LUMEX_INSTALL)
             PATTERN "LumexTransportProtocol.hpp" EXCLUDE
             PATTERN "LumexProtocolScenario.hpp" EXCLUDE)
     endif()
+    if(NOT LUMEX_TRANSPORT_WITH_TESTING)
+        list(APPEND _transport_install_excludes PATTERN "testing" EXCLUDE)
+    endif()
     # The simulator's header only with the engine's modules.
     if(NOT _transport_with_dialogue)
         list(APPEND _transport_install_excludes PATTERN "simulator" EXCLUDE)
