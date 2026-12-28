@@ -45,6 +45,7 @@
 #include <cstring>
 #include <exception>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -55,6 +56,7 @@
 
 #include "lumex/applied/transport/detail/LumexHandlerKeeper.hpp"
 #include "lumex/applied/transport/testing/simulator/LumexDeviceSimulator.hpp"
+#include "lumex/applied/transport/testing/simulator/LumexReplyFault.hpp"
 #include "lumex/applied/transport/timing/LumexTimerSource.hpp"
 
 #if defined(__clang__)
@@ -102,6 +104,35 @@ simulator_statistics_t::requests_of (char const *identifier) const
     if (by_row[i].row == identifier)
       return by_row[i].requests;
   return 0;
+}
+
+namespace simulator_detail
+{
+struct reply_fault_state_t
+{
+  index::row_t const *row = nullptr;
+  std::size_t connection = 0;
+  std::uint64_t occurrence = 0;
+  std::chrono::microseconds delay{ 0 };
+  bool completion = false;
+  std::atomic<std::size_t> matches{ 0 };
+};
+} // namespace simulator_detail
+
+std::size_t
+reply_fault::matches () const
+{
+  return state_ ? state_->matches.load () : 0;
+}
+
+std::error_code
+reply_fault::verify () const
+{
+  if (!state_)
+    return std::make_error_code (std::errc::invalid_argument);
+  if (matches () != 1)
+    return std::make_error_code (std::errc::no_message_available);
+  return std::error_code ();
 }
 
 namespace simulator_detail
@@ -189,6 +220,13 @@ enum class send_kind : std::uint8_t
 // may take: a loop that never waits would not end (it would flood the mock).
 LUMEX_CONSTEXPR std::size_t kmax_idle_loops = 1000;
 
+using fault_ptr = std::shared_ptr<reply_fault_state_t>;
+struct selected_t
+{
+  fault_ptr first;
+  fault_ptr completion;
+};
+
 class simulator_core;
 
 // The mock the simulator sits on: a stream or a datagram transport.
@@ -203,14 +241,12 @@ public:
   virtual strand_t strand () const = 0;
   virtual void observe (std::weak_ptr<simulator_core> const &core) = 0;
   virtual void unobserve () = 0;
-  // How many connections the mock had; 0 for one whose frames are whole.
+  // On the mock strand: zero while closed, otherwise its successful open.
   virtual std::size_t opens () const = 0;
-  // The lazy respond of the applier; true when the device processed.
-  virtual bool respond (behavior_applier &applier, bytes_t const &request,
-                        bool has_reply, reply_maker_t const &make,
-                        bool *reached, timing::time_point_t *line_end)
-      = 0;
-
+  virtual bool datagram () const = 0;
+  virtual void cancel_on_close (std::function<void ()> cancel) = 0;
+  virtual bool submit (reply_plan_t &plan, timing::time_point_t now,
+                       timing::time_point_t *line_end) = 0;
   virtual void attach (behavior_applier &applier) = 0;
 };
 
@@ -239,6 +275,7 @@ public:
         naks_.assign (rows, std::shared_ptr<answer_fn_t const> ());
         refusing_.assign (rows, 0);
         row_requests_.assign (rows, 0);
+        connection_requests_.assign (rows, 0);
         for (std::size_t i = 0; i < rows; ++i)
           for (std::size_t n = 0; n < op_count; ++n)
             if (std::strcmp (ops[n].identifier,
@@ -579,8 +616,41 @@ public:
     }
   }
 
+  fault_ptr
+  install_fault (index::row_t const *row, std::size_t connection,
+                 std::uint64_t occurrence, bool completion, bool drop,
+                 std::chrono::microseconds delay) override
+  {
+    if (!row || !connection || !occurrence || (!drop && delay.count () <= 0))
+      return nullptr;
+    std::lock_guard<std::mutex> const lock (mutex_);
+    if (dead_.load ())
+      return nullptr;
+    for (auto const &rule : rules_)
+      if (rule->row == row && rule->connection == connection
+          && rule->occurrence == occurrence && rule->completion == completion)
+        return nullptr;
+    auto rule = std::make_shared<reply_fault_state_t> ();
+    rule->row = row;
+    rule->connection = connection;
+    rule->occurrence = occurrence;
+    rule->completion = completion;
+    rule->delay = delay;
+    rules_.push_back (rule);
+    return rule;
+  }
+
   void
   after (ms delay, std::function<void ()> action) override
+  {
+    schedule (::lumex::applied::transport::detail::saturating_add (
+                  timers_.now (), delay),
+              std::move (action));
+  }
+
+  void
+  schedule (timing::time_point_t at, std::function<void ()> action,
+            bool deferred = false)
   {
     std::shared_ptr<target_t> const mock = target ();
     if (!action || table_ == nullptr || !mock)
@@ -588,21 +658,22 @@ public:
     std::unique_ptr<step_t> step (
         new step_t (timers_.make_timer (executor_type (mock->strand ()))));
     step->action = std::move (action);
+    step->deferred = deferred;
     std::lock_guard<std::mutex> const lock (mutex_);
     if (dead_.load ())
       return;
     std::uint64_t const id = ++next_id_;
     std::weak_ptr<simulator_core> const weak = shared_from_this ();
-    step->timer.async_wait_for (delay,
-                                [weak, id] (std::error_code error)
-                                  {
-                                    if (error)
-                                      return;
-                                    std::shared_ptr<simulator_core> const self
-                                        = weak.lock ();
-                                    if (self)
-                                      self->run_step (id);
-                                  });
+    step->timer.async_wait_until (
+        at,
+        [weak, id] (std::error_code error)
+          {
+            if (error)
+              return;
+            std::shared_ptr<simulator_core> const self = weak.lock ();
+            if (self)
+              self->run_step (id);
+          });
     scheduled_[id] = std::move (step);
   }
 
@@ -662,7 +733,7 @@ public:
         std::lock_guard<std::mutex> const lock (mutex_);
         stats_.framing_errors += dropped;
       }
-    serve_all (frames);
+    serve_all (frames, opens);
   }
 
   void
@@ -690,7 +761,7 @@ public:
         std::lock_guard<std::mutex> const lock (mutex_);
         stats_.framing_errors += dropped;
       }
-    serve_all (frames);
+    serve_all (frames, target_->opens ());
   }
 
 private:
@@ -710,6 +781,7 @@ private:
 
     timing::timer timer;
     std::function<void ()> action;
+    bool deferred = false;
   };
 
   // The scenario being played; the strand owns everything but `id`.
@@ -1125,14 +1197,14 @@ private:
   // Serves the frames of one chunk; a handler that throws does not take the
   // other frames with it: the first exception goes on at the end.
   void
-  serve_all (std::vector<bytes_t> const &frames)
+  serve_all (std::vector<bytes_t> const &frames, std::size_t connection)
   {
     std::exception_ptr first;
     for (std::size_t i = 0; i < frames.size () && !dead_.load (); ++i)
       {
         try
           {
-            serve (frames[i]);
+            serve (frames[i], connection);
           }
         catch (simulator_gone_t const &)
           {
@@ -1148,9 +1220,41 @@ private:
       std::rethrow_exception (first);
   }
 
+  // Snapshot both phases before the handler runs. The lifetime request
+  // counters can be reset independently of these per-connection ordinals.
+  selected_t
+  select_faults (std::size_t at, index::row_t const *row,
+                 std::size_t connection)
+  {
+    if (connection != connection_)
+      {
+        connection_ = connection;
+        std::fill (connection_requests_.begin (), connection_requests_.end (),
+                   std::uint64_t (0));
+      }
+    auto const occurrence = ++connection_requests_[at];
+    selected_t selected;
+    for (auto it = rules_.begin (); it != rules_.end ();)
+      {
+        auto const &rule = *it;
+        if (rule->connection == connection && rule->row == row
+            && rule->occurrence == occurrence)
+          (rule->completion ? selected.completion : selected.first) = rule;
+        else if (rule->connection > connection
+                 || (rule->connection == connection
+                     && (rule->row != row || rule->occurrence > occurrence)))
+          {
+            ++it;
+            continue;
+          }
+        it = rules_.erase (it);
+      }
+    return selected;
+  }
+
   // One request frame.
   void
-  serve (bytes_t const &frame)
+  serve (bytes_t const &frame, std::size_t connection)
   {
     layout::bytes_view_t const view (frame.data (), frame.size ());
     index::frame_match_t const found = table_->match (view);
@@ -1169,6 +1273,7 @@ private:
     std::shared_ptr<behavior_applier> applier;
     std::int64_t state = 0;
     bool refuse = false;
+    selected_t selected;
     bool known = ops != nullptr && session_.available (*found.row->entry);
     {
       std::lock_guard<std::mutex> const lock (mutex_);
@@ -1180,6 +1285,7 @@ private:
         {
           ++stats_.requests;
           ++row_requests_[at];
+          selected = select_faults (at, found.row, connection);
           answer = answers_[at];
           refuse = refusing_[at] != 0;
           nak = naks_[at];
@@ -1223,11 +1329,99 @@ private:
     std::shared_ptr<play_t> const playing = running_play (0);
     bool const processed = deliver (*applier, request_wire,
                                     chosen->replies || options_.answer_unknown,
-                                    call, run, send_kind::request);
+                                    call, run, send_kind::request, selected);
     // A scripted `send` goes on for a request the device processed and did
     // not refuse.
     if (processed && !call.refused && !call.malformed && !call.encode_failed)
       play_request (playing, *found.row, call);
+  }
+
+  // Only held replies belong to the closing connection. The test's
+  // scheduled actions, device state and streams survive a reopen.
+  void
+  cancel_deferred ()
+  {
+    std::vector<std::unique_ptr<step_t>> cancelled;
+    std::lock_guard<std::mutex> const lock (mutex_);
+    for (auto it = scheduled_.begin (); it != scheduled_.end ();)
+      {
+        if (!it->second->deferred)
+          {
+            ++it;
+            continue;
+          }
+        cancelled.push_back (std::move (it->second));
+        it = scheduled_.erase (it);
+      }
+  }
+
+  // Wait outside the line queue so another request can overtake this one.
+  // The timer and the check for a reopen run on the same strand as close.
+  void
+  defer (std::shared_ptr<target_t> const &mock,
+         reply_fault_state_t const &rule, timing::time_point_t now,
+         std::shared_ptr<reply_plan_t> const &held)
+  {
+    using time_point = timing::time_point_t;
+    auto const longest
+        = std::chrono::duration_cast<std::chrono::microseconds> (
+            time_point::duration::max ());
+    auto at = time_point::max ();
+    if (rule.delay < longest && now <= at - rule.delay)
+      at = now + rule.delay;
+    auto const connection = rule.connection;
+    std::weak_ptr<simulator_core> const weak = shared_from_this ();
+    mock->cancel_on_close (
+        [weak] ()
+          {
+            auto const self = weak.lock ();
+            if (self)
+              self->cancel_deferred ();
+          });
+    schedule (
+        at,
+        [this, mock, connection, held] ()
+          {
+            if (mock->opens () == connection)
+              mock->submit (*held, timers_.now (), &line_end_);
+          },
+        true);
+  }
+
+  bool
+  respond (std::shared_ptr<target_t> const &mock, behavior_applier &applier,
+           bytes_t const &request, bool has_reply, reply_maker_t const &make,
+           fault_ptr const &rule, bool &reached)
+  {
+    auto const now = timers_.now ();
+    auto plan = applier.plan (request, has_reply, make, mock->datagram ());
+    if (rule && plan.request_processed)
+      {
+        // Keep injected noise, empty reads and disconnects in the original
+        // plan. A repeated or fragmented reply is still a single phase.
+        auto const first = std::stable_partition (
+            plan.steps.begin (), plan.steps.end (),
+            [] (plan_step_t const &step)
+              {
+                return step.kind != plan_step_kind::bytes || !step.from_reply;
+              });
+        if (first != plan.steps.end ())
+          {
+            if (rule->delay.count () > 0)
+              {
+                auto held = std::make_shared<reply_plan_t> ();
+                held->steps.assign (
+                    std::make_move_iterator (first),
+                    std::make_move_iterator (plan.steps.end ()));
+                defer (mock, *rule, now, held);
+                reached = true;
+              }
+            plan.steps.erase (first, plan.steps.end ());
+            ++rule->matches;
+          }
+      }
+    reached = mock->submit (plan, now, &line_end_) || reached;
+    return plan.request_processed;
   }
 
   // Lets the behaviour decide, makes the reply of a request the device
@@ -1235,7 +1429,7 @@ private:
   bool
   deliver (behavior_applier &applier, bytes_t const &request_wire,
            bool has_reply, request_call_t &call, answer_fn_t const &run,
-           send_kind kind)
+           send_kind kind, selected_t const &selected = selected_t ())
   {
     std::shared_ptr<target_t> const mock = target ();
     if (!mock)
@@ -1269,8 +1463,8 @@ private:
     bool reached = false;
     try
       {
-        processed = mock->respond (applier, request_wire, has_reply, make,
-                                   &reached, &line_end_);
+        processed = respond (mock, applier, request_wire, has_reply, make,
+                             selected.first, reached);
       }
     catch (simulator_gone_t const &)
       {
@@ -1300,9 +1494,9 @@ private:
           // acknowledged and said no more).
           bytes_t const further = wire;
           bool further_reached = false;
-          if (mock->respond (
-                  applier, request_wire, true, [&further] ()
-                    { return further; }, &further_reached, &line_end_)
+          if (respond (
+                  mock, applier, request_wire, true, [&further] ()
+                    { return further; }, selected.completion, further_reached)
               && further_reached)
             ++sent;
         }
@@ -1356,6 +1550,9 @@ private:
   answers_t naks_;
   std::vector<char> refusing_;
   std::vector<std::uint64_t> row_requests_;
+  std::size_t connection_ = 0;
+  std::vector<std::uint64_t> connection_requests_;
+  std::vector<fault_ptr> rules_;
   std::shared_ptr<behavior_applier> applier_;
   streams_t streams_;
   scheduled_t scheduled_;
@@ -1404,16 +1601,26 @@ public:
   std::size_t
   opens () const override
   {
-    return control_.open_count ();
+    return reply_channel_t::connection (control_);
+  }
+
+  void
+  cancel_on_close (std::function<void ()> cancel) override
+  {
+    reply_channel_t::cancel_on_close (control_, std::move (cancel));
   }
 
   bool
-  respond (behavior_applier &applier, bytes_t const &request, bool has_reply,
-           reply_maker_t const &make, bool *reached,
-           timing::time_point_t *line_end) override
+  datagram () const override
   {
-    return applier.respond (control_, request, has_reply, make, reached,
-                            line_end);
+    return false;
+  }
+
+  bool
+  submit (reply_plan_t &plan, timing::time_point_t now,
+          timing::time_point_t *line_end) override
+  {
+    return reply_channel_t::submit (control_, plan, now, line_end);
   }
 
   void
@@ -1462,16 +1669,26 @@ public:
   std::size_t
   opens () const override
   {
-    return 0;
+    return reply_channel_t::connection (control_);
+  }
+
+  void
+  cancel_on_close (std::function<void ()> cancel) override
+  {
+    reply_channel_t::cancel_on_close (control_, std::move (cancel));
   }
 
   bool
-  respond (behavior_applier &applier, bytes_t const &request, bool has_reply,
-           reply_maker_t const &make, bool *reached,
-           timing::time_point_t *line_end) override
+  datagram () const override
   {
-    return applier.respond (control_, report_id_, request, has_reply, make,
-                            reached, line_end);
+    return true;
+  }
+
+  bool
+  submit (reply_plan_t &plan, timing::time_point_t now,
+          timing::time_point_t *line_end) override
+  {
+    return reply_channel_t::submit (control_, report_id_, plan, now, line_end);
   }
 
   void

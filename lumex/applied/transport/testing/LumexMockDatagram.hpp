@@ -89,6 +89,10 @@ namespace transport
 namespace testing
 {
 class mock_datagram_impl;
+namespace simulator_detail
+{
+struct reply_channel_t;
+}
 
 /// @brief Sees every message a mock datagram transport accepted, in order
 /// (the rules of `write_observer_t`).
@@ -160,6 +164,9 @@ public:
   void fail_send_after (std::size_t sends, std::error_code error);
 
 private:
+  friend struct simulator_detail::reply_channel_t;
+  std::size_t current_open () const;
+  void cancel_on_close (std::function<void ()> cancel);
   std::shared_ptr<mock_datagram_impl> impl_;
 };
 

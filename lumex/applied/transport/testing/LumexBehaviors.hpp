@@ -104,6 +104,7 @@
 #include <memory>
 #include <mutex>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
@@ -278,6 +279,35 @@ struct reply_plan_t
   /// handler of the row and its state change.
   bool request_processed = true;
 };
+
+namespace simulator_detail
+{
+/// The simulator may defer a shaped plan without rerunning its handler or
+/// advancing the counters of the behaviour a second time.
+struct reply_channel_t
+{
+  template <typename Control>
+  static std::size_t
+  connection (Control const &control)
+  {
+    return control.current_open ();
+  }
+
+  template <typename Control>
+  static void
+  cancel_on_close (Control &control, std::function<void ()> cancel)
+  {
+    control.cancel_on_close (std::move (cancel));
+  }
+
+  static bool submit (mock_stream_control &control, reply_plan_t &plan,
+                      timing::time_point_t now,
+                      timing::time_point_t *line_end);
+  static bool submit (mock_datagram_control &control, std::uint8_t report_id,
+                      reply_plan_t &plan, timing::time_point_t now,
+                      timing::time_point_t *line_end);
+};
+} // namespace simulator_detail
 
 /// @brief Makes the reply of a request the device processes (called once,
 /// only then, outside every lock of the applier); the bytes as they go on

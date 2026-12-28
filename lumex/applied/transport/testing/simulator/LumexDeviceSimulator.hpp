@@ -409,8 +409,7 @@ public:
   /// Feeds `size` bytes; the frames that completed are appended to `frames`.
   /// Returns how many frames the codec dropped.
   virtual std::size_t decode (std::uint8_t const *data, std::size_t size,
-                              std::vector<bytes_t> &frames)
-      = 0;
+                              std::vector<bytes_t> &frames) = 0;
   /// Appends the frame of `payload` to `wire`; false if the codec refuses.
   virtual bool encode (bytes_t const &payload, bytes_t &wire) = 0;
   /// Forgets a partial frame.
@@ -1880,6 +1879,9 @@ template <typename P, typename Row, typename F> struct stream_answer_t
   }
 };
 
+struct reply_fault_state_t;
+struct fault_registration_t;
+
 /// The engine behind a `device_simulator`, without the types of the table
 /// (see the file description for what it does).
 class simulator_api
@@ -1917,8 +1919,7 @@ public:
   /// interval is not above 0.
   virtual bool start_stream (index::row_t const *row,
                              std::chrono::milliseconds interval,
-                             answer_fn_t make)
-      = 0;
+                             answer_fn_t make) = 0;
   /// Starts every stream row from its sample; returns how many.
   virtual std::size_t start_default_streams () = 0;
   /// Stops the stream of the row (nothing for a row without one).
@@ -1927,17 +1928,19 @@ public:
   virtual void stop_streams () = 0;
   /// The interval of the `stream` option of the row, 0 without it.
   virtual std::chrono::milliseconds
-  stream_interval (index::row_t const *row) const
-      = 0;
+  stream_interval (index::row_t const *row) const = 0;
   virtual void set_state (std::int64_t state) = 0;
   virtual std::int64_t state () const = 0;
   virtual void set_behavior (behavior const &shaped) = 0;
   virtual void after (std::chrono::milliseconds delay,
-                      std::function<void ()> action)
-      = 0;
+                      std::function<void ()> action) = 0;
   virtual index::session_context_t &session () = 0;
   virtual simulator_statistics_t statistics () const = 0;
   virtual void reset_statistics () = 0;
+  virtual std::shared_ptr<reply_fault_state_t>
+  install_fault (index::row_t const *row, std::size_t connection,
+                 std::uint64_t occurrence, bool completion, bool drop,
+                 std::chrono::microseconds delay) = 0;
 };
 
 /// Makes the engine over a mock stream.
@@ -2466,6 +2469,8 @@ public:
   }
 
 private:
+  friend struct simulator_detail::fault_registration_t;
+
   template <typename Row> struct value_maker_t
   {
     reply_of<Row> value;

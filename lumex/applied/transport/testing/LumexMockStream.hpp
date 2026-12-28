@@ -77,6 +77,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -100,6 +101,10 @@ namespace transport
 namespace testing
 {
 class mock_stream_impl;
+namespace simulator_detail
+{
+struct reply_channel_t;
+}
 
 /// @brief The script side of a mock stream (thread-safe).
 class mock_stream_control
@@ -190,6 +195,9 @@ public:
   void complete_next_read_empty ();
 
 private:
+  friend struct simulator_detail::reply_channel_t;
+  std::size_t current_open () const;
+  void cancel_on_close (std::function<void ()> cancel);
   std::shared_ptr<mock_stream_impl> impl_;
 };
 

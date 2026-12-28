@@ -1608,6 +1608,29 @@ queue_on_line (reply_plan_t &made, timing::time_point_t now,
 } // namespace
 
 bool
+simulator_detail::reply_channel_t::submit (mock_stream_control &control,
+                                           reply_plan_t &plan,
+                                           timing::time_point_t now,
+                                           timing::time_point_t *line_end)
+{
+  queue_on_line (plan, now, line_end);
+  carry_out (plan, control);
+  return holds_reply_bytes (plan);
+}
+
+bool
+simulator_detail::reply_channel_t::submit (mock_datagram_control &control,
+                                           std::uint8_t report_id,
+                                           reply_plan_t &plan,
+                                           timing::time_point_t now,
+                                           timing::time_point_t *line_end)
+{
+  queue_on_line (plan, now, line_end);
+  carry_out (plan, control, report_id);
+  return holds_reply_bytes (plan);
+}
+
+bool
 behavior_applier::respond (mock_stream_control control,
                            std::vector<std::uint8_t> const &request,
                            bool has_reply, reply_maker_t const &make_reply,
@@ -1615,10 +1638,10 @@ behavior_applier::respond (mock_stream_control control,
 {
   timing::time_point_t const now = timers_.now ();
   reply_plan_t made = plan (request, has_reply, make_reply, false);
-  queue_on_line (made, now, line_end);
-  carry_out (made, control);
+  bool const reached = simulator_detail::reply_channel_t::submit (
+      control, made, now, line_end);
   if (reply_reached != nullptr)
-    *reply_reached = holds_reply_bytes (made);
+    *reply_reached = reached;
   return made.request_processed;
 }
 
@@ -1631,10 +1654,10 @@ behavior_applier::respond (mock_datagram_control control,
 {
   timing::time_point_t const now = timers_.now ();
   reply_plan_t made = plan (request, has_reply, make_reply, true);
-  queue_on_line (made, now, line_end);
-  carry_out (made, control, report_id);
+  bool const reached = simulator_detail::reply_channel_t::submit (
+      control, report_id, made, now, line_end);
   if (reply_reached != nullptr)
-    *reply_reached = holds_reply_bytes (made);
+    *reply_reached = reached;
   return made.request_processed;
 }
 

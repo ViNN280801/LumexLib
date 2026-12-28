@@ -43,6 +43,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -172,6 +173,14 @@ public:
   {
     std::lock_guard<std::mutex> const lock (mutex_);
     return written_;
+  }
+
+  // The simulator installs one cleanup action for the connection from
+  // the mock strand. The same strand runs do_close.
+  void
+  cancel_on_close (std::function<void ()> cancel)
+  {
+    cancel_on_close_ = std::move (cancel);
   }
 
   std::size_t
@@ -423,6 +432,12 @@ protected:
   void
   do_close () override
   {
+    if (cancel_on_close_)
+      {
+        std::function<void ()> cancel;
+        cancel.swap (cancel_on_close_);
+        cancel ();
+      }
     std::lock_guard<std::mutex> const lock (mutex_);
     ++link_epoch_;
     // What nobody read is gone with the connection.
@@ -695,6 +710,7 @@ private:
   std::deque<pending_write_t> writes_;
   scheduled_t scheduled_;
   observer_ptr_t observer_;
+  std::function<void ()> cancel_on_close_;
   status_handler_t pending_open_;
   bool has_pending_open_ = false;
   bool hold_open_ = false;
@@ -817,6 +833,18 @@ asio::strand<executor_type>
 mock_stream_control::get_strand () const
 {
   return impl_->strand ();
+}
+
+void
+mock_stream_control::cancel_on_close (std::function<void ()> cancel)
+{
+  impl_->cancel_on_close (std::move (cancel));
+}
+
+std::size_t
+mock_stream_control::current_open () const
+{
+  return impl_->is_open () ? impl_->open_count () : 0;
 }
 
 void

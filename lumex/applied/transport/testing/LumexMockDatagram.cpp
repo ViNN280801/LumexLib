@@ -42,6 +42,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -93,6 +94,21 @@ public:
       : message_impl (executor, options.name), timers_ (options.timers),
         script_enlisted_ (false)
   {
+  }
+
+  // The simulator installs one cleanup action for the connection from
+  // the mock strand. The same strand runs do_close.
+  void
+  cancel_on_close (std::function<void ()> cancel)
+  {
+    cancel_on_close_ = std::move (cancel);
+  }
+
+  std::size_t
+  open_count () const
+  {
+    std::lock_guard<std::mutex> const lock (mutex_);
+    return open_count_;
   }
 
   void
@@ -325,6 +341,7 @@ protected:
         has_pending_open_ = true;
         return;
       }
+    ++open_count_;
     ++link_epoch_;
     disconnected_ = false;
     set_open (true);
@@ -375,6 +392,12 @@ protected:
   void
   do_close () override
   {
+    if (cancel_on_close_)
+      {
+        std::function<void ()> cancel;
+        cancel.swap (cancel_on_close_);
+        cancel ();
+      }
     std::lock_guard<std::mutex> const lock (mutex_);
     ++link_epoch_;
     // What nobody received is gone with the connection.
@@ -621,6 +644,7 @@ private:
   std::deque<datagram::message_handler_t> receives_;
   scheduled_t scheduled_;
   observer_ptr_t observer_;
+  std::function<void ()> cancel_on_close_;
   std::deque<pending_send_t> sends_;
   bool hold_sends_ = false;
   status_handler_t pending_open_;
@@ -629,6 +653,7 @@ private:
   bool disconnected_ = false;
   // Bumped by every open and every close: what a bound step waits for.
   std::size_t link_epoch_ = 0;
+  std::size_t open_count_ = 0;
   std::error_code open_error_;
   std::error_code open_fail_error_;
   timing::time_point_t open_fail_until_;
@@ -730,6 +755,18 @@ asio::strand<executor_type>
 mock_datagram_control::get_strand () const
 {
   return impl_->strand ();
+}
+
+void
+mock_datagram_control::cancel_on_close (std::function<void ()> cancel)
+{
+  impl_->cancel_on_close (std::move (cancel));
+}
+
+std::size_t
+mock_datagram_control::current_open () const
+{
+  return impl_->is_open () ? impl_->open_count () : 0;
 }
 
 void
