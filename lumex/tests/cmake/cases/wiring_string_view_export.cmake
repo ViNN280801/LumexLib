@@ -7,8 +7,8 @@
 # exceptions and xml export the view members again.
 #
 # Part 1 reads the sources: no export macro in the view headers or in
-# LumexExport.hpp. Part 2 compiles one translation unit of each of those
-# modules with a MinGW compiler (when one is installed) the way the DLL is
+# LumexExport.hpp. Part 2 compiles sources from those modules
+# with a MinGW compiler (when one is installed) the way the DLL is
 # built and reads the export directives (.drectve) of the object file: there
 # must be none for string_view.
 
@@ -87,6 +87,7 @@ endfunction()
 foreach(_source
         lumex/core/base64/encode/Encoder.cpp
         lumex/core/crc/catalog/LumexCrcCatalog.cpp
+        lumex/core/crc/parametric/LumexCrcSpecStorage.cpp
         lumex/core/exceptions/exception/LumexException.cpp
         lumex/xml/attribute/XmlAttribute.cpp)
     _exports(_exports_of "${_source}")

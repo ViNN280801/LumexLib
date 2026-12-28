@@ -67,4 +67,5 @@ lumex_add_protocol_fuzzer(LumexProtocolDevicesFuzz devices
     LumexProtocolDevicesFuzz.cpp
     "${LumexLib_SOURCE_DIR}/lumex/core/framing/codec/LumexFramingErrc.cpp"
     "${LumexLib_SOURCE_DIR}/lumex/core/crc/catalog/LumexCrcCatalog.cpp"
+    "${LumexLib_SOURCE_DIR}/lumex/core/crc/parametric/LumexCrcSpecStorage.cpp"
     "${LumexLib_SOURCE_DIR}/lumex/core/contracts/handler/LumexContractsHandler.cpp")

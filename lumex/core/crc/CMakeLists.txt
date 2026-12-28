@@ -9,6 +9,12 @@ add_library(lumex::crc ALIAS ${LUMEX_CRC_NAME})
 
 if(BUILD_SHARED_LIBS AND WIN32)
     target_compile_definitions(${LUMEX_CRC_NAME} PRIVATE LUMEX_EXPORTS)
+elseif(NOT BUILD_SHARED_LIBS)
+    target_compile_definitions(${LUMEX_CRC_NAME} PRIVATE LUMEX_CRC_STATIC)
+    # Clang cannot use weak definitions as constant expressions when it
+    # instantiates the catalogue templates. Compile the storage separately.
+    set_source_files_properties(parametric/LumexCrcSpecStorage.cpp PROPERTIES
+        SKIP_UNITY_BUILD_INCLUSION ON)
 endif()
 
 target_include_directories(${LUMEX_CRC_NAME} PUBLIC
@@ -22,12 +28,9 @@ target_link_libraries(${LUMEX_CRC_NAME} PUBLIC
     lumex::string_view
 )
 
-# The library is compiled as C++11 on purpose, whatever the compiler defaults
-# to: LumexCrcCatalog.cpp defines the static data members of the CRC specs for
-# every consumer built before C++17 (an odr-use needs one definition there;
-# from C++17 the members are inline and the translation unit defines none), so
-# it must not be compiled as C++17 or later. Nothing in it needs more than
-# C++11.
+# Build as C++11 even when the compiler defaults to C++17 or later.
+# LumexCrcSpecStorage.cpp supplies the out-of-line definitions needed by
+# C++11 and C++14 consumers only when compiled before C++17.
 set_target_properties(${LUMEX_CRC_NAME} PROPERTIES
     CXX_STANDARD 11
     CXX_STANDARD_REQUIRED ON

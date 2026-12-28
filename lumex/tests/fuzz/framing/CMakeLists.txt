@@ -33,6 +33,7 @@ function(lumex_add_framing_fuzzer name source)
         "${source}"
         "${LumexLib_SOURCE_DIR}/lumex/core/framing/codec/LumexFramingErrc.cpp"
         "${LumexLib_SOURCE_DIR}/lumex/core/crc/catalog/LumexCrcCatalog.cpp"
+        "${LumexLib_SOURCE_DIR}/lumex/core/crc/parametric/LumexCrcSpecStorage.cpp"
         "${LumexLib_SOURCE_DIR}/lumex/core/contracts/handler/LumexContractsHandler.cpp"
         "${LumexLib_SOURCE_DIR}/lumex/core/utility/assert/LumexAssert.cpp"
     )

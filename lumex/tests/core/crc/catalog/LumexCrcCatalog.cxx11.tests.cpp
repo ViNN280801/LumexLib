@@ -399,8 +399,8 @@ TEST (CrcCatalog, RepresentativeSpecsMatchPublishedCheckValues)
 
 TEST (CrcCatalog, SpecConstantsBoundToReferencesLinkBeforeCxx17)
 {
-  // Binding a reference odr-uses the in-class static members; before C++17
-  // that needs their namespace-scope definitions in LumexCrcCatalog.cpp.
+  // Before C++17, binding these references needs the definitions in
+  // LumexCrcSpecStorage.cpp.
   int const &width = crc16_modbus_spec_t::kWidth;
   std::uint64_t const &poly = crc16_modbus_spec_t::kPoly;
   bool const &reflect_in = crc16_modbus_spec_t::kRefIn;
