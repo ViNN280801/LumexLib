@@ -280,8 +280,8 @@ expected_executable_offset (std::uintptr_t address)
   return 0;
 }
 
-// A return address inside the C library, taken from the real call stack
-// (the frame of __libc_start_main below main).
+// The first return address inside libc can belong to a private startup
+// function. Only the containing module is known for such a frame.
 void *
 libc_frame ()
 {
@@ -410,10 +410,12 @@ TEST (
     LumexDebugTest,
     GivenAFrameWithAnExportedSymbol_WhenFormatted_ThenTheNameComesWithModuleAndOffset)
 {
-  void *address = libc_frame ();
+  // Look up an exported function directly. A startup frame can be unnamed.
+  void *address = dlsym (RTLD_DEFAULT, "getpid");
   ASSERT_NE (address, nullptr);
   Dl_info info;
   ASSERT_NE (dladdr (address, &info), 0);
+  ASSERT_NE (info.dli_fname, nullptr);
   ASSERT_NE (info.dli_sname, nullptr);
 
   std::string const frame = Detail::format_frame (1, address);
