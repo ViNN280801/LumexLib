@@ -4,7 +4,8 @@
 # Scripts/ReleaseTools/generate_git_source_revision.py, as publish_distr and
 # the install hook run it (cmake/LumexSourceRevision.cmake), on a library of
 # this very tree: the listing names the LumexLib commit and the CMakeRoutines
-# submodule, and for the library its symbol keys with "match" when the
+# submodule in a checkout, or reports the revision as unavailable in a source
+# archive. In both cases it lists the library's symbol keys with "match" when the
 # symbols beside it are its own (the .pdb on Windows, the split .debug on
 # ELF). Then the symbols of another library are put in their place under the
 # same name: the listing must say "another build", so a stale symbols folder
@@ -45,11 +46,23 @@ function(_listing out_var)
     set(${out_var} "${_text}" PARENT_SCOPE)
 endfunction()
 
-_listing(_text)
-if(NOT _text MATCHES "\nsuperproject [0-9a-f]+")
-    message(FATAL_ERROR "source_revision_listing: no LumexLib commit:\n${_text}")
+# An archive can be unpacked inside another repository. Keep Git from
+# finding that repository while checking the archive's revision fallback.
+if(NOT EXISTS "${LUMEX_SOURCE_DIR}/.git")
+    get_filename_component(_parent "${LUMEX_SOURCE_DIR}/.." REALPATH)
+    set(ENV{GIT_CEILING_DIRECTORIES} "${_parent}")
 endif()
-if(NOT _text MATCHES "[0-9a-f]+ CMakeRoutines")
+_listing(_text)
+if(NOT EXISTS "${LUMEX_SOURCE_DIR}/.git")
+    string(FIND "${_text}"
+        "source-revision\nsuperproject unavailable\nsubmodules (none or unavailable)\n"
+        _header)
+    if(NOT _header EQUAL 0)
+        message(FATAL_ERROR "source_revision_listing: wrong archive revision:\n${_text}")
+    endif()
+elseif(NOT _text MATCHES "\nsuperproject [0-9a-f]+")
+    message(FATAL_ERROR "source_revision_listing: no LumexLib commit:\n${_text}")
+elseif(NOT _text MATCHES "[0-9a-f]+ CMakeRoutines")
     # Seen twice on Windows right after a reconfigure (the test took 15 s),
     # never reproduced by hand: say what git answers now.
     string(TIMESTAMP _git_start "%s")
