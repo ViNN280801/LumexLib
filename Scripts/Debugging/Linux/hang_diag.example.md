@@ -12,11 +12,21 @@ Legacy shortcuts: `Scripts/Debugging/Linux/GDB/hang_diag.sh` -> `--gdb`, `Script
 | Live attach (GDB, default) | `./Scripts/Debugging/Linux/hang_diag.sh [pid] [log] [solib]`                                  |
 | Live attach (LLDB)         | `./Scripts/Debugging/Linux/hang_diag.sh --lldb [pid] [log] [solib]`                           |
 | Core dump                  | `./Scripts/Debugging/Linux/hang_diag.sh [--gdb\|--lldb] --core <binary> <core> [log] [solib]` |
-| Run until crash            | `./Scripts/Debugging/Linux/hang_diag.sh [--lldb] --run <binary> [log] [solib] [-- args...]`   |
+| Run until crash            | `./Scripts/Debugging/Linux/hang_diag.sh [--gdb\|--lldb] --run <binary> [log] [solib] [-- args...]`   |
 
 Environment: `HANG_DEBUGGER=gdb|lldb`, `HANG_PID`, `HANG_VERBOSE=1`, `HANG_BT_DEPTH=20`, `HANG_SOLIB`, `USE_SUDO=1`, `HANG_PROCESS_NAME` (live auto-detect).
 
 Logging: GDB writes to the log file internally; with `USE_SUDO=1` live attach, GDB stdout is teed to the log (internal `set logging` is disabled to avoid permission errors). LLDB always uses shell tee.
+
+## Run a program under GDB
+
+```bash
+./Scripts/Debugging/Linux/hang_diag.sh --gdb --run ./sample "run report.log" ./lib -- "one argument"
+```
+
+The wrapper sets the log file and library search path before launch. It uses the logging commands supported by GDB 8.2.1 through 11 and switches to `set logging enabled` on GDB 12 and later. GDB records process details and backtraces at the first stop. If the program exits without stopping, the report records the exit and omits the stack. Arguments after `--` keep their original boundaries.
+
+To check the wrapper on Linux, run `bash Scripts/Debugging/Linux/GDB/test_hang_diag.sh` with a C compiler and GDB on `PATH`. The test needs permission to debug its own child process. It builds a small program, checks a signal stop and a normal exit, then generates and reads a core from the same program.
 
 ---
 
@@ -66,7 +76,10 @@ HANG_VERBOSE=1 ./Scripts/Debugging/Linux/hang_diag.sh
 mkdir -pv "$HOME/Downloads"
 sudo gdb -batch -p 150167 \
   -ex 'set $hang_shell_log = 1' \
-  -ex 'set $hang_solib = "$HOME/.peakexpertweb/PeakExpertNoGUI/"' \
+  -ex 'set $hang_mode = 0' \
+  -ex 'set $hang_verbose = 0' \
+  -ex 'set $hang_bt_depth = 20' \
+  -ex "set solib-search-path $HOME/lib" \
   -x ./Scripts/Debugging/Linux/GDB/hang_diag.gdb \
   2>&1 | tee "$HOME/Downloads/gdb-live-hang.log"
 ```
