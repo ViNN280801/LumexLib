@@ -513,7 +513,8 @@ namespace parametric
   X (crc64_nvme_spec_t) \
   X (crc64_redis_spec_t) \
   X (crc64_we_spec_t) \
-  X (crc64_xz_spec_t)
+  X (crc64_xz_spec_t) \
+  X (crc82_darc_spec_t)
 // clang-format on
 
 // Before C++17 a use of a spec constant that binds a reference (EXPECT_EQ,

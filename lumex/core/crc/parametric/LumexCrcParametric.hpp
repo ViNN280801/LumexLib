@@ -24,20 +24,14 @@
 
 /**
  * @file LumexCrcParametric.hpp
- * @brief Header-only CRC engines for every algorithm of the CRC RevEng
- * catalogue up to 64 bits.
- * @details A specification structure (`..._spec_t`) carries the catalogue
- * parameters (width, polynomial, initial value, input and output reflection,
- * final XOR) and the catalogue check value; `crc_parametric<Spec>` computes
- * that CRC over a buffer, and the aliases from `Crc3Gsm` to `Crc64Xz` name one
- * engine per catalogue entry. `all_crc_specs_t` and `all_crc_algorithms_t`
- * list all 112 in the same order, which is also the index order of
- * `LumexCrcCatalog.hpp`. CRC-82/DARC is the only catalogue algorithm left out,
- * because its polynomial does not fit in 64 bits. Widths of 8 bits and more
- * use a 256-entry table, narrower ones a bitwise loop; from C++14 the table is
- * built at compile time, in C++11 on first use. `calculate` takes a pointer
- * and a size, a `std::vector` or a `lumex::core::span::view::span` of bytes (a
- * `std::span` converts to it).
+ * @brief Header-only CRC engines in CRC RevEng notation.
+ * @details Each specification carries the width, polynomial, initial value,
+ * input and output reflection flags, final XOR and catalogue check value.
+ * `crc_parametric<Spec>::calculate` accepts a pointer and size, a byte vector
+ * or a byte span. Named engines such as `Crc32IsoHdlc` select a specification.
+ * Widths 8 to 64 use a lookup table built at compile time from C++14 and on
+ * first use in C++11. Smaller widths use a bitwise loop. `Crc82Darc` uses
+ * a separate bitwise engine and returns both words of a `crc_value_t`.
  */
 #ifndef LUMEX_CORE_CRC_PARAMETRIC_HPP
 #define LUMEX_CORE_CRC_PARAMETRIC_HPP
@@ -2365,14 +2359,92 @@ struct crc64_xz_spec_t
   LUMEX_CONST_NUM std::uint64_t kCatalogCheck = 0x995DC9BBDF1939FAULL;
 };
 
-// CRC-82/DARC (width=82) is not in this catalogue: its polynomial does not
-// fit in std::uint64_t, and kMaxCrcBitWidth is 64. Every other RevEng entry
-// is a specification here and a named engine after crc_parametric.
+/**
+ * @brief A CRC in two unsigned words, independent of host byte order.
+ * @details CRC-82/DARC uses the lowest 18 bits of `high`. All unused bits
+ * are zero. Compare both words when checking a received CRC.
+ */
+struct crc_value_t
+{
+  std::uint64_t high; ///< Bits 64 through 127.
+  std::uint64_t low;  ///< Bits 0 through 63.
+};
+
+LUMEX_CONSTEXPR_FUNCTION bool
+operator== (crc_value_t lhs, crc_value_t rhs) LUMEX_NOEXCEPT
+{
+  return lhs.high == rhs.high && lhs.low == rhs.low;
+}
+
+LUMEX_CONSTEXPR_FUNCTION bool
+operator!= (crc_value_t lhs, crc_value_t rhs) LUMEX_NOEXCEPT
+{
+  return !(lhs == rhs);
+}
 
 /**
- * @brief Every RevEng catalogue specification of width 3..64 (112 entries).
- *        Order is the runtime catalogue index. CRC-82/DARC is the only
- *        catalogue algorithm omitted.
+ * @brief CRC-82/DARC block parity, with both input and output reflected.
+ * @see
+ * https://reveng.sourceforge.io/crc-catalogue/17plus.htm#crc.cat.crc-82-darc
+ * @see ETSI EN 300 751 V1.2.1, clauses 11.1 and 12.
+ */
+struct crc82_darc_spec_t
+{
+  using ValueType = crc_value_t;
+  LUMEX_CONST_NUM int kWidth = 82;
+  static LUMEX_CONSTEXPR ValueType kPoly{ 0x0308CU, 0x0111011401440411ULL };
+  static LUMEX_CONSTEXPR ValueType kInit{};
+  LUMEX_CONST_NUM bool kRefIn = true;
+  LUMEX_CONST_NUM bool kRefOut = true;
+  static LUMEX_CONSTEXPR ValueType kXorOut{};
+  static LUMEX_CONSTEXPR ValueType kCatalogCheck{ 0x09EA8U,
+                                                  0x3F625023801FD612ULL };
+};
+
+namespace Detail
+{
+template <> struct crc_dispatch_t<crc82_darc_spec_t>
+{
+  static crc_value_t
+  run (std::uint8_t const *data, std::size_t size) LUMEX_NOEXCEPT
+  {
+    if (data == nullptr || size == 0U)
+      return {};
+
+    // Reflect the low 18 bits and the remaining 64 bits separately. The
+    // reflected register already has the required output bit order.
+    using Spec = crc82_darc_spec_t;
+    LUMEX_CONSTEXPR int highBits = Spec::kWidth - kMaxCrcBitWidth;
+    static crc_value_t const poly{
+      reflect (Spec::kPoly.low, highBits),
+      reflect ((Spec::kPoly.high << (kMaxCrcBitWidth - highBits))
+                   | (Spec::kPoly.low >> highBits),
+               kMaxCrcBitWidth)
+    };
+
+    crc_value_t state{};
+    for (std::size_t i = 0; i < size; ++i)
+      {
+        state.low ^= data[i];
+        for (int bit = 0; bit < kBitsPerByte; ++bit)
+          {
+            bool const feedback = (state.low & 1U) != 0U;
+            state.low = (state.low >> 1U) | (state.high << 63U);
+            state.high >>= 1U;
+            if (feedback)
+              {
+                state.high ^= poly.high;
+                state.low ^= poly.low;
+              }
+          }
+      }
+    return state;
+  }
+};
+} // namespace Detail
+
+/**
+ * @brief The 112 specifications up to 64 bits in `compute_crc_catalog` order.
  */
 using all_crc_specs_t = std::tuple<
     // Width 3
@@ -2445,7 +2517,8 @@ using all_crc_specs_t = std::tuple<
 // NOLINTEND(readability-identifier-naming)
 
 /**
- * @brief CRC computation parameterized by user specification `Spec`.
+ * @brief CRC computation for a 1 to 64 bit specification or
+ * `crc82_darc_spec_t`.
  * @tparam Spec Structure with `ValueType`, `kWidth`, `kPoly`, `kInit`,
  * `kRefIn`, `kRefOut`, `kXorOut`.
  */
@@ -2463,7 +2536,7 @@ public:
 
   /**
    * @brief Computes the CRC of a buffer.
-   * @return 0 for `nullptr` or a zero size.
+   * @return A zero-initialized value for `nullptr` or a zero size.
    */
   LUMEX_ATTRIBUTE_NODISCARD (
       "CRC result is required for integrity verification.")
@@ -2833,6 +2906,9 @@ using Crc64We = crc_parametric<crc64_we_spec_t>;
 
 /** @brief CRC-64/XZ. */
 using Crc64Xz = crc_parametric<crc64_xz_spec_t>;
+
+/** @brief CRC-82/DARC. The result is a two-word `crc_value_t`. */
+using Crc82Darc = crc_parametric<crc82_darc_spec_t>;
 
 /**
  * @brief Named CRC engines in the same order as @ref all_crc_specs_t.
