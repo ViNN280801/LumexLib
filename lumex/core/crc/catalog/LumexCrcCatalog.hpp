@@ -28,8 +28,9 @@
  * parameters, and the process-wide 8-bit transport checksum.
  * @details The functions are compiled into the `lumex::crc` library and take
  * parameters known only at run time: `compute_crc_catalog()` takes an index
- * into `all_crc_specs_t` of `LumexCrcParametric.hpp` (112 algorithms ordered
- * by width, so index 0 is CRC-3/GSM), and `compute_crc_with_rev_eng_params()`
+ * into `all_crc_specs_t` (112 algorithms up to 64 bits, starting with
+ * CRC-3/GSM). `compute_full_crc_catalog()` uses `full_crc_specs_t`, which
+ * also includes CRC-82/DARC at index 112. `compute_crc_with_rev_eng_params()`
  * takes a `crc_params_t` in CRC RevEng notation (width 1 to 64). The transport
  * functions keep one process-global, mutex-protected setting that
  * `compute_transport_checksum()` uses for a one-byte frame checksum:
@@ -82,6 +83,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "lumex/core/crc/parametric/LumexCrcParametric.hpp"
 #include "lumex/core/span/LumexSpan"
 #include "lumex/core/string_view/view/LumexStringView.hpp"
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
@@ -186,6 +188,34 @@ LUMEX_PUBLIC_API std::uint32_t get_crc_catalog_entry_count () LUMEX_NOEXCEPT;
 LUMEX_PUBLIC_API int
 get_crc_catalog_bit_width (std::uint32_t catalogIndex) LUMEX_NOEXCEPT;
 
+/**
+ * @brief Number of entries in `parametric::full_crc_specs_t`, including
+ * CRC-82/DARC.
+ */
+LUMEX_ATTRIBUTE_NODISCARD ("Use the count to validate catalogue indices.")
+LUMEX_PUBLIC_API std::uint32_t
+get_full_crc_catalog_entry_count () LUMEX_NOEXCEPT;
+
+/**
+ * @brief Width in bits for a full catalogue index.
+ * @return -1 for an out-of-range index, including transport sentinels.
+ */
+LUMEX_ATTRIBUTE_NODISCARD ("Use the width to interpret the CRC.")
+LUMEX_PUBLIC_API int
+get_full_crc_catalog_bit_width (std::uint32_t catalogIndex) LUMEX_NOEXCEPT;
+
+/**
+ * @brief Computes the CRC at an index in `parametric::full_crc_specs_t`.
+ * @return Indices 0 to 111 give the result of `compute_crc_catalog` in
+ * `low` and zero in `high`. Index 112 gives CRC-82/DARC in both words.
+ * Both words are zero for an invalid index, null data or zero byte count.
+ * Validate the index separately because a valid CRC can also be zero.
+ */
+LUMEX_ATTRIBUTE_NODISCARD ("Compare both words of the CRC.")
+LUMEX_PUBLIC_API parametric::crc_value_t
+compute_full_crc_catalog (std::uint32_t catalogIndex, std::uint8_t const *data,
+                          std::size_t byteCount) LUMEX_NOEXCEPT;
+
 // ---------- transport (process-global; thread-safe) ----------
 
 /** @brief Restore the default CRC-8/MAXIM-DOW transport mode. */
@@ -231,6 +261,38 @@ compute_transport_checksum (std::uint8_t const *data,
                             std::size_t byteCount) LUMEX_NOEXCEPT;
 
 // ---------- Convenience overloads ----------
+
+/** @brief Computes a full catalogue CRC over the bytes of a vector. */
+LUMEX_ATTRIBUTE_NODISCARD ("Compare both words of the CRC.")
+inline parametric::crc_value_t
+compute_full_crc_catalog (std::uint32_t catalogIndex,
+                          std::vector<std::uint8_t> const &bytes)
+    LUMEX_NOEXCEPT
+{
+  return compute_full_crc_catalog (catalogIndex, bytes.data (), bytes.size ());
+}
+
+/** @brief Computes a full catalogue CRC over the selected span. */
+LUMEX_ATTRIBUTE_NODISCARD ("Compare both words of the CRC.")
+inline parametric::crc_value_t
+compute_full_crc_catalog (
+    std::uint32_t catalogIndex,
+    lumex::core::span::view::span<std::uint8_t const> bytes) LUMEX_NOEXCEPT
+{
+  return compute_full_crc_catalog (catalogIndex, bytes.data (), bytes.size ());
+}
+
+/** @brief Computes a full catalogue CRC over the bytes of a text view,
+ * including any embedded zeros. */
+LUMEX_ATTRIBUTE_NODISCARD ("Compare both words of the CRC.")
+inline parametric::crc_value_t
+compute_full_crc_catalog (std::uint32_t catalogIndex,
+                          text_view_t text) LUMEX_NOEXCEPT
+{
+  return compute_full_crc_catalog (
+      catalogIndex, reinterpret_cast<std::uint8_t const *> (text.data ()),
+      text.size ());
+}
 
 /**
  * @brief Catalogue CRC of a byte vector. Available from C++11 so examples

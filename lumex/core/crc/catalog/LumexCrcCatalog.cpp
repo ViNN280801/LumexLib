@@ -97,6 +97,10 @@ namespace
 using CatalogTuple = all_crc_specs_t;
 LUMEX_CONST_NUM std::size_t kCatalogSize
     = std::tuple_size<CatalogTuple>::value;
+LUMEX_CONST_NUM std::size_t kFullCatalogSize
+    = std::tuple_size<full_crc_specs_t>::value;
+static_assert (kFullCatalogSize == kCatalogSize + 1U,
+               "CRC-82/DARC is the only entry wider than 64 bits");
 
 LUMEX_CONST_NUM int kTransportFrameCrcBitWidth
     = 8; ///< One checksum byte per transport frame
@@ -275,6 +279,31 @@ compute_crc_catalog (std::uint32_t catalogIndex, std::uint8_t const *data,
   if (catalogIndex >= kCatalogSize)
     return 0;
   return kComputeTable.at (catalogIndex) (data, byteCount);
+}
+
+std::uint32_t
+get_full_crc_catalog_entry_count () LUMEX_NOEXCEPT
+{
+  return static_cast<std::uint32_t> (kFullCatalogSize);
+}
+
+int
+get_full_crc_catalog_bit_width (std::uint32_t catalogIndex) LUMEX_NOEXCEPT
+{
+  if (catalogIndex >= kFullCatalogSize)
+    return -1;
+  if (catalogIndex == kCatalogSize)
+    return crc82_darc_spec_t::kWidth;
+  return get_crc_catalog_bit_width (catalogIndex);
+}
+
+parametric::crc_value_t
+compute_full_crc_catalog (std::uint32_t catalogIndex, std::uint8_t const *data,
+                          std::size_t byteCount) LUMEX_NOEXCEPT
+{
+  if (catalogIndex == kCatalogSize)
+    return Crc82Darc::calculate (data, byteCount);
+  return { 0U, compute_crc_catalog (catalogIndex, data, byteCount) };
 }
 
 void

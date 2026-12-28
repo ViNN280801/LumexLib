@@ -2973,6 +2973,26 @@ using all_crc_algorithms_t = std::tuple<
 static_assert (std::tuple_size<all_crc_algorithms_t>::value
                    == std::tuple_size<all_crc_specs_t>::value,
                "one named CRC engine per catalogue spec");
+
+namespace Detail
+{
+template <typename Tuple, typename Last> struct append_crc_t;
+
+template <typename Last, typename... Entries>
+struct append_crc_t<std::tuple<Entries...>, Last>
+{
+  using type = std::tuple<Entries..., Last>;
+};
+} // namespace Detail
+
+/** @brief Specifications in `compute_full_crc_catalog` order, including
+ * CRC-82/DARC at index 112. */
+using full_crc_specs_t
+    = Detail::append_crc_t<all_crc_specs_t, crc82_darc_spec_t>::type;
+
+/** @brief Named CRC engines in the same order as `full_crc_specs_t`. */
+using full_crc_algorithms_t
+    = Detail::append_crc_t<all_crc_algorithms_t, Crc82Darc>::type;
 } // namespace parametric
 } // namespace crc
 } // namespace core
