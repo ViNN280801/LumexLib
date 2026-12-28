@@ -174,10 +174,14 @@ struct post_cancel
 struct post_close
 {
   impl_ptr impl;
+  detail::capture_ptr capture;
   void
   operator() ()
   {
+    bool const was_open = capture && impl->is_open ();
     message_impl_access::close (*impl);
+    if (was_open)
+      detail::finish_capture (capture, {});
   }
 };
 
@@ -350,7 +354,8 @@ message_impl::start_cancel ()
 void
 message_impl::start_close ()
 {
-  post_close step = { shared_from_this () };
+  post_close step
+      = { shared_from_this (), capture_.start (detail::capture_kind::close) };
   asio::post (strand_, std::move (step));
 }
 
@@ -475,9 +480,11 @@ message_transport::open (deadline_t deadline)
     }
   std::shared_ptr<detail::sync_state> const state
       = std::make_shared<detail::sync_state> ();
-  impl_->start_open (detail::sync_status_handler{ state });
+  detail::capture_ptr capture;
+  impl_->start_open (detail::sync_status_handler{ state }, &capture);
   std::error_code const error
       = detail::wait (*state, deadline, *this, impl_->counters ()).error;
+  detail::finish_capture (capture, error);
   if (error)
     return status_result_t (lumex::core::expected::result::unexpect, error);
   return status_result_t ();
@@ -496,9 +503,11 @@ message_transport::receive (deadline_t deadline)
     }
   std::shared_ptr<message_sync_state> const state
       = std::make_shared<message_sync_state> ();
-  impl_->start_receive (sync_message_handler{ state });
+  detail::capture_ptr capture;
+  impl_->start_receive (sync_message_handler{ state }, &capture);
   std::error_code const error
       = detail::wait (*state, deadline, *this, impl_->counters ()).error;
+  detail::finish_capture (capture, error, state->message);
   if (error)
     return message_result_t (lumex::core::expected::result::unexpect, error);
   std::lock_guard<std::mutex> const lock (state->mutex);
@@ -518,9 +527,11 @@ message_transport::send (message_t const &message, deadline_t deadline)
     }
   std::shared_ptr<detail::sync_state> const state
       = std::make_shared<detail::sync_state> ();
-  impl_->start_send (message, detail::sync_status_handler{ state });
+  detail::capture_ptr capture;
+  impl_->start_send (message, detail::sync_status_handler{ state }, &capture);
   std::error_code const error
       = detail::wait (*state, deadline, *this, impl_->counters ()).error;
+  detail::finish_capture (capture, error);
   if (error)
     return status_result_t (lumex::core::expected::result::unexpect, error);
   return status_result_t ();

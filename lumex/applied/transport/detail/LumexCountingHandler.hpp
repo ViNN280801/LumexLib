@@ -69,6 +69,7 @@
 #include <vector>
 
 #include "lumex/applied/transport/detail/LumexAsio.hpp"
+#include "lumex/applied/transport/detail/LumexCaptureSlot.hpp"
 #include "lumex/applied/transport/statistics/LumexTransportStatistics.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
@@ -287,6 +288,7 @@ template <typename Handler, typename Recorder> struct counting_handler
   Handler handler;
   /// The mark of the pending operation (only with a cancellation slot).
   operation_mark_ptr pending;
+  capture_ptr capture;
 
   template <typename... Args>
   void
@@ -297,6 +299,7 @@ template <typename Handler, typename Recorder> struct counting_handler
     // transport. The slot itself is left alone, as Asio's own operations
     // leave it: the user may have destroyed the signal already.
     pending.reset ();
+    finish_capture (capture, error, args...);
     std::move (handler) (error, std::forward<Args> (args)...);
   }
 };
@@ -310,10 +313,11 @@ template <typename Recorder, typename Handler>
 counting_handler<Handler, Recorder>
 count_with (std::shared_ptr<statistics::statistics_counters> const &counters,
             Recorder const &recorder, Handler handler,
-            operation_mark_ptr const &pending = operation_mark_ptr ())
+            operation_mark_ptr const &pending = {}, capture_ptr capture = {})
 {
   counting_handler<Handler, Recorder> wrapped
-      = { counters, recorder, std::move (handler), pending };
+      = { counters, recorder, std::move (handler), pending,
+          std::move (capture) };
   return wrapped;
 }
 

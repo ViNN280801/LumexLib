@@ -210,40 +210,47 @@ public:
   // cancellation slot take its cancellation (see `stream::stream_impl`).
   template <typename Handler>
   void
-  start_open (Handler &&handler)
+  start_open (Handler &&handler, detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::open, sync);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
-    enqueue_open (status_handler_t (detail::count_with (
-                      counters_, detail::open_recorder (),
-                      std::forward<Handler> (handler), mark)),
+    enqueue_open (status_handler_t (
+                      detail::count_with (counters_, detail::open_recorder (),
+                                          std::forward<Handler> (handler),
+                                          mark, std::move (capture))),
                   mark);
   }
 
   template <typename Handler>
   void
-  start_receive (Handler &&handler)
+  start_receive (Handler &&handler, detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::receive, sync);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
-    enqueue_receive (message_handler_t (detail::count_with (
-                         counters_, detail::receive_recorder (),
-                         std::forward<Handler> (handler), mark)),
-                     mark);
+    enqueue_receive (
+        message_handler_t (detail::count_with (
+            counters_, detail::receive_recorder (),
+            std::forward<Handler> (handler), mark, std::move (capture))),
+        mark);
   }
 
   template <typename Handler>
   void
-  start_send (message_t message, Handler &&handler)
+  start_send (message_t message, Handler &&handler,
+              detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::send, sync,
+                                   message.payload, message.report_id);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
     detail::send_recorder const recorder = { message.payload.size () };
-    enqueue_send (
-        std::move (message),
-        status_handler_t (detail::count_with (
-            counters_, recorder, std::forward<Handler> (handler), mark)),
-        mark);
+    enqueue_send (std::move (message),
+                  status_handler_t (detail::count_with (
+                      counters_, recorder, std::forward<Handler> (handler),
+                      mark, std::move (capture))),
+                  mark);
   }
 
   void start_cancel ();
@@ -283,6 +290,8 @@ protected:
 
 private:
   friend struct message_impl_access;
+  friend class testing::exchange_capture;
+  detail::capture_slot capture_;
 
   void enlist ();
   void enqueue_open (status_handler_t handler,

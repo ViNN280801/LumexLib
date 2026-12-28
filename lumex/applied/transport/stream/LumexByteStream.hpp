@@ -260,54 +260,65 @@ public:
   // slot, the mark tells the enqueue_* to take its cancellation.
   template <typename Handler>
   void
-  start_open (Handler &&handler)
+  start_open (Handler &&handler, detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::open, sync);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
-    enqueue_open (status_handler_t (detail::count_with (
-                      counters_, detail::open_recorder (),
-                      std::forward<Handler> (handler), mark)),
+    enqueue_open (status_handler_t (
+                      detail::count_with (counters_, detail::open_recorder (),
+                                          std::forward<Handler> (handler),
+                                          mark, std::move (capture))),
                   mark);
   }
 
   template <typename Handler>
   void
-  start_read_some (mutable_bytes_t buffer, Handler &&handler)
+  start_read_some (mutable_bytes_t buffer, Handler &&handler,
+                   detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::read, sync, buffer);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
-    enqueue_read_some (buffer,
-                       io_handler_t (detail::count_with (
-                           counters_, detail::read_recorder (),
-                           std::forward<Handler> (handler), mark)),
-                       mark);
+    enqueue_read_some (
+        buffer,
+        io_handler_t (detail::count_with (counters_, detail::read_recorder (),
+                                          std::forward<Handler> (handler),
+                                          mark, std::move (capture))),
+        mark);
   }
 
   template <typename Handler>
   void
-  start_write_some (const_bytes_t data, Handler &&handler)
+  start_write_some (const_bytes_t data, Handler &&handler,
+                    detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::write, sync, data);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
-    enqueue_write_some (data,
-                        io_handler_t (detail::count_with (
-                            counters_, detail::write_recorder (),
-                            std::forward<Handler> (handler), mark)),
-                        mark);
+    enqueue_write_some (
+        data,
+        io_handler_t (detail::count_with (counters_, detail::write_recorder (),
+                                          std::forward<Handler> (handler),
+                                          mark, std::move (capture))),
+        mark);
   }
 
   /// @brief Counts as one write, however many writes it takes.
   template <typename Handler>
   void
-  start_write_all (const_bytes_t data, Handler &&handler)
+  start_write_all (const_bytes_t data, Handler &&handler,
+                   detail::capture_ptr *sync = nullptr)
   {
+    auto capture = capture_.start (detail::capture_kind::write, sync, data);
     detail::operation_mark_ptr const mark
         = detail::cancellation_mark (handler);
-    enqueue_write_all (data,
-                       io_handler_t (detail::count_with (
-                           counters_, detail::write_recorder (),
-                           std::forward<Handler> (handler), mark)),
-                       mark);
+    enqueue_write_all (
+        data,
+        io_handler_t (detail::count_with (counters_, detail::write_recorder (),
+                                          std::forward<Handler> (handler),
+                                          mark, std::move (capture))),
+        mark);
   }
 
   void start_cancel ();
@@ -358,6 +369,8 @@ protected:
 private:
   // The posted steps of the .cpp reach the protected members through it.
   friend struct stream_impl_access;
+  friend class testing::exchange_capture;
+  detail::capture_slot capture_;
 
   // Each first enlists the implementation with the shutdown service of its
   // io_context (once), and with a mark puts the slot handler of the stream

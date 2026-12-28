@@ -206,10 +206,14 @@ struct post_cancel
 struct post_close
 {
   impl_ptr impl;
+  detail::capture_ptr capture;
   void
   operator() ()
   {
+    bool const was_open = capture && impl->is_open ();
     stream_impl_access::close (*impl);
+    if (was_open)
+      detail::finish_capture (capture, {});
   }
 };
 
@@ -472,7 +476,8 @@ stream_impl::start_cancel ()
 void
 stream_impl::start_close ()
 {
-  post_close step = { shared_from_this () };
+  post_close step
+      = { shared_from_this (), capture_.start (detail::capture_kind::close) };
   asio::post (strand_, std::move (step));
 }
 
@@ -603,9 +608,11 @@ byte_stream::open (deadline_t deadline)
     }
   std::shared_ptr<detail::sync_state> const state
       = std::make_shared<detail::sync_state> ();
-  impl_->start_open (detail::sync_status_handler{ state });
+  detail::capture_ptr capture;
+  impl_->start_open (detail::sync_status_handler{ state }, &capture);
   std::error_code const error
       = detail::wait (*state, deadline, *this, impl_->counters ()).error;
+  detail::finish_capture (capture, error);
   if (error)
     return status_result_t (lumex::core::expected::result::unexpect, error);
   return status_result_t ();
@@ -623,9 +630,11 @@ byte_stream::read_some (mutable_bytes_t buffer, deadline_t deadline)
     }
   std::shared_ptr<detail::sync_state> const state
       = std::make_shared<detail::sync_state> ();
-  impl_->start_read_some (buffer, detail::sync_io_handler{ state });
+  detail::capture_ptr capture;
+  impl_->start_read_some (buffer, detail::sync_io_handler{ state }, &capture);
   detail::sync_outcome const outcome
       = detail::wait (*state, deadline, *this, impl_->counters ());
+  detail::finish_capture (capture, outcome.error, outcome.bytes);
   if (outcome.error)
     return io_result_t (lumex::core::expected::result::unexpect,
                         outcome.error);
@@ -644,9 +653,11 @@ byte_stream::write_some (const_bytes_t data, deadline_t deadline)
     }
   std::shared_ptr<detail::sync_state> const state
       = std::make_shared<detail::sync_state> ();
-  impl_->start_write_some (data, detail::sync_io_handler{ state });
+  detail::capture_ptr capture;
+  impl_->start_write_some (data, detail::sync_io_handler{ state }, &capture);
   detail::sync_outcome const outcome
       = detail::wait (*state, deadline, *this, impl_->counters ());
+  detail::finish_capture (capture, outcome.error, outcome.bytes);
   if (outcome.error)
     return io_result_t (lumex::core::expected::result::unexpect,
                         outcome.error);
@@ -666,11 +677,14 @@ byte_stream::write_all (const_bytes_t data, deadline_t deadline)
     }
   std::shared_ptr<detail::sync_state> const state
       = std::make_shared<detail::sync_state> ();
-  impl_->start_write_all (data, detail::sync_io_handler{ state });
-  std::error_code const error
-      = detail::wait (*state, deadline, *this, impl_->counters ()).error;
-  if (error)
-    return status_result_t (lumex::core::expected::result::unexpect, error);
+  detail::capture_ptr capture;
+  impl_->start_write_all (data, detail::sync_io_handler{ state }, &capture);
+  detail::sync_outcome const outcome
+      = detail::wait (*state, deadline, *this, impl_->counters ());
+  detail::finish_capture (capture, outcome.error, outcome.bytes);
+  if (outcome.error)
+    return status_result_t (lumex::core::expected::result::unexpect,
+                            outcome.error);
   return status_result_t ();
 }
 } // namespace stream

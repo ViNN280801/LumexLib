@@ -185,6 +185,14 @@ public:
   exchange_trace_t snapshot () const;
 
 private:
+  friend class capture_state;
+  // A send hands off its buffer before completion. Stage only the same
+  // unmasked bytes that a completed transfer would have retained.
+  void reject (bool const &attached);
+  void stage_send (exchange_event_t &event, exchange_bytes_t data);
+  bool store (exchange_event_t &event, exchange_bytes_t data,
+              std::error_code error, int report_id, bool const *attached);
+
   exchange_options_t const options_;
   mutable std::mutex mutex_;
   exchange_trace_t trace_;

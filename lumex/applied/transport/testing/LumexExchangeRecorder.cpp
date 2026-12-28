@@ -222,21 +222,54 @@ exchange_recorder::record (std::uint64_t elapsed_us, std::uint64_t link,
   if (!options_.enabled)
     return false;
 
-  // An error category can belong to another binary. Inspect it before taking
-  // the lock and retain only a code in a local category.
-  int const domain = error_domain (error);
   exchange_event_t event;
   event.elapsed_us = elapsed_us;
   event.link = link;
   event.kind = kind;
   event.transferred = transferred.size ();
   event.partial = partial;
+  return store (event, transferred, error, report_id, nullptr);
+}
+
+void
+exchange_recorder::reject (bool const &attached)
+{
+  std::lock_guard<std::mutex> guard (mutex_);
+  if (attached)
+    drop (trace_);
+}
+
+void
+exchange_recorder::stage_send (exchange_event_t &event, exchange_bytes_t data)
+{
+  if (options_.copy_payload && data.size () <= options_.max_payload_bytes)
+    capture_bytes (data, options_.masks, event);
+}
+
+bool
+exchange_recorder::store (exchange_event_t &event, exchange_bytes_t data,
+                          std::error_code error, int report_id,
+                          bool const *attached)
+{
+  // An error category can belong to another binary. Inspect it before taking
+  // the lock and retain only a code in a local category.
+  int const domain = error_domain (error);
   event.has_report_id = report_id >= 0;
   if (event.has_report_id)
     event.report_id = static_cast<std::uint8_t> (report_id);
 
   std::lock_guard<std::mutex> guard (mutex_);
   auto &events = trace_.events;
+  if (attached)
+    {
+      if (!*attached)
+        return false;
+      // Two handler threads can sample the clock in the opposite order
+      // to acquiring this lock. Keep manual timestamps strict.
+      if (!events.empty ())
+        event.elapsed_us
+            = (std::max)(event.elapsed_us, events.back ().elapsed_us);
+    }
   event.sequence = events.size () + 1;
   if (trace_.dropped || events.size () >= options_.max_events || report_id < -1
       || report_id > 255 || domain < 0
@@ -249,12 +282,16 @@ exchange_recorder::record (std::uint64_t elapsed_us, std::uint64_t link,
 
   try
     {
-      if (options_.copy_payload && is_transfer (kind))
+      if (options_.copy_payload && is_transfer (event.kind))
         {
-          if (transferred.size ()
-              > options_.max_payload_bytes - payload_bytes_)
+          if (event.transferred > options_.max_payload_bytes - payload_bytes_)
             return drop (trace_);
-          capture_bytes (transferred, options_.masks, event);
+          if (event.payload == exchange_payload::omitted)
+            {
+              if (data.size () != event.transferred)
+                return drop (trace_);
+              capture_bytes (data, options_.masks, event);
+            }
         }
       events.push_back (std::move (event));
       payload_bytes_ += events.back ().bytes.size ();
