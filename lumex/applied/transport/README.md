@@ -1,27 +1,29 @@
-\page Transport Транспорт: байтовые потоки и транспорты сообщений
+\page Transport Transport for byte streams and messages
 
-## Обзор
+## Overview
 
-Модуль `lumex/applied/transport` (цель `lumex::transport`, опция `LUMEX_BUILD_TRANSPORT`) дает два вида транспорта поверх Asio:
+Choose the interface by the boundary the caller must preserve.
 
-- `stream::byte_stream` - поток байтов: последовательный порт (`serial::make_serial_stream`), TCP (`net::make_tcp_stream`), заглушка для тестов (`testing::make_mock_stream`);
-- `datagram::message_transport` - транспорт целых сообщений: UDP (`net::make_udp_socket`), USB HID (`hid::make_hid_device`, с опцией `LUMEX_TRANSPORT_WITH_HID`), заглушка (`testing::make_mock_datagram`).
+| Data | Interface | Physical or network endpoint | In-memory endpoint |
+| --- | --- | --- | --- |
+| A sequence of bytes | `stream::byte_stream` | `serial::make_serial_stream`, `net::make_tcp_stream` | `testing::make_mock_stream` |
+| One complete message per operation | `datagram::message_transport` | `net::make_udp_socket`, `hid::make_hid_device` | `testing::make_mock_datagram` |
 
-У каждого транспорта есть синхронный API с дедлайнами и асинхронный API для любого completion token Asio. Модуль работает начиная с C++11 и подключается одним заголовком:
+Link `lumex::transport` and include the umbrella header. The module wraps standalone Asio and supports synchronous deadlines and asynchronous completion tokens from C++11.
 
 ```cpp
 #include "lumex/applied/transport/LumexTransport"
 ```
 
-Разбор кадров (SLIP, разделители, префикс длины, Modbus RTU и другие) находится в отдельном модуле `lumex/core/framing` и с транспортом не связан: кодек принимает байты, которые вернул транспорт. Если модуль `framing` собирается (`LUMEX_BUILD_FRAMING`), транспорт дополнительно дает адаптеры `framed_stream` и `framed_datagram`, которые соединяют транспорт с кодеком (раздел "Кадры").
+The independent `lumex/core/framing` codecs split a stream or decode a message. Enable framing to use `framed_stream` or `framed_datagram`. Add the protocol module to exchange typed requests and replies with a generated client. Start with a simulated device to check command semantics before choosing a physical endpoint.
 
-## Первый запуск с датчиком из установленного пакета
+## First run with an installed package
 
-Отправьте команду `MEASURE` дважды. Сначала модель датчика вернет число 42, затем оставит запрос без ответа. Оба обмена проходят в памяти, без оборудования, сетевых служб и ожидания по часам компьютера.
+Run two `MEASURE` requests entirely in memory. The simulated sensor answers the first and ignores the second. This example needs no attached device, external service or wall-clock delay.
 
-Для запуска нужны CMake 3.18 или новее, Ninja и компилятор C++11 под ту же платформу, что и установленный пакет LumexLib. Выберите компилятор и архитектуру пакета. В нем должны быть включены `LUMEX_BUILD_TRANSPORT`, `LUMEX_BUILD_FRAMING`, `LUMEX_BUILD_PROTOCOL` и `LUMEX_TRANSPORT_WITH_TESTING`. Если CMake укажет на недостающую опцию, включите ее при сборке **LumexLib** и заново установите библиотеку.
+Use CMake 3.18 or later, Ninja and a C++11 compiler matching the installed package and architecture. The library must have `LUMEX_BUILD_TRANSPORT`, `LUMEX_BUILD_FRAMING`, `LUMEX_BUILD_PROTOCOL` and `LUMEX_TRANSPORT_WITH_TESTING` enabled. If configuration reports a missing option, enable it in the library build and reinstall the package.
 
-При `LUMEX_INSTALL_EXAMPLES=ON` готовый проект лежит в `share/examples/transport/sensor` внутри пакета. Достаточно двух файлов, [CMakeLists.txt](../../examples/transport/sensor/CMakeLists.txt) и [main.cpp](../../examples/transport/sensor/main.cpp). Если в пакете нет примеров, скопируйте эти файлы в каталог `sensor` и укажите его после `-S`. Выполняйте команды в пустом рабочем каталоге, заменив значение `prefix` на корень установки LumexLib.
+With `LUMEX_INSTALL_EXAMPLES=ON`, the example is in `share/examples/transport/sensor`. Otherwise copy [CMakeLists.txt](../../examples/transport/sensor/CMakeLists.txt) and [main.cpp](../../examples/transport/sensor/main.cpp) into a directory called `sensor` and pass it after `-S`. Start in an empty working directory and adjust the installation prefix.
 
 ### Linux
 
@@ -34,7 +36,7 @@ cmake --build build --parallel --target sensor
 
 ### Windows
 
-Для пакета MSVC откройте Developer PowerShell для нужной архитектуры. Добавьте каталог с DLL в `PATH` текущего сеанса.
+Use Developer PowerShell for the target architecture. The second line adds the runtime DLLs to this session's search path.
 
 ```powershell
 $prefix = 'C:\LumexLib'
@@ -44,57 +46,56 @@ cmake --build build --parallel --target sensor
 .\build\sensor.exe
 ```
 
-### Проверка результата
+### Check the result
 
-При успехе программа завершается с кодом 0 и печатает две строки.
+Expect exit code 0 and two lines of output.
 
 ```text
 MEASURE: 42
 MEASURE: timeout
 ```
 
-Если CMake не нашел пакет, укажите вместо `CMAKE_PREFIX_PATH` параметр `-DLumexLib_DIR=...` с каталогом, где лежит `LumexLibConfig.cmake`.
+If CMake cannot find the package, replace the prefix argument with `-DLumexLib_DIR=...` pointing to the directory containing `LumexLibConfig.cmake`.
 
-### Как устроен обмен
+### How the exchange works
 
-Проект вызывает `find_package(LumexLib CONFIG REQUIRED)` и подключает цель `lumex::transport`. Она передает клиенту зависимости и пути к заголовкам. `lumex/applied/transport/LumexTransport` дает клиент и симулятор, `lumex/core/protocol/LumexProtocol` описывает команду и однобайтовый ответ, а `lumex/core/framing/LumexFraming` дает кодек SLIP для выделения кадров в потоке.
+The project uses `find_package(LumexLib CONFIG REQUIRED)`. The imported target supplies headers and transitive dependencies. The protocol table describes a command and a one-byte answer. A SLIP codec delimits frames.
 
-1. `make_mock_stream(context.get_executor(), mock_options)` создает две стороны обмена. Клиент получает открытый поток `mock.stream`, а `device_simulator` через `mock.control` принимает запросы и отправляет ответы. Исполнитель `context.get_executor()` ставит обработчики в очередь `io_context`.
-2. `clock.source()` задает одни виртуальные часы для потока и таймеров диалога. Симулятор получает те же часы. Вызов `run_until` выполняет готовые обработчики и переводит часы к следующему событию.
-3. `set_reply` задает значение 42 для первого вызова `client.MEASURE`. Перед вторым вызовом `set_behavior(behavior::silent())` отключает обработку запроса. Программа проверяет, что симулятор пропустил запрос и клиент получил `protocol_errc::timeout` через 100 мс. На каждый вызов отведено 200 мс виртуального времени. Если обработчик так и не вызван, программа завершится с ошибкой.
+1. `make_mock_stream(context.get_executor(), mock_options)` creates two ends. The client takes the opened `mock.stream`. A `device_simulator` uses `mock.control` to receive requests and send replies.
+2. Give both the transport and the dialogue timers the same `clock.source()`. Give the simulator the same clock. `run_until` polls ready handlers and advances to the next event.
+3. `set_reply` supplies 42. Before the second call, `set_behavior(behavior::silent())` suppresses the reply. The program checks the skipped request and `protocol_errc::timeout` at 100 ms. Each call has 200 ms of virtual time to finish. A missing callback fails the example.
 
-В [расширенном примере симулятора](../../examples/protocol/example_protocol_simulator.cpp) показаны собственные обработчики команд, состояние устройства, повторные попытки и обмен датаграммами.
+The [simulator example](../../examples/protocol/example_protocol_simulator.cpp) extends this to custom handlers, device state, retries and datagrams.
 
-## Сборка
+## Build and installation
 
-| Опция | По умолчанию | Назначение |
+| Library option | Default | Effect |
 | --- | --- | --- |
-| `LUMEX_BUILD_TRANSPORT` | `ON` | Собирать модуль (требует `serial`, `expected`, `span`, `contracts`, `utility`) |
-| `LUMEX_TRANSPORT_WITH_SPAWN` | `ON` | Токен `asio::yield_context` (собирает поставляемый Boost.Context) |
-| `LUMEX_TRANSPORT_WITH_TESTING` | `ON` | Публичные заглушки `testing/` (`mock_stream`, `mock_datagram`, `virtual_clock`) |
-| `LUMEX_TRANSPORT_LOG_MIN_LEVEL` | `TRACE` | Нижний уровень лога, который вообще компилируется |
-| `LUMEX_TRANSPORT_WITH_HID` | `ON`, где собирается hidapi | HID-транспорт `hid/` поверх поставляемого hidapi 0.16.0 (раздел "HID") |
-| `LUMEX_HIDAPI_BACKEND` | `hidraw` | Backend hidapi в Linux: `hidraw` (нужен libudev) или `libusb` (нужен libusb-1.0) |
-| `LUMEX_BUILD_FUZZERS` | `OFF` | Цели libFuzzer в `lumex/tests/fuzz` (только Clang, нужен `LUMEX_BUILD_TESTS`); короткий прогон каждой под меткой CTest `fuzz` (раздел "Фаззинг") |
+| `LUMEX_BUILD_TRANSPORT` | ON | Requires serial, expected, span, contracts and utility |
+| `LUMEX_TRANSPORT_WITH_SPAWN` | ON | Builds the bundled Boost.Context for `asio::yield_context` |
+| `LUMEX_TRANSPORT_WITH_TESTING` | ON | Includes public testing headers, mocks, virtual time and exchange tools |
+| `LUMEX_TRANSPORT_LOG_MIN_LEVEL` | TRACE | Lowest severity compiled into the module |
+| `LUMEX_TRANSPORT_WITH_HID` | ON where supported | Enables the USB HID adapter using bundled hidapi 0.16.0 |
+| `LUMEX_HIDAPI_BACKEND` | hidraw | Linux backend. Use libudev for hidraw or libusb-1.0 for libusb |
+| `LUMEX_BUILD_FUZZERS` | OFF | Enables Clang libFuzzer targets and the `fuzz` CTest label with tests enabled |
 
-Словарь диалога (`protocol/dsl`, раздел "Словарь диалога") только из заголовков; с модулем `protocol` его заголовки ставятся, без модуля нет. Движок диалога (`protocol/link`: `frame_link`, `protocol/dialogue`: `dialogue_engine`) собирается, когда собираются модули `protocol` и `framing`: тогда транспорт подключает `lumex::protocol`, определяет `LUMEX_TRANSPORT_WITH_PROTOCOL=1` для себя и потребителей, а `LumexTransport` включает `protocol/LumexTransportProtocol.hpp`; без одного из модулей движка нет, его заголовки не ставятся. У адаптеров кадров (`framed/`) опции нет: с `LUMEX_BUILD_FRAMING` транспорт собирает их, подключает `lumex::framing` и определяет `LUMEX_TRANSPORT_WITH_FRAMING=1` для себя и потребителей, как делает адаптер логгера (`LUMEX_TRANSPORT_WITH_LOGGER`). Без модуля `framing` транспорт собирается как раньше, заголовки `framed/` не ставятся и не входят в `LumexTransport`.
+The protocol module installs the header-only `protocol/dsl` vocabulary. Framing adds `lumex::framing`, `framed/` and `LUMEX_TRANSPORT_WITH_FRAMING=1`. With both modules, the transport links `lumex::protocol`, advertises `LUMEX_TRANSPORT_WITH_PROTOCOL=1` and provides the frame link and dialogue engine through `protocol/LumexTransportProtocol.hpp`. The umbrella exposes the configured set. A package built without testing excludes the optional testing interfaces. Configure and test a consumer against the same package that will be deployed.
 
-Библиотека всегда статическая, даже при `LUMEX_BUILD_SHARED_LIBS=ON`: каждый бинарник (EXE и каждая DLL) получает свою копию, свой `io_context` по выбору потребителя, свою категорию ошибок и свой слот лога. Это так на всех платформах: на ELF библиотека собирается со скрытой видимостью символов (`-fvisibility=hidden`), hidapi тоже. Динамический компоновщик поэтому не склеивает копии категории, слота лога и службы остановки EXE и `.so`, а символы библиотеки и hidapi не попадают в экспорт разделяемого потребителя. Символы Asio остаются экспортируемыми намеренно: заголовки Asio сами включают видимость по умолчанию вокруг себя, и `lumex::3rdparty_asio` не определяет `ASIO_DISABLE_VISIBILITY`. На ELF статики Asio (прежде всего стеки вызовов по потокам) должны быть одни на процесс, иначе реактор epoll одного бинарника на потоке планировщика другого разыменует пустую запись потока (при скрытом Asio `transport_two_modules` падал с SIGSEGV примерно в трех запусках из четырех); у DLL на Windows свои копии Asio по самой природе модуля. Службы Asio разных бинарников находят друг друга по имени типа, так что один `io_context` обслуживает оба; все копии Asio в процессе должны быть одной версии и с одной конфигурацией. Свой код разделяемого потребителя скрывайте сами (`CMAKE_CXX_VISIBILITY_PRESET hidden`). Asio (1.36, `ASIO_STANDALONE`, `ASIO_NO_DEPRECATED`) поставляется вместе с LumexLib и устанавливается вместе с заголовками; `LUMEX_ASIO_DIR` подставляет Asio потребителя той же версии.
+Transport links statically even with `LUMEX_BUILD_SHARED_LIBS=ON`. Every executable and shared library has its own error category, shutdown service and log sink. On ELF, transport and hidapi use hidden visibility. Keep consumer implementation symbols hidden with `CMAKE_CXX_VISIBILITY_PRESET hidden`, but retain Asio's own default visibility. Defining `ASIO_DISABLE_VISIBILITY` splits thread-local state needed by Asio's epoll reactor and scheduler across binaries. Windows DLLs each have their own copy. Use matching Asio versions and configuration in every module sharing an `io_context`. The package ships Asio 1.36 with `ASIO_STANDALONE` and `ASIO_NO_DEPRECATED`. `LUMEX_ASIO_DIR` accepts a consumer copy of the same version.
 
-## Потоки и время жизни
+## Threads and lifetime
 
-- Транспорт создается на executor, обычно на `stream::io_runner` (`io_context` со своими потоками).
-- Все операции транспорта, а также `cancel ()` и `close ()`, выполняются на его strand; `cancel ()` и `close ()` можно вызывать из любого потока. Незавершенные операции заканчиваются с `transport_errc::cancelled`.
-- Обработчик завершения никогда не вызывается внутри функции, которая начала операцию.
-- Обработчики держат реализацию живой, поэтому `byte_stream` можно уничтожить в любой момент, в том числе внутри его обработчика: деструктор закрывает транспорт и сразу возвращается.
-- Уничтожение `io_context` (например, `~io_runner`) уничтожает без вызова и те обработчики, которые реализации держат в своих полях (незавершенное чтение или открытие моков и TCP, ожидания сессий, читатели кадров). Поэтому обработчик, который держит своего владельца (захват `shared_ptr` на объект, владеющий транспортом), не оставляет цикла ссылок и не дает утечки: ни одна ссылка не переживает контекст. Обработчик при этом не вызывается.
+- Construct the transport on an executor, normally from `stream::io_runner`, which owns an `io_context` and worker threads.
+- Each transport serializes operations on its strand. You can call `cancel ()` and `close ()` from any thread. Pending operations end with `transport_errc::cancelled`.
+- Completion handlers never run inside the initiating call. Handlers keep the implementation alive. Destroying a byte stream, even in its handler, starts a close and returns immediately.
+- Destruction of the context discards queued handlers and the pending handlers held by implementations. This breaks ownership cycles involving a handler capturing its owner's `shared_ptr`. Keep every destination executor alive until the originating context has drained or been destroyed.
 
-## Синхронный API
+## Synchronous calls
 
 ```cpp
 namespace tr = lumex::applied::transport;
 
-tr::stream::io_runner runner;                     // один поток для всех транспортов
+tr::stream::io_runner runner;  // Share one worker between transports.
 tr::net::tcp_options_t options;
 options.host = "192.0.2.10";
 options.port = 4001;
@@ -104,130 +105,134 @@ tr::status_result_t opened = tcp.open (tr::deadline_t (3000));
 std::vector<std::uint8_t> reply (64);
 tr::io_result_t got = tcp.read_some (tr::mutable_bytes_t (reply), tr::deadline_t (500));
 if (!got.has_value () && got.error () == tr::error::transport_errc::timeout)
-  ; // ответа нет, поток по-прежнему открыт
+  ;  // The peer has not replied. The stream remains open.
 ```
 
-Синхронный вызов запускает асинхронную операцию и ждет ее. По дедлайну он отменяет операцию, дожидается ее завершения и возвращает `timeout`. Нужен поток, который выполняет executor; вызов из такого потока сразу возвращает `would_deadlock` (проверка понимает `io_context`, `thread_pool` и их strand).
+A synchronous call starts an asynchronous operation and waits. When the deadline expires it requests cancellation, waits for completion and returns `timeout`. Reserve time for cancellation and completion to cross the strand. The executor needs a running thread. Calling synchronously from that executor returns `would_deadlock` for supported contexts, thread pools and their strands.
 
-Вызов возвращается не позже дедлайна плюс небольшой запас (два прохода через strand: отмена и завершение, на свободной машине микросекунды), в каком бы состоянии ни была операция: ждет потока, работает в блокирующем вызове ОС или уже идет. Поэтому `cancel ()` каждого транспорта заканчивает любую операцию сразу, а ее поздний результат ничего не меняет: устройство, которое открылось после ответа `timeout`, закрывается. Единственное исключение: запись HID, уже ушедшая в hidapi, завершается своим результатом (см. раздел о HID). Синхронный вызов не отвечает `timeout`, оставляя операцию жить: она либо закончена отменой, либо (запись HID в hidapi) возвращается позже вместе со своим результатом.
+A blocking OS open can outlive cancellation. A late success cannot change the completed result. The worker closes any late handle. A subsequent open may have to wait for that worker.
 
-## Асинхронный API
+## Asynchronous calls
 
-Каждая операция `async_open`, `async_read_some`, `async_write_some`, `async_write_all`, `async_receive`, `async_send` принимает любой completion token:
+Pass a completion token to `async_open`, `async_read_some`, `async_write_some`, `async_write_all`, `async_receive` or `async_send`. Keep buffer storage alive until completion.
 
-| Стиль | Пример | Условие |
+| Style | Example | Requirement |
 | --- | --- | --- |
-| Колбэк | `stream.async_read_some (buffer, [] (std::error_code e, std::size_t n) { ... })` | C++11 |
-| `std::future` | `stream.async_open (asio::use_future).get ()` | C++11 |
-| Отложенная операция | `auto op = stream.async_read_some (buffer, asio::deferred);` затем `std::move (op) (token)` | C++11 |
-| Stackful-корутина | `stream.async_read_some (buffer, yield[error])` внутри `asio::spawn` | `LUMEX_TRANSPORT_WITH_SPAWN` |
-| C++20-корутина | `co_await stream.async_read_some (buffer, asio::use_awaitable)` | C++20 |
+| Callback | `stream.async_read_some (buffer, [] (std::error_code e, std::size_t n) { ... })` | C++11 |
+| Future | `stream.async_open (asio::use_future).get ()` | C++11 |
+| Deferred | `auto op = stream.async_read_some (buffer, asio::deferred);` then `std::move (op) (token)` | C++11 |
+| Stackful coroutine | `stream.async_read_some (buffer, yield[error])` in `asio::spawn` | Spawn feature |
+| Coroutine | `co_await stream.async_read_some (buffer, asio::use_awaitable)` | C++20 |
 
-Отмена отдельной операции идет через cancellation slot обработчика (`asio::bind_cancellation_slot`, `asio::cancel_after`, корутина). Сигнал `cancellation_type::terminal`, пока операция не завершена, отменяет транспорт так же, как `cancel ()`: все его незавершенные операции заканчиваются с `cancelled`, транспорт остается рабочим. Типы `partial` и `total` не поддерживаются и ничего не меняют (`cancellation_type::all` содержит `terminal`).
+Bind a cancellation slot with `asio::bind_cancellation_slot`, use `asio::cancel_after` or a coroutine. A terminal signal for a pending operation cancels **every pending operation on that transport**, including a concurrent read during a write. Partial and total cancellation alone have no effect. The transport remains usable.
 
-- **Отменяется весь транспорт.** Терминальная отмена записи завершает и цикл чтения, который параллельно идет на том же транспорте.
-- Операция считается незавершенной, пока транспорт не передал ее результат обработчику. Сигнал, поданный после этого, ни на что не влияет, даже если обработчик еще ждет своей очереди на своем executor. Сигнал, поданный раньше, отменяет остальные незавершенные операции транспорта, даже если до strand он дошел позже, если только обработчик к этому времени еще не выполнен (сама операция может завершиться со своим результатом). Слот остается таким, каким его оставляют операции самой Asio.
-- Как и для объектов самой Asio, сигнал подается на executor обработчика, а не одновременно с завершением операции.
-- Таймер `asio::cancel_after` выполняется на strand транспорта. Обработчик, привязанный к голому executor многопоточного `io_runner` (или корутина, запущенная на нем), выполнялся бы рядом с этим таймером, чего `cancel_after` в Asio не допускает: такой обработчик нужно привязать к strand (`asio::bind_executor (asio::make_strand (runner.get_executor ()), handler)`). Сама операция тоже должна начинаться внутри этого strand (executor обработчика, а без него strand транспорта): так требует документация Asio к `cancel_after` ("the application must ensure that the asynchronous operation is performed within an implicit or explicit strand"), потому что инициация кладет свой обработчик в cancellation slot, а таймер подает в него сигнал. Операцию начинают из обработчика на этом strand или через `asio::post (strand, ...)`; strand транспорта, сессии и адаптера кадров дает `get_strand ()`; из чужого потока при дедлайне, который может истечь прямо во время вызова (микросекунды), они гонятся (то же показывает ThreadSanitizer на сокетах самой Asio). Дедлайн в миллисекунды, начатый из обычного потока, не успевает сработать до возврата из вызова.
-- Открытие последовательного порта (как и `resolve_path`, и открытие HID) идет на рабочем потоке, который остановить нельзя. `cancel ()`, `close ()`, терминальная отмена и дедлайн синхронного `open` заканчивают открытие сразу с `cancelled` (синхронный вызов возвращает `timeout`); рабочий поток доходит до конца сам, а порт, который он успел открыть, закрывается без других последствий. Новое открытие, пока рабочий поток брошенного еще работает, ждет его на strand (второго потока не создается) и начинается, когда тот вернется; `cancel ()`, `close ()` и дедлайн заканчивают ожидающее открытие сразу, и оно не начинается.
+Serialize the cancellation signal with completion on the handler executor. Once the transport hands off the result, a later signal has no effect even while the handler waits in its executor queue. An earlier signal can still affect other pending operations while the original completes. Initiate `cancel_after` on the transport strand. Bind its handler to a strand rather than an unsequenced multithreaded runner. A serial or HID open and path resolution use workers that may finish after cancellation.
 
-Транспорт не держит работу (outstanding work) на executor обработчика: обработчик, который держит своего владельца и хранится в незавершенной операции, держал бы эту работу вечно, и деструктор его `io_context` не вернулся бы. Поэтому контекст, который выполняет только обработчики (`asio::bind_executor (ui, ...)`), может остаться без работы и выйти из `run ()` раньше обработчика. Если `run ()` не должен возвращаться раньше обработчика, держите на этом контексте `executor_work_guard`, пока операция не завершена. Executor обработчика должен жить, пока обработчик не выполнен или не уничтожен, поэтому его контекст объявляется раньше `io_runner` и уничтожается после него:
+A transport holds no outstanding work on a separate completion executor. If `run ()` there must wait for a completion, keep an `executor_work_guard` or use an `io_runner`. Declare the destination context first so it outlives pending operations.
 
 ```cpp
-asio::io_context ui;                 // контекст обработчиков: объявлен первым,
-tr::stream::io_runner runner;        // поэтому runner и его незавершенные операции
-                                     // уничтожаются раньше ui
+asio::io_context ui;  // The completion context must outlive
+tr::stream::io_runner runner;  // the runner and its pending operations.
+
 tr::stream::byte_stream stream = make_stream (runner.get_executor ());
 
-auto guard = asio::make_work_guard (ui);  // run () ждет обработчик
+auto guard = asio::make_work_guard (ui);  // Keep run() alive until completion.
 stream.async_read_some (buffer, asio::bind_executor (ui,
     [&guard] (std::error_code error, std::size_t bytes)
       {
-        guard.reset ();                    // работы больше нет
+        guard.reset ();  // Release the work guard.
         // ...
       }));
 ui.run ();
 
-// Неправильно: io_runner runner; asio::io_context ui; (ui уничтожается первым,
-// а завершившаяся в runner операция отправила бы обработчик в уничтоженный ui).
+// Destroying ui first would leave a pending completion
+// with a destination that no longer exists.
 ```
 
-## Ошибки
+## Errors
 
-`error::transport_errc`: `timeout`, `cancelled`, `closed`, `not_open`, `disconnected`, `would_deadlock`, `invalid_endpoint`, `report_too_large`, `bad_report_descriptor`, `permission_denied`, `unknown_report_id`. Ошибки операционной системы приходят без изменений в `std::system_category`, с одним исключением: отказ в доступе при открытии последовательного порта в POSIX (`EACCES`, `EPERM`) становится `permission_denied` (см. раздел о правах доступа). В Windows `ERROR_ACCESS_DENIED` при открытии COM-порта обычно значит, что порт занят, поэтому остается системной ошибкой. Собственные категории Asio никогда не выходят наружу: `operation_aborted` превращается в `cancelled`, `eof` и сброс TCP-соединения в `disconnected`, ошибка разрешения имени в `invalid_endpoint`.
+Compare `error::transport_errc` values within one binary. Across DLL boundaries use `error::is_transport_error (code, transport_errc::disconnected)`, which also recognizes the category name `"lumex.transport"`.
 
-Значения с переносимым смыслом сравниваются и со стандартными условиями: `timeout` равен `std::errc::timed_out`, `cancelled` равен `std::errc::operation_canceled`, `permission_denied` равен `std::errc::permission_denied`. У остальных значений такого соответствия нет.
+| Error | Handling |
+| --- | --- |
+| `timeout`, `cancelled` | Check deadlines and explicit cancellation. Portable equivalents are `std::errc::timed_out` and `std::errc::operation_canceled`. |
+| `closed`, `not_open`, `disconnected` | Check the link state. EOF and TCP reset map to disconnection. |
+| `would_deadlock` | Move the synchronous caller off the executor thread. |
+| `invalid_endpoint` | Check address and name resolution. |
+| `report_too_large`, `bad_report_descriptor`, `unknown_report_id` | Check the HID descriptor, ID and payload length. |
+| `permission_denied` | Check device permissions. The portable equivalent is `std::errc::permission_denied`. |
 
-Категория `transport_errc` своя в каждом бинарнике (библиотека статическая), поэтому код ошибки, полученный из другой DLL, сравнивайте через `error::is_transport_error (code, transport_errc::disconnected)`: эта функция сравнивает и по имени категории `"lumex.transport"`.
+Asio's `operation_aborted` maps to cancellation. Other OS failures generally preserve `std::system_category`. POSIX serial open maps `EACCES` and `EPERM` to permission denial. Windows COM open preserves `ERROR_ACCESS_DENIED`, which can mean the port is busy.
 
-## Лог
+## Logging
 
-Записи (`log::log_record_t`: уровень, компонент `transport.serial` / `transport.tcp` / `transport.udp` / `transport.hid`, экземпляр, текст, байты) уходят в слот этого бинарника. По умолчанию записи от `warning` и выше печатаются в `std::cerr`. Потребитель ставит свой приемник через `log::set_log_sink`, меняет порог `log::set_log_level` во время работы и ограничивает компоненты `log::set_component_filter`. Байты показываются через `log::format_dump` (hex и текст с именами управляющих байтов, по умолчанию не больше 256 байт). На уровне `trace` пишется каждый принятый и отправленный кусок.
+The default sink sends warnings and errors to `std::cerr`. `log::log_record_t` carries severity, component, instance, message and bytes. Select a sink, threshold and component filter with `log::set_log_sink`, `log::set_log_level` and `log::set_component_filter`. Components include `transport.serial`, `transport.tcp`, `transport.udp` and `transport.hid`. At trace level every transferred chunk can appear in logs. `log::format_dump` shows hex and control names, up to 256 bytes by default. Use synthetic traffic when sharing logs.
 
-С модулем `logger` (`LUMEX_BUILD_LOGGER`, тогда определен `LUMEX_TRANSPORT_WITH_LOGGER`) лог транспорта можно направить в файл `LumexLogger`:
+With `LUMEX_BUILD_LOGGER` the target advertises `LUMEX_TRANSPORT_WITH_LOGGER`. Call `log::install_lumex_logger_sink ()` in each binary that sends records to LumexLogger. The threshold follows changes to `enable_logs` and becomes `off` while logging is disabled. If all eight notification slots are taken the call returns false and sets the threshold once. Restore the default sink with `log::uninstall_lumex_logger_sink ()`. A transport-only application needs the logger's `trigger_file_watcher` or a `log::lumex_logger_watch_timer` to detect changes while logging is off. Destroy the timer before its runner.
 
-- `log::install_lumex_logger_sink ()` делает `LumexLogger` приемником этого бинарника и подключает порог транспорта к уровню логгера: при каждом перечитывании файла-триггера (`enable_logs`) порог меняется вместе с ним, а пока логгер выключен, порог `off`. Возвращает `false`, если все 8 мест для функций уведомления логгера заняты другими бинарниками: тогда порог выставляется один раз.
-- `log::uninstall_lumex_logger_sink ()` возвращает приемник по умолчанию.
-- Программа, которая пишет в лог только через транспорт, сама файл-триггер не проверяет (пока логгер выключен, вызовов логгера нет). Ей нужен `trigger_file_watcher` логгера или `log::lumex_logger_watch_timer` (таймер на `io_runner`, уничтожается раньше него).
+## Statistics
 
-## Статистика
+Use `byte_stream::statistics ()` or `message_transport::statistics ()` for a `statistics::statistics_t` snapshot. Atomic counters cover incoming and outgoing bytes, operations, messages, successful opens, errors by category, timeouts, cancellations and last activity. Read a baseline or call `reset_statistics ()` before measuring a new interval.
 
-`byte_stream::statistics ()` и `message_transport::statistics ()` возвращают снимок `statistics::statistics_t`: байты и операции в обе стороны (для транспорта сообщений: сообщения), удачные открытия, ошибки по значениям `transport_errc` и прочие ошибки, тайм-ауты, отмены, время последней активности. Счетчики атомарные и считаются в базовых классах, поэтому последовательный порт, TCP, UDP и заглушки считают одинаково. Дедлайн синхронного вызова считается один раз, как тайм-аут. `reset_statistics ()` обнуляет счетчики; сброс во время обмена приблизительный, снимок читает счетчики по одному.
+## Linux device access
 
-## Права доступа (Linux)
+A denied open of a serial or hidraw device returns `permission_denied`. With error logging enabled the opening worker reports the node, owner, group, mode and suggested correction. The I/O thread avoids user database lookups. Review the [udev examples](../../examples/transport/udev/README.md) in `share/LumexLib/udev`, including `99-lumex-serial.rules` and `70-lumex-uaccess.rules`. Restrict rules to the intended device and users.
 
-Если ОС отказывает в открытии узла последовательного порта или HID-устройства (`/dev/hidrawN`; `EACCES` / `EPERM`), открытие завершается `permission_denied`, а в лог (уровень `error`) пишется узел, его владелец, группа, режим и способ исправить. Справка строится на рабочем потоке открытия и только при включенном логе ошибок, поток ввода-вывода не обращается к базе пользователей. Шаблоны правил udev для доступа без root ставятся в `share/LumexLib/udev` (`99-lumex-serial.rules` по группе и VID `16e0`, `70-lumex-uaccess.rules` для пользователя за консолью); как их установить, описано в `README.md` рядом с ними.
+## Sessions and reconnection
 
-## Сессии и переподключение
-
-`session::stream_session` и `session::message_session` держат открытым один транспорт, который делает фабрика: открывают его, замечают потерю связи и открывают новый. Это транспортный уровень переподключения; повтор `identify ()` и повторную отправку данных после переподключения решает клиент протокола (фазы 4 и 5).
+Use `session::stream_session` or `session::message_session` to reopen a device after link loss. Supply a factory that creates a fresh transport per attempt. Recheck device identity after a reconnect if your protocol requires it.
 
 ```cpp
 namespace ss = tr::session;
 
-ss::serial_selector_t selector;                   // порт по USB-адаптеру, а не по имени
+ss::serial_selector_t selector;  // Select the USB adapter by identity.
 selector.vid = "16E0";
 selector.serial_number = "B71946KX";
 selector.settings.baud_rate = 115200;
 
 ss::session_options_t options;
 options.name = "device";
-options.policy.max_attempts = 0;                  // пытаться без ограничения
+options.policy.max_attempts = 0;  // Retry without a count limit.
 ss::stream_session link (runner.get_executor (), ss::make_serial_factory (selector), options);
 
-ss::device_watcher watcher (runner.get_executor ());   // опрос портов раз в секунду
+ss::device_watcher watcher (runner.get_executor ());  // Poll once a second.
 watcher.watch_presence (selector, link.presence_sink ());
 
 link.open (tr::deadline_t (5000));
-link.async_read_some (buffer, handler);           // потеря связи запускает переподключение
+link.async_read_some (buffer, handler);  // A lost link starts recovery.
 ```
 
-- **Состояния** `channel_state`: `closed` до `start ()`, `connecting` в попытках первого открытия, `open`, `reconnecting` после потери связи, `faulted`, когда цикл исчерпал `max_attempts` (`start ()` начинает новый цикл). `close ()` из любого состояния возвращает `closed`. `state_snapshot ()` читает состояние вместе с номером изменения, `async_wait_state_change` от снимка не пропускает изменений; `on_state_change` вызывается на strand сессии при каждом изменении.
-- **Повторы** `reconnect_policy_t`: первая попытка цикла сразу, затем ожидание `initial_delay * multiplier^(n - 1)`, не больше `max_delay`, с разбросом `jitter`; между двумя попытками не меньше 1 мс. Связь, которая не продержалась `initial_delay`, не дает переподключаться подряд: без переданных данных это неудачная попытка того же цикла, с данными новый цикл, первая попытка которого ждет. Связь, которую отдал пользователь (`drop_connection ()`, сторожевой таймер диалога), считает данными только прочитанное: получавшая данные начинает новый цикл, не получавшая ничего это неудачная попытка, как бы долго она ни была открыта; `reject_connection ()` (неудавшаяся проверка прибора) всегда неудачная попытка. Попытка открытия ограничена `open_timeout`.
-- **Потеря связи** видна по вводу-выводу самой сессии: ошибка, которую принимает `is_link_lost` (все, кроме `cancelled`, `timeout`, `would_deadlock`, `report_too_large`), запускает переподключение до вызова обработчика. Тихую потерю у сессии, которая ничего не читает, сообщает только присутствие устройства: `set_device_present (false)` (его вызывает `device_watcher` через `presence_sink ()`) останавливает попытки, `set_device_present (true)` сразу делает следующую. Операция, начатая, пока сессия не открыта, завершается с `not_open`; ничего не отправляется повторно.
-- **Селекторы** делают фабрики: `make_serial_factory` по пути или по VID, PID и серийному номеру адаптера (порт ищется при каждом открытии, поэтому `COM7`, вернувшийся как `COM9`, находится снова; путь `/dev/serial/by-id/...` сравнивается через `realpath`), `make_tcp_factory`, `make_udp_factory`, а для HID `hid::make_hid_factory` (раздел "HID", "Селекторы и наблюдатель"). Перечисление портов селекторов и `device_watcher` не открывает порты (`enumerate_serial_ports_without_probe`), чтобы не дергать линии модема приборов и не мешать открытию сессии.
-- **`close ()` и `cancel ()`** сразу заканчивают подключение и переподключение и завершают ожидающие `async_open` и `async_wait_state_change` с `cancelled`. `close ()` закрывает транспорт; `cancel ()` открытой сессии отменяет ее ввод-вывод и оставляет связь.
-- **Отмена отдельной операции** работает как у транспортов. Терминальный сигнал на слоте `async_open` или `async_wait_state_change` делает то же, что `cancel ()`; на слоте операции ввода-вывода он отменяет незавершенные операции текущего транспорта, связь остается. `partial` и `total` ничего не меняют. Начальные функции сообщают strand сессии, поэтому таймер `asio::cancel_after` выполняется на нем. Работу на executor обработчика сессия не держит (см. асинхронный API).
-- **Причина отказа фабрики.** `last_error ()` после исключения фабрики дает код самого `std::system_error` или `invalid_endpoint`; текст исключения (`what ()`) доступен через `last_error_text ()` (для остальных отказов это сообщение кода). Текст попадает и в лог (`warning`, `factory failed: ...`).
-- **Время жизни.** Сессию можно уничтожить в любой момент, в том числе в ее колбэке состояния или обработчике: деструктор закрывает асинхронно и возвращается, колбэк состояния после него не вызывается. Уничтожайте сессию раньше `io_context` ее executor.
-- **Счетчики:** `statistics ()` возвращает счетчики транспорта последней попытки, `session_statistics ()` попытки, неудачные попытки и переподключения.
-- **Как транспорт.** `stream_session::as_byte_stream ()` и `message_session::as_message_transport ()` дают ту же сессию как `byte_stream` и `message_transport`, чтобы над ней стоял кадровый адаптер, а над ним диалог. Это представление, а не копия: оно работает на strand сессии, открыто, пока открыта сессия, его `open` запускает сессию, его `close` (и деструктор) закрывает ее, а `cancel` заканчивает только ввод-вывод и не трогает переподключение. Каждая потерянная связь считается закрытием (`connection_epoch`), поэтому адаптер забывает неполный кадр; байты чтения, которое шло в момент потери, не передаются, а чтение заканчивается `cancelled`; кадры, которые адаптер декодировал раньше, но никто не прочитал, отбрасываются. Объект сессии должен жить, пока используется представление: его деструктор закрывает сессию.
-- **Время.** Задержки повторов, `open_timeout` и время, после которого связь считается установленной, сессия берет из `session_options_t::timers` (`timing::timer_source`), период опроса `device_watcher` из `device_watcher_options_t::timers` (единственный конструктор `device_watcher (executor, options)`; опции по умолчанию опрашивают порты раз в секунду). По умолчанию это `timing::steady_timer_source ()`: время `std::chrono::steady_clock` и `asio::steady_timer`, поведение прежнее. Время шва - `timing::time_point_t` собственных часов библиотеки `timing::timer_clock`, а не `std::chrono::steady_clock`: точку времени `steady_clock` в `async_wait_until` передать нельзя (не компилируется), срок считают от `now ()` источника или таймера. Тест подставляет источник виртуальных часов (раздел "Тестовые заглушки") и проходит задержки без ожидания; чтобы времена попыток были точными, тест задает `policy.jitter = 0` или свой `options.random` (случайный источник по умолчанию берет начальное значение из реального времени). Синхронные вызовы (`open (deadline)` и другие) считают свои дедлайны в реальном времени.
+- Watch `channel_state` with `state_snapshot ()`, `async_wait_state_change` or `on_state_change`. A session starts `closed`, becomes `connecting`, then `open`. Link loss takes it to `reconnecting`. Exhausting `max_attempts` enters `faulted`. Start a new cycle with `start ()`, or call `close ()` to return to `closed`.
+- Set `reconnect_policy_t` to control retries. The first attempt normally starts immediately. Subsequent delays follow `initial_delay * multiplier^(n - 1)` up to `max_delay`, with jitter and at least 1 ms between attempts. A short-lived link without traffic counts as a failed attempt. A session that transferred data and immediately disconnected must still wait before retrying. A watchdog calling `drop_connection ()` needs received data to count the previous link as useful. Use `reject_connection ()` to reject a bad peer and `open_timeout` to bound each attempt.
+- A session I/O failure classified by `is_link_lost` starts recovery before invoking the handler. Cancellation, timeout, potential deadlock and an oversized report do not trigger recovery. If the session is idle, feed device presence through `presence_sink ()` from `device_watcher`. `set_device_present (false)` suspends retries and `true` resumes them immediately. An operation started while disconnected returns `not_open`. The session never resends application commands on its own.
+- Choose `make_serial_factory` by path or USB adapter VID, PID and serial number. Resolution runs at each open, so the adapter can return on a different COM number. POSIX by-id links are compared by resolved path. The watcher can enumerate serial nodes without actively probing them. Other factories include `make_tcp_factory`, `make_udp_factory` and `hid::make_hid_factory`.
+- Both `cancel ()` and `close ()` end connection attempts and complete pending opens and state waits with `cancelled`. Use close when the transport must also close. Terminal cancellation on a pending open or state wait acts like session cancellation. Use the same strand rules as for direct transport operations.
+- Inspect `last_error ()` and `last_error_text ()` after a factory exception. System exceptions preserve their error code. Other factory failures become `invalid_endpoint`. Compare `statistics ()` for the most recent attempt with `session_statistics ()` for attempts, failures and reconnects.
+- Present a session to upper layers with `as_byte_stream ()` or `as_message_transport ()`. The adapter's `connection_epoch` separates link generations. Release the session even inside a callback if needed. Destruction closes asynchronously.
 
-## Тестовые заглушки
+Supply `session_options_t::timers` and the watcher's timer source to share time with the tested client. The steady source reads the steady clock. Its public `timing::time_point_t` uses the library's `timer_clock`. Build absolute expirations from the source's own `now ()`. In deterministic tests set `policy.jitter = 0` or supply `options.random`. Synchronous deadlines still need a running executor.
 
-С `LUMEX_TRANSPORT_WITH_TESTING` (по умолчанию включена) в `testing/` есть заглушки для тестов кода поверх транспорта; они входят в `LumexTransport`.
+## Mock devices and virtual time
 
-- `testing::make_mock_stream` и `testing::make_mock_datagram` дают поток байтов и транспорт сообщений, которыми управляет тест: `feed` / `deliver` отдают данные чтению, `fail_*` завершают следующую операцию ошибкой, `disconnect` обрывает связь, `written` / `sent` показывают записанное. Чтений (приемов) может быть несколько одновременно: они обслуживаются в порядке начала, `cancel ()`, `close ()` и `disconnect` завершают все. `fail_next_read` / `fail_next_receive` завершают самое старое ожидающее.
-- **Сценарии заглушек** (`testing/LumexMockScript.hpp`). Перегрузка `make_mock_stream (executor, mock_options_t)` (и `make_mock_datagram`) принимает имя и `timers` - источник времени для отложенных доставок (по умолчанию `timing::steady_timer_source ()`; берите источник тех же `virtual_clock`, что ведут остальной тест). Управление заглушкой потока: `on_write (observer)` вызывает наблюдатель для каждого принятого куска (столько байт, сколько разрешил `set_write_chunk`) на strand заглушки, вне ее блокировки, после того как запись учтена и ее завершение отправлено: наблюдатель может вызвать `feed` с ответом (чтение завершится через strand, не внутри наблюдателя), не должен бросать исключения; пустой наблюдатель снимает прежний. `feed_after (delay, bytes)` отдает байты чтению через `delay` по источнику времени заглушки (при одном сроке в порядке вызовов; задержка 0 исполняется при следующем `advance`, в том числе `advance (0)`); доставка переживает `cancel`, `close` и `disconnect`, но не происходит, если заглушку или часы уничтожили раньше. `set_read_chunk (n)` ограничивает чтение `n` байтами (0 - без предела). `hold_writes ()` оставляет записи ожидающими (замерзший прибор), `release_writes ()` отпускает их по порядку на strand заглушки, запись, начатая позже, ждет за ними; `cancel` и `close` завершают ожидающие записи с `cancelled`. `complete_next_read_empty ()` завершает одно чтение с 0 байт и без ошибки (поток остается открытым). Заглушка датаграмм: `on_send (observer)`, `deliver_after (delay, message)`, `hold_next_open ()` (открытие ждет `cancel` или `close`, они завершают его с `cancelled`), `fail_send_after (n, error)`, `hold_sends ()` и `release_sends ()` (как `hold_writes`: отправки ждут, `cancel` и `close` завершают их с `cancelled`). `disconnect ()` потока и датаграмм завершает и удержанные записи (отправки) с `disconnected` (байты, поданные до него, читаются раньше). Наблюдатель хранится один раз и не копируется на каждый кусок, поэтому состояние изменяемого функтора сохраняется между вызовами; если наблюдатель бросил исключение при `release_writes` / `release_sends`, оставшиеся удержанные операции отпускает новый шаг, а исключение идет дальше. Настройки сценария (пустые чтения, `hold_*`, размеры куска, наблюдатель, отложенные доставки) относятся к заглушке, а не к соединению: они переживают `close` и повторное открытие. Наблюдатель, владеющий управлением той же заглушки, замыкает цикл: он снимается пустым наблюдателем или уничтожением `io_context` (заглушка на этот случай регистрируется при первом `on_write` / `on_send`).
-- `testing::virtual_clock` - часы, время которых идет, только когда тест их двигает. `source ()` дает `timing::timer_source` для опций проверяемого кода (сессии, `device_watcher`); его таймеры ждут по этим часам. `advance (by)` сдвигает время и завершает ожидания, срок которых наступил: по порядку сроков, при равных сроках в порядке начала; обработчик отправляется (post) на executor таймера и никогда не вызывается внутри `advance`. Ожидание со сроком в прошлом (задержка 0) завершается при следующем `advance`, в том числе `advance (0)`, а не сразу. `advance_to_next ()` переходит к ближайшему ожиданию; без ожиданий возвращает 0 и время не трогает. `pending ()` и `next_expiry ()` показывают очередь. Часы потокобезопасны: двигать их можно из потока теста, пока обработчики выполняются на потоке `io_context`; двигают их из одного потока за раз. Ожидание, которое часы уже завершили (его обработчик отправлен), `cancel ()` и новое ожидание не отменяют: оно завершается успехом, как у таймера Asio. Ожидание по виртуальным часам не держит работу ни на каком executor, поэтому `io_context::run ()` возвращается, пока оно не завершено.
-- `testing::run_until (context, clock, done, budget)` выполняет `context.poll ()` и двигает часы от ожидания к ожиданию, пока `done ()` не вернет `true` или часы не уйдут на `budget` вперед. Обработчик, который каждый проход снова ждет текущее время, удержал бы часы на месте: после 10000 таких проходов подряд вызов возвращает `false`.
-- **Отложенные шаги сценария.** `empty_read_after (delay)` и `disconnect_after (delay)` заглушки потока (`disconnect_after` есть и у заглушки датаграмм) делают через `delay` по источнику времени заглушки то же, что `complete_next_read_empty ()` и `disconnect ()`; вместе с `feed_after` / `deliver_after` они идут по времени, а при равном времени в порядке вызовов, и переживают `close` так же. `fail_opens_for (duration, error)` заставляет каждое открытие, начатое раньше чем через `duration` по источнику времени заглушки, завершаться ошибкой `error` (кабель вынут и вставлен позже); `fail_open` обслуживается первым, нулевая длительность снимает окно. Новое открытие сбрасывает `disconnect`, как и для `disconnect ()`. После обрыва (`disconnect ()`, `disconnect_after`) и до нового открытия записи (отправки) заглушки завершаются с `disconnected`, не записываются и не доходят до наблюдателя, а байты (сообщения), поданные после обрыва, отбрасываются; поданные до него читаются как раньше. `empty_read_after` и `disconnect_after` привязаны к соединению, действующему в момент вызова (каждое открытие и каждое закрытие начинает новое): шаг уже закрытого соединения отбрасывается и не задевает следующее. Так же привязаны `feed_after_on_link` и `deliver_after_on_link` (их использует план поведения); обычные `feed_after` / `deliver_after` теста переживают закрытие и повторное открытие.
-- **Поведения устройства** (`testing/LumexBehaviors.hpp`). `testing::behavior` - значение: 18 фабрик по видам `behavior_kind` (`perfect`, `echo`, `silent`, `frozen`, `partial_then_frozen`, `slow_trickle`, `fragmented`, `flood`, `repeating`, `garbage`, `corrupted_crc`, `oversized`, `zero_read`, `intermittent`, `disconnecting`, `works_then_disconnects`, `cable_unplugged`, `malicious`), параметры и начальные значения генераторов задаются явно, `then` складывает поведения по порядку (каждая стадия переписывает шаги предыдущей). `testing::behavior_applier` хранит состояние одного устройства (счетчики ответов, генераторы, окна пропадания связи) и превращает пару "запрос, ответ" в `reply_plan_t`: шаги `bytes`, `empty_read`, `disconnect` со сдвигом от момента запроса; `respond (control, request, reply)` выполняет план на заглушке потока (для датаграмм `respond (control, report_id, request, reply)`) через `feed` / `feed_after` и их аналоги, поэтому время идет по тому же источнику, что у заглушки, без ожидания. Случайные числа дает собственный splitmix64: одинаковое начальное значение дает одинаковые байты на любой платформе. У поведений для датаграмм свои двойники (`fragmented` дает несколько датаграмм, `partial_then_frozen` обрезает датаграмму, `slow_trickle` задерживает целую), `zero_read` для датаграмм ничего не меняет (`applies_to_datagrams ()`). План потока - одна линия: ни один шаг не наступает раньше стоящего перед ним (кадры `slow_trickle`, `fragmented` и `repeating` не перемешиваются, обрыв и пустое чтение остаются за своими байтами); у датаграмм сообщения могут перекрываться по времени. Шаг `bytes` несет признак `from_reply`: стадии, которые портят, обрезают, считают или повторяют ответ (`corrupted_crc`, `partial_then_frozen`, `disconnecting`, `repeating`, `oversized`), не трогают байты, добавленные `echo`, `flood`, `garbage` и `malicious`. `behavior_applier` скрывает стадии и состояние за указателем: заголовок показывает только открытый интерфейс. `reset ()` заново открывает окно `cable_unplugged`, но не вынимает кабель у заглушки: для этого снова вызовите `attach` (при нескольких таких стадиях действует самое длинное окно, остаток округляется вверх до миллисекунды). `request_processed` в плане `false`, если устройство запрос не обработало (молчит, замерзло, кабель вынут, эхо): симулятор тогда не вызывает обработчик строки. `expected_outcome (kind, row_shape_t)` дает класс исхода (`outcome_class`) для вида поведения и формы строки (число повторов, идемпотентность, вид ответа, переподключение сессии, сторожевой таймер потока): его проверяет матрица.
-- **Симулятор устройства** (`testing/simulator/LumexDeviceSimulator.hpp`, с `LUMEX_TRANSPORT_WITH_TESTING` и модулями `protocol` и `framing`, как движок диалога). `testing::device_simulator<P>` - прибор из таблицы слоя `P` на заглушке потока (`device_simulator<P> (mock.control, clock)` с кодеком из таблицы, либо `(mock.control, codec, clock)` со своим) или датаграмм (`(control, clock)`: кодек и номер отчета из провода таблицы, либо `(control, codec, report_id, clock)`): он берет кадры из байтов, которые записал проверяемый код (наблюдатель записи заглушки, кодек из `core/framing`, для датаграммы кодек заново с каждой датаграммой), находит строку по ключу в индексе `P`, разбирает запрос и отвечает. По умолчанию ответ - пробный (`field::sample_value` ответа строки), так что каждая строка любой таблицы отвечает без кода. `on<Row> (функция)` (запрос и, если нужно, сеанс; вернувшая ничего функция только наблюдает) и `set_reply<Row> (значение)` заменяют ответ; вид ответа диалога держит сам симулятор: `ack_nak` отвечает подтверждением, `two_phase` подтверждением и завершением, `echo_set`, `echo_zero_on_error` и `state_instead_of_refusal` эхом отправленного значения, строка с `reply_row<R>` сообщением строки `R`. Реестры как состояние: запись (`registry_value_` в запросе) проверяется как кодировщик (`registry::check_record`: доступ и пределы) и запоминается, ответ с `registry_value_` показывает запись, названную ключом запроса, с запомненным значением или первым допустимым; если запись нельзя читать, ответа быть не может, и запрос отклоняется до того, как что-либо запомнено. Состояние `set_state (n)` проверяет `accepted_in`: вне перечисленных состояний прибор отказывает так, как говорит вид ответа (`ack_nak` отрицательным подтверждением, `echo_zero_on_error` нулевым эхом, `state_instead_of_refusal` состоянием вместо значения; ответ без отказа в виде молчит); то же делают отказ реестра, запись, которую нельзя читать в ответе, и `refuse<Row> ()` (у `ack_nak` отрицательное подтверждение пробное). `set_nak<Row> (nak)` выбирает значение отрицательного подтверждения строки `ack_nak` (`device_simulator<P>::nak_of<Row>`, то же значение, что `call_error_t<Row>::nak ()` у клиента; целое число, `bool` или перечисление для поля, значение раскладки для раскладки; тип ровно этот): оно идет на каждый отказ строки (по отметке `refuse<Row>`, по состоянию, реестру и ответу, который нельзя прочитать) вместо пробного, пока `reset_nak<Row> ()` не вернет пробное; само по себе оно ничего не отказывает. `refuse<Row> (...)` любого вида (`()`, `(true)`, `(false)`, `(1)`) трогает только отметку и выбранное значение не забывает; `refuse_with<Row> (nak)` это `refuse<Row> (true)` и `set_nak<Row> (nak)`. Значение другого типа (целое другой ширины, число для `bool`, число для раскладки) и строка без `ack_nak` не компилируются: статическая проверка с текстом `LUMEX_TESTING: set_nak<Row> (nak): ...` (так же у `refuse_with` и `reset_nak`; с `{}` вместо значения для строки без `ack_nak` тоже, и в C++20). Тип, который не строка таблицы `P` (строка другой таблицы, `int`), отвергает первой проверка строки (`device_simulator<P>: Row is a row of the layer P`), раньше проверки типа значения. Строка, названная `state_from<Row, Field>`, показывает состояние в этом поле. Строка вне прошивки или модели сеанса (`session ()`) для прибора не существует. Потоки: `start_stream<Row> ()` шлет строку сама по `stream (ms)` по виртуальным часам (`start_stream<Row> (значение)`, `start_stream_with<Row> (функция)`, `start_streams ()`, `stop_stream`); `after (delay, функция)` исполняет шаг сценария в виртуальное время на strand заглушки (простая последовательность вызовов самого симулятора). `play<Scenario> ()` проигрывает роль прибора в сценарии клиента (`LUMEX_PROTOCOL_SCENARIO`, тот же `Scenario::make ()`, что исполняет движок диалога): `send<Row>` - прибор ждет запрос строки и отвечает, как настроено; `expect<Row>` - сам шлет сообщение строки (значение `set_reply<Row>` или пробное); `wait_state (s)` - ставит состояние и шлет сообщение строки `state_from`; ветки идут по тому же предикату от последнего сообщения строки. Запрос другой строки обслуживается как обычно и сценарий не двигает, как и отказанный или не обработанный (молчащий, замерзший) запрос. `playback ()` дает `playing`, `finished` или `failed` с шагом и ошибкой, сообщения сценария считает `scripted_messages`. Сценарий другого протокола не компилируется. Клиент должен ждать сообщений, которые прибор шлет сам: `play` вызывают до того, как контекст выполнит первый шаг клиента (иначе первый запрос клиента обслужен до начала сценария, клиент ждет на `expect`, а прибор на первом шаге; при контексте в другом потоке `play` вызывают первым, если сценарий начинается с `send`); его движку для состояния нужны опции `dialogue::options_for<P> ()`. Сообщение `wait_state` ответом для ветки не считается (клиент такой кадр не хранит); `expect` строки без сообщения или с сообщением другой строки (`reply_row`) кончается ошибкой `not_supported`; ошибка в `playback ().error` - одна из `invalid_argument`, `unexpected_reply`, `interrupted`, `resource_deadlock_would_occur`, `not_supported`, `invalid_value`, `operation_canceled`. Поведения со временем (`slow_trickle`, `fragmented`) не перекрывают сообщения: каждое начинается после конца предыдущего. Неизвестный или не разбираемый запрос не падает и не читает за кадром: он считается (`unknown_requests`, `malformed_requests`) и остается без ответа, а при `simulator_options_t::answer_unknown` возвращается теми же байтами. Каждое отправленное сообщение, ответ или потоковое, проходит через `behavior_applier` (`set_behavior`): молчащий, замерзший или вынутый прибор запрос не обрабатывает вовсе (функция строки не вызывается, реестр и состояние не меняются; для этого у `behavior_applier` есть ленивые `plan` и `respond`, которые делают ответ только для обработанного запроса), остальные поведения меняют байты. Ответ из двух сообщений (`two_phase`) для поведений, считающих ответы, это два ответа. Настройка доступна из любого потока и во время обслуживания; симулятор живет вместе со своими обработчиками и таймерами: его можно уничтожить внутри своего обработчика, при работающем потоке и после `io_context`, обработчик, бросивший исключение, считается (`handler_errors`), оставляет запрос без ответа и пропускает исключение в `run ()` strand заглушки, а обработчик, держащий сам симулятор, разрывается при остановке `io_context`. `statistics ()` дает счетчики и число запросов по строкам. У пульта заглушки (`mock_stream_control`, `mock_datagram_control`) для таймеров симулятора есть `get_strand ()`. Симулятор может пережить свой `io_context`: при остановке контекста он отпускает заглушку и свои функции и дальше мертв (`start_stream` возвращает `false`, `after` ничего не делает); таймеры виртуальных часов это переживают, таймеры `steady_timer_source` (Asio) нет, поэтому с настоящими часами симулятор уничтожают раньше `io_context`. Заглушка, не отданная симулятору, тоже не должна пережить свой `io_context`. Деструктор, вызванный из другого потока, возвращается, пока обработчик еще может работать на strand заглушки. Отказ `ack_nak`, у которого части одной формы на проводе, клиент читает как подтверждение, а `state_instead_of_refusal` при состоянии, равном отправленному значению, как эхо: части таблицы делают разной формы. Счетчики: `not_processed` считает запросы, `replies` и `stream_messages` сообщения, дошедшие до заглушки, `registry_writes` значения, которые остались (обработчик, бросивший исключение, ничего не оставляет); пустая датаграмма прибора и датаграмма без кадра это `framing_errors`.
-- **Время жизни.** Уничтоженные часы завершают свои ожидания с `cancelled`, а таймер, переживший часы, завершает так же каждое новое ожидание. Таймер может пережить и свой `io_context` (также на strand, также таймер, который ни разу не ждал): уничтожение контекста уничтожает ожидающий обработчик без вызова и забывает executor таймера, следующие ожидания отбрасываются так же; ожидание с `asio::cancel_after` на таком таймере бросает `asio::execution::bad_executor`, потому что `cancel_after` строит свой таймер на пустом executor.
+Enable `LUMEX_TRANSPORT_WITH_TESTING` and include the transport umbrella. Choose `testing::make_mock_stream` for byte sequences or `testing::make_mock_datagram` for messages. A mock owns a working client side and a control handle for the test. Destroy it before its context.
 
-Сессия, клиент и симулятор прибора работают на тех же часах (пример: `lumex/examples/protocol/example_protocol_simulator.cpp`, секции 1-7; задержки сессии: `lumex/examples/transport/example_transport_session.cpp`, секция 5). Задержки переподключения на виртуальных часах:
+| Action | Stream | Datagram |
+| --- | --- | --- |
+| Deliver a reply | `feed` | `deliver` |
+| Inspect output | `written` | `sent` |
+| React to outgoing traffic | `on_write` | `on_send` |
+| Delay an arrival | `feed_after` | `deliver_after` |
+| Bind an arrival to the current link | `feed_after_on_link` | `deliver_after_on_link` |
+| Fail the next input | `fail_next_read` | `fail_next_receive` |
+| Hold and resume output | `hold_writes`, `release_writes` | `hold_sends`, `release_sends` |
+
+An `on_write` or `on_send` observer runs on the mock strand. Keep it nonthrowing. Capturing an owning handle to the same mock creates a cycle. Clear the observer with an empty callback before releasing the handles. Closing the connection preserves the observer.
+
+Use `set_read_chunk` and `set_write_chunk` to split a stream. `complete_next_read_empty` and `empty_read_after` exercise zero-byte reads. `hold_next_open` simulates an unresponsive open until cancellation. `fail_opens_for` refuses new opens for a specified period. `fail_write_after` and `fail_send_after` select failures by count. A disconnect ends pending operations with `disconnected` after buffered input is consumed. Use `disconnect_after` to schedule it. A scripted delay can survive close and reopen. Use the link-bound methods for traffic that belongs to only one connection.
+
+### Control the clock
+
+Set `mock_options_t::timers` to `testing::virtual_clock::source ()` on the same clock instance as the session, client and simulator. Use `advance (0)` for already due events, `advance` for a fixed interval or `advance_to_next ()` to reach the earliest expiry. Check `next_expiry ()` and `pending ()` before and after shutdown. A virtual timer holds no outstanding work on the context. Its callback runs when the executor processes the posted completion.
 
 ```cpp
 asio::io_context context;
@@ -236,20 +241,34 @@ tr::testing::virtual_clock clock;
 ss::session_options_t options;
 options.policy.initial_delay = std::chrono::milliseconds (100);
 options.policy.jitter = 0.0;
-options.timers = clock.source ();                  // задержки по виртуальным часам
+options.timers = clock.source ();  // Use virtual delays.
 ss::stream_session link (context.get_executor (), factory, options);
 link.start ();
 
-// Попытки идут через 100, 200, 400 мс виртуального времени, тест не ждет.
+// Attempts follow after 100, 200 and 400 ms of virtual time.
 bool const opened = tr::testing::run_until (
     context, clock, [&link] { return link.is_open (); }, std::chrono::seconds (60));
 ```
 
-`timing::timer` (заголовок `timing/LumexTimerSource.hpp`, входит в `LumexTransport`) можно использовать и напрямую: таймер привязан к executor, с которым его сделали (`source.make_timer (strand)`), `async_wait_for` и `async_wait_until` принимают любой completion token, новое ожидание завершает предыдущее с `cancelled`, `cancel ()` и уничтожение таймера тоже. Отмена отдельной операции (`asio::cancel_after`, `bind_cancellation_slot`, корутина) работает как у `asio::steady_timer`: любой тип сигнала на слоте обработчика завершает это ожидание с `cancelled`; сигнал подавайте на strand таймера; сигнал после конца ожидания ничего не делает, даже если таймер уже уничтожен. Сам таймер, как таймер Asio, не потокобезопасен: начинайте, отменяйте и уничтожайте его на его strand. Работу на executor обработчика таймер не держит.
+`testing::run_until (context, clock, done, budget)` polls handlers and advances from wait to wait until the predicate succeeds or the virtual budget expires. Check its return value. Run it on a single driver with no competing context thread. A self-rearming zero-delay wait can exhaust the guard on passes at one instant. A handler that blocks needs a separate wall-clock watchdog.
 
-## Кадры
+Use `source.make_timer (strand)` for a one-shot `timing::timer`. `async_wait_for` accepts a duration and `async_wait_until` a time from that source. Rearming or cancelling ends a pending wait with `cancelled`. Once the completion is posted a later cancel cannot retract it. Destroying the virtual clock cancels its waits. A timer surviving its clock cancels new waits. Destruction of the context drops pending handlers and clears the executor. Do not initiate `cancel_after` on a timer with an expired executor.
 
-`framed::framed_stream<Codec>` и `framed::framed_datagram<Codec>` (только с модулем `framing`) соединяют транспорт с кодеком `core/framing`: читают кадры целиком, пишут полезный груз как кадр. Заголовки входят в `LumexTransport`, пространство имен `lumex::applied::transport::framed`.
+### Model a device or a fault
+
+Use `testing::behavior_applier` to apply a `behavior` plan to a mock. Compose stages with `then`. Order matters when changing data before fragmentation. The available behaviors include `perfect`, `echo`, `silent`, `frozen`, `partial_then_frozen`, `slow_trickle`, `fragmented`, `flood`, `repeating`, `garbage`, `corrupted_crc`, `oversized`, `zero_read`, `intermittent`, `disconnecting`, `works_then_disconnects`, `cable_unplugged` and `malicious`. Check `applies_to_datagrams ()` before using a stream-specific behavior. Reset stateful counters between independent runs. Use `expected_outcome (kind, row_shape_t)` to distinguish simulated outcomes from assertion failures. Observe whether a request actually reached its handler before inferring a physical effect from a missing reply.
+
+With both protocol and framing enabled, `testing::device_simulator<P>` uses a protocol table to interpret the mock's outgoing traffic. Pass the control and the virtual clock for a table-defined codec, or supply a codec and, for datagrams, a report ID. Check the table index before use. Ambiguous keys prevent dispatch.
+
+1. Use `set_reply<Row>` for fixed data and `on<Row>` for stateful calculations. The simulator can derive sample fields and handle registry values, acknowledgements, two-phase replies, echoes and separate reply rows. Check the declared field constraints and the device state before accepting an operation.
+2. Change state with `set_state`. Test `accepted_in` and state updates from replies. Use `refuse<Row> ()` to toggle refusal, `set_nak<Row>` to configure a typed negative reply, `refuse_with<Row>` to set and enable it and `reset_nak<Row> ()` to clear it. Pass a typed value even when the negative payload is a Boolean. Compare `call_error_t<Row>::nak ()` with the configured refusal.
+3. Use `start_stream<Row>`, `start_stream_with<Row>` or `start_streams ()` for unsolicited messages. Stop streams before teardown. Schedule explicit actions with `after`. Retain the simulator while timers and replies should remain active.
+4. Use `play<Scenario> ()` for ordered `send`, `expect`, `set_reply` and `wait_state` steps from a `LUMEX_PROTOCOL_SCENARIO`. Read `playback ()` for progress, failure, scripted messages and the error code. Check the expected row, state source and supported reply shape when playback rejects a scenario.
+5. Inspect `statistics ()` for unknown or malformed requests, handler exceptions, framing errors, unprocessed commands, replies, stream messages and registry writes. Configure `simulator_options_t::answer_unknown` explicitly when exercising unsupported commands. Keep callbacks on the configured strand and drain the context after the last action.
+
+## Frames
+
+With `LUMEX_BUILD_FRAMING`, use `framed::framed_stream<Codec>` or `framed::framed_datagram<Codec>` to read and write payloads as complete frames.
 
 ```cpp
 namespace fr = lumex::core::framing;
@@ -258,52 +277,37 @@ tr::stream::byte_stream stream = tr::net::make_tcp_stream (runner.get_executor (
 stream.open (tr::deadline_t (2000));
 
 framed::framed_options_t limits;
-limits.queue_bound = 32;                           // кадров в очереди
+limits.queue_bound = 32;  // Number of buffered frames.
 framed::framed_stream<fr::slip::slip_codec> link (std::move (stream), fr::slip::slip_codec (), limits);
 
-link.write_frame (payload, tr::deadline_t (500));   // синхронно, с дедлайном
+link.write_frame (payload, tr::deadline_t (500));  // Synchronous, with a deadline.
 link.async_read_frame ([] (std::error_code error, framed::frame_t frame) { /* ... */ });
 framed::frame_result_t reply = link.read_frame (tr::deadline_t (500));
 ```
 
-- **Владение.** Адаптер владеет транспортом, который в него переложили (`std::move`), и закрывает его в деструкторе. Транспорт доступен через `transport ()`: открыть его, взять имя и счетчики можно там; читать из него или писать в него в обход адаптера нельзя, декодер забрал бы байты. Кодек перекладывается в адаптер и работает только на его strand.
-- **Чтение.** Первый `read_frame` / `async_read_frame` (или `start ()`) запускает декодер: он непрерывно читает транспорт кусками (`read_chunk_size`), кормит кодек на strand транспорта, а готовые кадры отдает ожидающему читателю или кладет в очередь на `queue_bound` кадров. Кадры не теряются между двумя чтениями, пока в очереди есть место. Читателей может быть несколько, они получают кадры по порядку. Ошибка самого транспорта (`disconnected`, `not_open`, ...) останавливает декодер, завершает ожидающих читателей и сбрасывает неполный кадр кодека (заново открытый транспорт начинает новый кадр); следующее чтение запускает декодер снова. Декодер держит чтение на транспорте с первого чтения до `close ()`: у настоящего транспорта (последовательный порт, TCP, UDP) это работа Asio на его `io_context`, поэтому `io_context::run ()` не возвращается, пока адаптер открыт, даже после последнего обработчика. Закончите работу `close ()` (или уничтожьте адаптер) либо ограничьте запуск (`run_for`, `stop`); заглушки такой работы не держат.
-- **Переполнение очереди.** Если очередь полна, самый старый кадр отбрасывается: читатель, который отстает от прибора, видит свежие кадры. Каждый отброшенный кадр считается в `dropped_frames`, а в лог (`warning`, компонент `transport.framed.stream` или `transport.framed.datagram`) пишется одна запись на серию отбрасываний; серия кончается, когда читатель разобрал очередь до половины границы.
-- **Ошибки кадрирования** (`bad_checksum`, `frame_too_large`, `truncated`, `bad_header`, `bad_escape`, `noise` - шум перед кадром) считаются по значениям `framing_errc` (`statistics ().errors_of (...)`) и пишутся в лог (одно предупреждение на серию ошибок подряд, остальные на уровне `debug`), но читателю не передаются: декодер сам ищет границу следующего кадра, а ошибка чтения означала бы для вызывающего то же, что отказ транспорта. Читатель ждет следующий хороший кадр; прибору, которому нужен повтор, достаточно тайм-аута и счетчика.
-- **Запись.** Кадр кодируется кодеком на strand и пишется целиком (`write_all`). Полезный груз, который кодек не принимает, завершает запись с `framing_errc::payload_too_large` без записи в транспорт. Записи идут одна за другой в порядке начала, кадры не перемешиваются. Область памяти полезного груза должна жить до вызова обработчика.
-- **`framed_datagram`.** Кодек применяется к каждой датаграмме отдельно, из начального состояния: хвост неполного кадра не достраивается следующей датаграммой, потерянная датаграмма не портит соседние. В датаграмме может быть несколько кадров. Кадр приходит как `datagram::message_t` с `report_id` датаграммы; `write_frame (report_id, payload, deadline)` задает `report_id` отправки. Датаграмма без единого полного кадра считается как `truncated` (кодек не сообщает о неполном кадре после полного), и тогда, когда кодек сообщил шум (`noise`) перед неполным кадром: шум не кадр; пустая датаграмма игнорируется.
-- **Те же правила, что у транспортов.** Любой completion token (колбэк, `use_future`, `deferred`, `yield_context`, `use_awaitable`); начальные функции сообщают strand транспорта; обработчик никогда не вызывается внутри начавшей операцию функции и выполняется на своем executor; работу на нем адаптер не держит; `cancel ()` и `close ()` из любого потока; синхронный вызов по дедлайну отменяет адаптер и возвращает `timeout` (считается в `timeouts`), на потоке executor возвращает `would_deadlock` (не считается). Терминальная отмена на слоте обработчика чтения или записи делает то же, что `cancel ()`: заканчиваются с `cancelled` все чтения и записи адаптера, а декодер продолжает работу; сигнал после выдачи результата ничего не отменяет. `close ()` закрывает транспорт, забывает очередь и неполный кадр кодека. Адаптер можно уничтожить в любой момент, в том числе в его обработчике: деструктор закрывает асинхронно и возвращается, ожидающие обработчики завершаются с `cancelled`.
-- **Счетчики.** `statistics ()` возвращает `framed_statistics_t`: кадры и байты в обе стороны (байты считаются вместе с обрамлением), `dropped_frames`, ошибки по значениям `framing_errc`, прочие ошибки и `timeouts` синхронных вызовов; `transport_statistics ()` отдает счетчики транспорта под адаптером; `reset_statistics ()` обнуляет оба набора; `queued_frames ()` показывает длину очереди.
+The adapter takes ownership by move. Open the underlying transport through `transport ()`. The first read or `start ()` starts continuous decoding on the strand. Configure `read_chunk_size` for stream reads and `queue_bound` for decoded frames. A full queue discards the oldest frame and increments `dropped_frames`. The log reports one warning per burst. A real outstanding read can keep `io_context::run ()` alive. Close the adapter before joining workers or use a bounded run.
 
-## Протокол обмена
+- Codec errors such as `bad_checksum`, `frame_too_large`, `truncated`, `bad_header`, `bad_escape` and `noise` update counters while decoding resynchronizes. A reader keeps waiting for a valid frame. Use deadlines to detect persistent corruption. Transport failures end the decoder and complete pending reads with an error.
+- Writes encode on the strand and serialize complete frames. An oversized payload fails with `framing_errc::payload_too_large` before writing. Datagram decoding starts afresh for each message. A truncated frame cannot borrow its tail from the next message. Keep the report ID from `datagram::message_t` and supply it to `write_frame (report_id, payload, deadline)`.
+- The completion tokens and synchronous deadlock rules apply here too. Cancellation ends pending requests. Close ends the decoder. On reconnect, queued frames from the old connection no longer belong to the new stream.
+- Check `queued_frames ()`, `statistics ()` and `transport_statistics ()` separately. `framed_statistics_t` counts frames, encoded bytes, dropped frames, codec errors by value and timeouts. Reset counters with `reset_statistics ()`.
 
-Часть модуля, которая говорит с прибором по таблице протокола `core/protocol`, собирается, когда собираются модули `protocol` и `framing` (макрос `LUMEX_TRANSPORT_WITH_PROTOCOL` у цели `lumex::transport`); заглушки и симулятор прибора, на которых ее проверяют, нужны еще `LUMEX_TRANSPORT_WITH_TESTING`. Заголовок `LumexTransport` включает все, что собрано. Части идут от таблицы к прибору, и каждая использует предыдущие:
+## Protocol tables and wire formats
 
-| Часть | Что делает | Раздел |
-| --- | --- | --- |
-| `protocol/dsl` | слова таблицы: виды ответа, опции строк и протокола | "Словарь диалога" |
-| `protocol/link` | `frame_link`: кадровый адаптер (`framed_stream` или `framed_datagram`) как ссылка движка; `wire_of_t<P>`: проводная форма слоя из таблицы | "Движок диалога", "Провод в таблице" |
-| `protocol/dialogue` | `dialogue_engine`: очередь, корреляция, тайм-ауты и повторы, потоки, сторожевой таймер, состояние | "Движок диалога" |
-| `protocol/client` | `client<P>`: метод на каждую строку таблицы, `identify ()`, слои, `on_reconnect`; `connect<P>`: от адреса к клиенту одним вызовом | "Сгенерированный клиент", "Подключение одной строкой" |
-| `session` | `as_byte_stream ()` и `as_message_transport ()`: сессия, которая подключается сама, как транспорт под клиентом | "Переподключение" |
-| `protocol/discovery` | `async_discover`: поиск приборов таблицы среди портов, HID и адресов (`endpoint_t`) | "Поиск приборов" |
-| `Scripts/ProtocolTools` | `lumex_protocol_generate`: таблица из описания в JSON или XML при сборке | "Описание протокола в JSON и XML" |
-| `testing` | заглушки, `virtual_clock`, поведения, `device_simulator<P>`: прибор из таблицы без прибора | "Тестовые заглушки" |
-
-Таблица называет проводную форму своих слоев (аргумент `framing_` макросов `LUMEX_PROTOCOL_DEFINE` и `LUMEX_PROTOCOL_EXTEND_FRAMED`, раздел "Провод в таблице"), поэтому программе остается сказать, где прибор. Один протокол в двух проводных формах это два слоя одних строк (`LUMEX_PROTOCOL_EXTEND_FRAMED` с другим заголовком и другим проводом), и один шаблон кода работает с клиентом любого из них:
+Enable both `LUMEX_BUILD_PROTOCOL` and `LUMEX_BUILD_FRAMING`. The table describes requests, replies, constraints and the wire format. A `frame_link` adapts a framed stream or datagram to the dialogue engine. The generated client exposes a method per row, can identify a peer and can use a reconnecting session.
 
 ```cpp
 namespace pr = lumex::applied::transport::protocol;
 
 tr::stream::io_runner runner (1);
-auto lamp = pr::connect<lamp_text> (runner, pr::tcp ("127.0.0.1", 5000));   // открывает, обрамляет, опознает
-if (!lamp)                                                                  // порт, кабель или HID: меняется только адрес
+auto lamp = pr::connect<lamp_text> (runner, pr::tcp ("127.0.0.1", 5000));  // Open, frame and identify.
+if (!lamp)  // A different transport only changes the endpoint.
   return report (lamp.error ());
-auto status = lamp->STATUS ();                                              // синхронно, таймаут и повторы строки
+auto status = lamp->STATUS ();  // Use the row timeout and retries.
 lamp->START (1, [] (std::error_code error, pr::reply_of<lamp_text::START_t> ack) { /* ... */ });
 ```
 
-Для проверки того же кода без прибора симулятор берет на себя другой конец, а время двигает программа (подробнее в "Тестовые заглушки"):
+To run the same protocol offline, pass the other end of a mock to a simulator and use one virtual clock for the whole exchange.
 
 ```cpp
 asio::io_context context;
@@ -314,66 +318,58 @@ tr::testing::mock_stream mock = tr::testing::make_mock_stream (context.get_execu
 mock.stream.async_open ([] (std::error_code) {});
 context.poll ();
 
-tr::testing::device_simulator<lamp_text> device (mock.control, clock);       // кодек берется из таблицы
-device.set_behavior (tr::testing::behavior::intermittent (1, 1000, 1));   // первый ответ теряется
+tr::testing::device_simulator<lamp_text> device (mock.control, clock);  // Use the table codec.
+device.set_behavior (tr::testing::behavior::intermittent (1, 1000, 1));  // Lose the first response.
 pr::client_options_t options = pr::client_options_for<lamp_text> ();
-options.dialogue.timers = clock.source ();          // таймауты и повторы клиента идут по тем же часам
+options.dialogue.timers = clock.source ();  // Share the mock clock.
 pr::client<lamp_text> client (pr::wire_of_t<lamp_text>::link (pr::endpoint_t (), std::move (mock.stream)), options);
 bool finished = false;
 client.STATUS ([&finished] (std::error_code, pr::reply_of<lamp_text::STATUS_t>) { finished = true; });
 tr::testing::run_until (context, clock, [&finished] { return finished; }, std::chrono::seconds (5));
 ```
 
-Примеры в `lumex/examples/protocol/` (выдуманный сценический светильник (контроллер театрального прожектора) из `example_protocol_lamp.hpp`, ни одного настоящего протокола; в CTest они идут как `examples.protocol.*`, все запускаются без оборудования, а серверы и приборы поднимают сами):
+The `lumex/examples/protocol/` directory contains a synthetic stage-light controller. Try `example_protocol_client.cpp` for TCP loopback and futures, `example_protocol_simulator.cpp` for in-memory commands and faults, and `example_protocol_reconnect.cpp` for link loss and discovery. For table design, start with `example_protocol_fields.cpp`, `example_protocol_registry.cpp` and `lumex/core/protocol/README.md`.
 
-- `example_protocol_client.cpp`: клиент таблицы по настоящему TCP-соединению loopback к симулятору прибора (`example_protocol_loopback.hpp` переносит байты между сокетом и заглушкой); две проводные формы светильника (шестнадцатеричные цифры в строке с контрольной суммой и байты за байтом длины) и один шаблон функции для обеих; `connect ()` с опознанием, синхронные вызовы с дедлайном и без, колбэк и `std::future`, отрицательное подтверждение прибора и отказ клиента до отправки по состоянию, потерянный ответ и повтор (счетчики), опасная строка с `confirm`, счетчики клиента и прибора.
-- `example_protocol_simulator.cpp`: `device_simulator` на заглушках и виртуальных часах без единой реальной секунды: ответы по умолчанию (пробные значения), `set_reply` и обработчик строки, состояние и отказы, поток, который прибор шлет сам, восемь поведений плохого прибора с классом исхода, который ждет матрица библиотеки (`expected_outcome`), та же таблица на транспорте датаграмм, счетчики симулятора.
-- `example_protocol_reconnect.cpp`: `connect<P>` с `options.reconnect = true` ставит клиента на сессию, которую клиент сам держит: прибор сбрасывает соединение, пока запрос в полете (обработчик строки сам разрывает связь); сессия подключается снова, клиент сначала повторяет опознание, `on_reconnect` сообщает модель прибора. Запрос `START` заканчивается `link_lost` и не посылается снова, запрос `STATUS` (`idempotent`) уходит на новое соединение еще раз, и прибор видит его дважды; пример проверяет и то, и другое. Затем `async_discover` с проводом таблицы по пяти адресам loopback: прибор, другой прибор, устройство, которое ответило, но не прибор таблицы (`wrong_device`), молчащее (`no_response`) и закрытый порт.
+### Specify the wire
 
-- `example_protocol_json.cpp` и `example_protocol_xml.cpp`: тот же светильник, описанный файлами `lamp.protocol.json` и `lamp.protocol.xml` вместо C++ (раздел "Описание протокола в JSON и XML"): `lumex_protocol_generate` пишет заголовок при сборке, программа печатает экспорт таблицы в Markdown, подключается к симулятору по loopback TCP (`connect ()`, опознание читателем из описания), читает ответ по именам полей, получает отрицательное подтверждение и вызывает опасную строку с `confirm`; каждое напечатанное утверждение проверяется. Общий ход в `example_protocol_described.hpp`; без Python 3.8 оба примера пропускаются с сообщением.
-
-Руководство по полям, раскладкам и реестрам таблицы: `example_protocol_fields.cpp` и `example_protocol_registry.cpp` (раздел "Примеры" в `lumex/core/protocol/README.md`).
-
-### Провод в таблице
-
-Аргумент `framing_` макросов `LUMEX_PROTOCOL_DEFINE` и `LUMEX_PROTOCOL_EXTEND_FRAMED` называет проводную форму слоя (`protocol/link/LumexWire.hpp`, `protocol::wire_of_t<P>`). Это либо кодек `core/framing`, который строится из своих параметров по умолчанию, либо структура провода, если у кодека есть параметры или прибору нужно больше:
+The `framing_` argument of `LUMEX_PROTOCOL_DEFINE` or `LUMEX_PROTOCOL_EXTEND_FRAMED` selects the wire. Use a codec directly when its default construction is sufficient. Otherwise provide a policy that supplies a factory and, if needed, a HID report number or auxiliary discovery data.
 
 ```cpp
 struct lamp_wire_t
 {
   using codec_type = framing::length::length_prefix_codec;
-  static codec_type make_codec ();                       // с нужными параметрами
-  static std::uint8_t report_id ();                      // необязательно: номер отчета у сообщений HID
-  static std::vector<std::uint8_t> out_of_band (pr::endpoint_t const &);   // необязательно, см. "Поиск приборов"
+  static codec_type make_codec ();  // Construct a configured codec.
+  static std::uint8_t report_id ();  // Optional HID report ID.
+  static std::vector<std::uint8_t> out_of_band (pr::endpoint_t const &);  // Optional discovery bytes.
 };
-LUMEX_PROTOCOL_DEFINE (lamp_text, lamp_wire_t, lamp_header, LAMP_ROWS);                    // или slip_codec прямо
+LUMEX_PROTOCOL_DEFINE (lamp_text, lamp_wire_t, lamp_header, LAMP_ROWS);  // Or supply a codec directly.
 LUMEX_PROTOCOL_EXTEND_FRAMED (lamp_binary, lamp_text, binary_wire_t, binary_header, NO_ROWS);
 ```
 
-`LUMEX_PROTOCOL_EXTEND` берет провод базы, `LUMEX_PROTOCOL_EXTEND_FRAMED` называет свой. Любой другой тип (метка, как раньше) провода не называет: `connect<P>` и `async_discover<P>` без явного `Wire` тогда не компилируются, с сообщением, а `has_wire_t<P>::value` равно `false`. `wire_of_t<P>` дает `codec_type`, `make_codec ()`, `report_id ()` (0 без него), `link (endpoint, stream)` и `link (endpoint, messages)` (оба необязательно с `framed_options_t` после транспорта) и, если структура провода его имеет, `out_of_band (endpoint)`. Слой, который говорит на двух проводах по двум транспортам, передает свой `Wire` в `connect<P, Wire>` и `async_discover<P, Wire>`. Модуль `core/protocol` кодек не читает, он хранит аргумент как `framing_type`.
+`LUMEX_PROTOCOL_EXTEND` inherits the base wire. `LUMEX_PROTOCOL_EXTEND_FRAMED` replaces it. `protocol::wire_of_t<P>` resolves `codec_type`, `make_codec ()`, `report_id ()`, link construction and `out_of_band (endpoint)`. A layer can leave the wire unspecified. If `has_wire_t<P>::value` is false, pass a policy explicitly to `connect<P, Wire>` or `async_discover<P, Wire>`.
 
-### Описание протокола в JSON и XML
+### Generate a table from JSON or XML
 
-Таблицу можно не писать на C++: прибор описывается файлом JSON или XML, а заголовок с таблицей (`LUMEX_PROTOCOL_LAYOUT`, `LUMEX_PROTOCOL_DEFINE`, провод слоя, читатель опознания, опции диалога) пишет скрипт `Scripts/ProtocolTools/lumex_protocol_gen.py` при сборке. Описание это второй источник таблицы, не замена: сгенерированный заголовок это обычный DSL, и все, что работает с написанной таблицей (`client<P>`, `connect<P>`, `async_discover<P>`, симулятор, экспорт), работает с ним так же. Версия схемы одна, `"lumex_protocol": 1`. Скрипт на Python 3.8 и новее, только стандартная библиотека; INI и YAML добавятся, когда в библиотеке появятся их модули (каждый формат это один читатель).
+A version 1 device description can generate a C++ header during the consumer build. This works in the source tree and with the installed package. The generated types work with the same `client<P>`, `connect<P>` and discovery APIs as handwritten tables.
 
 ```cmake
-find_package(LumexLib REQUIRED)                    # или add_subdirectory (LumexLib)
+find_package(LumexLib REQUIRED)  # Alternatively use add_subdirectory (LumexLib).
 add_executable(lamp_app main.cpp)
 target_link_libraries(lamp_app PRIVATE lumex::transport lumex::protocol)
-lumex_protocol_generate(TARGET lamp_app DESCRIPTION lamp.protocol.json)   # lamp.protocol.json.hpp в каталоге сборки
+lumex_protocol_generate(TARGET lamp_app DESCRIPTION lamp.protocol.json)  # Generate lamp.protocol.json.hpp in the build tree.
 ```
 
 ```cpp
-#include "lamp.protocol.json.hpp"                  // namespace из описания: lamp_json::lamp_binary и т. д.
+#include "lamp.protocol.json.hpp"  // The description selects lamp_json::lamp_binary.
 auto lamp = pr::connect<lamp_json::lamp_binary> (runner, pr::tcp ("127.0.0.1", 5000));
 auto status = lamp->STATUS ();                     // status->brightness (), status->state ()
 ```
 
-`lumex_protocol_generate (TARGET <цель> DESCRIPTION <файл> [OUTPUT <заголовок>] [CHECK_IN <заголовок>] [SCOPE PRIVATE|PUBLIC|INTERFACE] [PYTHON <интерпретатор>] [GENERATOR_TARGET <переменная>] [UPDATE_TARGET <переменная>])` работает и в дереве (проект с `add_subdirectory`), и из установленного пакета (`find_package (LumexLib)`, скрипт лежит в `share/lumex/tools`, пакет можно перенести). Заголовок делается командой сборки, цель зависит от него (`add_dependencies`), каталог заголовка попадает в пути включения цели; заголовок пишется заново только когда меняется описание (или скрипт), а когда текст тот же, время файла не меняется и ничего не пересобирается. По умолчанию заголовок лежит в `<каталог сборки>/lumex_generated/<цель>/<имя описания>.hpp` и в репозиторий не попадает. `CHECK_IN <заголовок>` кладет его в дерево исходников (для команд, которые читают сгенерированный код, или собирают без Python): сборка только сверяет заголовок с описанием (`--check`) и не проходит, если он устарел или его нет; цель обновления пишет его (не входит в `ALL`). Ее имя `lumex_protocol_<id>_update`, где `<id>` это `<цель>_<имя файла описания>`, записанное как C-идентификатор (каждый знак, кроме букв и цифр, становится `_`): для цели `lamp_app` и `lamp.protocol.json` это `lumex_protocol_lamp_app_lamp_protocol_json_update`. Имена целей дают и сами аргументы: `GENERATOR_TARGET <переменная>` получает имя цели, которая делает или сверяет заголовок, `UPDATE_TARGET <переменная>` имя цели обновления (пусто без `CHECK_IN`). Без Python сверка пропускается с предупреждением, а без `CHECK_IN` настройка останавливается сообщением функции (то же для `PYTHON`, указывающего в никуда). Одной цели годится одно описание с данным именем файла: два описания с одним именем в разных каталогах функция отвергает сообщением `... already has a description named ...`, а не ошибкой CMake о повторе цели. Первая строка заголовка: `// Generated by lumex_protocol_gen.py from lamp.protocol.json: do not edit.` (только имя файла).
+`lumex_protocol_generate` adds the generation dependency and include directory to the target. Use `OUTPUT` for an explicit path, `SCOPE` to select visibility and `PYTHON` for the interpreter. `CHECK_IN` verifies a committed copy using `--check`. Use the update target when a deliberate description change needs a new committed copy. For the example its name is `lumex_protocol_lamp_app_lamp_protocol_json_update`. Obtain exact names through `GENERATOR_TARGET` and `UPDATE_TARGET`. Give each description a distinct name within its target. If another target also includes the generated header, use `GENERATOR_TARGET generate_lamp` and `add_dependencies(other_target ${generate_lamp})` and provide the appropriate include directory.
 
-Без CMake: `python3 lumex_protocol_gen.py lamp.protocol.json -o lamp.hpp [--check] [--lumex-include <каталог с lumex/>]`.
+The standalone entry point is `Scripts/ProtocolTools/lumex_protocol_gen.py`. Pass the description, `-o lamp.hpp` and optionally `--check` and `--lumex-include` with the directory containing `lumex/`. The installed tools include `lumex-protocol-1.schema.json` and `lumex-protocol-1.xsd` under `share/lumex/tools`.
 
-**Ошибки описания** скрипт находит сам, все сразу, в виде строк компилятора (файл, строка, столбец, путь, что не так и подсказка), и ничего не пишет, код возврата 1. Все, что перечислено ниже, находит скрипт, и до компилятора C++ такая ошибка не доходит; о том, что остается компилятору, сказано после списка. Скрипт не заканчивается трассировкой Python ни на каком входе: непредвиденная ошибка самого скрипта это одна строка `файл: error: internal error (...)` и код 1, ошибка записи заголовка тоже одна строка:
+A rejected description reports the filename, line, column and property path. XML locations refer to the containing element. XML descriptions cannot contain a `DOCTYPE` or entity declarations. Fix these diagnostics before debugging the generated C++.
 
 ```
 lamp.protocol.json:19:36: error: layouts[1].fields[2].type: unknown type 'u32be' (did you mean 'u32_be'?)
@@ -382,64 +378,49 @@ lamp.protocol.json:40:56: error: rows[2].options.accepted_in: 'warm' is no value
 lamp.protocol.xml:32:5: error: dialogue.state_from.field: 'status' is no field of the reply of STATUS
 ```
 
-В XML позиция это позиция элемента (парсер не дает позиций атрибутов). Скрипт проверяет то, что иначе отказал бы C++: неизвестные имена и опечатки, повторы идентификаторов и ключей строк, ключ шире `key_width` заголовка, состояние вне перечисления, строку опознания и состояния, которой нет, слой, расширяющий несуществующий или более поздний, идентификаторы, которые ключевые слова C++ или имена макросов платформы (поле с таким именем получает `(имя_, "имя")` само, у строки и значения перечисления это ошибка с советом), и не больше 60 имен в одной группе (предел традиционного препроцессора cl.exe; ошибка называет файл и раскладку). Отвергаются имена, которые таблица или библиотека берет себе: начинающиеся с `LUMEX_` и `lumex_` и `LumexRecord` (поля, раскладки, перечисления и их значения, слои, строки, части пространства имен), двойное подчеркивание в любом месте, имена макросов платформы в именах перечислений, раскладок, слоев и частей пространства имен, пространства имен `std` и `lumex`. Параметры макроса строк в заголовке называются `LUMEX_ROW_` и `LUMEX_ROW_AS_`, поэтому поле или строка с именем `X` допустимы. Все числа ограничены (таблица ниже), число из больше чем 40 цифр это ошибка, а не зависание, а описание, вложенное глубже 64 уровней, ошибка с позицией. Строка JSON `\ud83d\ude00` читается как один знак, одинокий суррогат это ошибка с позицией. В XML отвергаются `DOCTYPE` и объявления сущностей (короткий файл не вырастает в гигабайты). Каждый знак `?` в строках C++ пишется как `\?` (триграфы `??/` и `??=` не образуются), а описание верхнего уровня, которое кончается обратной косой чертой (или `??/`), теряет ее в заголовке: иначе она склеила бы следующую строку с комментарием. Защита заголовка называется `LUMEX_GENERATED_<длина><часть>_..._HPP` (длина каждой части пространства имен стоит перед ней): `a::b_c` и `a_b::c`, `lamp` и `Lamp` дают разные защиты.
-
-**Что остается компилятору C++.** Все, что написано как `cpp` (тип поля, раскладка, ключ, читатель опознания, провод, опции строки): скрипт копирует текст и не разбирает его. Идентификатор строки, совпадающий с членом `client<P>` (например `identify`): метод клиента получает то же имя, и сообщение о повторе дает компилятор. Собственные `static_assert` библиотеки (например предел имен группы, 60, который скрипт проверяет раньше, и формы таблицы, которые проверяет макрос `LUMEX_PROTOCOL_DEFINE`): скрипт повторяет предел, но не все проверки. Все остальное, что здесь названо, скрипт останавливает сам.
-
-**Схема, версия 1** (JSON; в XML то же самое: элемент на объект, атрибуты для скаляров, повторяющиеся элементы для списков, значения через пробел для коротких списков, `accepted_in="off warming"`; числа и булевы значения в обоих форматах можно писать строкой). Для редактора лежат `lumex-protocol-1.schema.json` и `lumex-protocol-1.xsd` (в пакете `share/lumex/tools`); они проще проверок скрипта. Имя модели с пробелом в XML пишется элементами (`<options><model>Stage Kiln 1</model><model>K2</model></options>`; атрибут `models="K1 K2"` остается для имен без пробелов), часть вида ответа, которая не имя типа, пишется дочерним элементом с атрибутами поля (`<ack_nak><ack type="u16_be" scale="1/10"/><nak cpp="my::refusal_t"/></ack_nak>`), читатель опознания на C++ элементом `<identity><cpp>...</cpp></identity>`. Обе схемы согласованы со скриптом в тестах: принимают и отвергают одно и то же в проверенных случаях (два вида провода, `key` и `key_text`, `cpp` и `type`, версия `1` и `"1"`, байты разделителей, части ответа). JSON Schema написана в диалекте draft-07 из средств, которые есть и в draft 4, и тесты проверяют ее валидатором `jsonschema` 2.6.0 (draft 4): валидатора draft-07 в тестовой среде нет.
-
-| Ключ | Что это |
+| Description key | Meaning |
 | --- | --- |
-| `lumex_protocol` | версия схемы, `1` |
-| `namespace` | пространство имен заголовка (`a::b` можно) |
-| `enums[]` | `name`, `type` (`u8`...`i64`, `int`), `reflected` (`LUMEX_DEFINE_REFLECTED_ENUM`), `values` (имя: число) |
-| `layouts[]` | `name`, `fields[]` (в порядке зависимости: раскладка пишется выше той, что ее использует) |
-| поле | `name`; `type`: скаляр словаря (`u8`, `u16_be`, `i32_le`, `f32_be`, `char`, `token`...), `text` (`size`), `ascii_hex` (`width`), `dec_text` (`int_digits`, `frac_digits`), `array` (`of`, `count`) или имя раскладки; `scale` (`"1/10"`), `unit` (`percent`...), `enum`; или `cpp`: поле так, как его пишет таблица |
-| `dialogue` | `identify_with` (строка), `state_from` (`row`, `field`), `state_enum` (перечисление состояний для `accepted_in`; по умолчанию `state` или единственное), `default_timeout_ms`, `default_retries`, `watchdog_ms`, `min_interval_ms`, `late_reply_window_ms`, `max_in_flight`, `keepalive` (`row`, `period_ms`), `layer_set` |
-| `rows[]` | `id` (идентификатор метода), `name` (имя по спецификации: `X_AS`), `key` (число или `"0x10"`) или `key_text`, `description`, `request[]`, `reply`, `options` |
-| `reply` | имя раскладки или скаляра, поле, `{"ack_nak": [A, N]}`, `two_phase`, `echo_set`, `echo_zero_on_error`, `state_instead_of_refusal` |
-| `options` | `idempotent`, `dangerous`, `deprecated`, `retries`, `timeout`, `stream`, `min_interval`, `log_level`, `firmware` (`[от, до]`), `models`, `accepted_in` (значения перечисления состояний), `correlate`, `reply_row`, `enables_stream`, `cpp` (список опций так, как их пишет таблица) |
-| `identity` | `row`, `refuse_when` (`field`, `equals`), `model`, `serial_number`, `layer` (шаблоны со значениями полей `{поле}` целых полей ответа), `firmware` (поле или число); или `cpp`: ваш читатель |
-| `layers[]` | `name`, `extends` (более ранний слой), `header` (`layout`: `binary`, `fixed_width_text`, `tokenized_text`; `key`: `at`, `at_digits`; `key_width`), `wire` (`pipeline`, `length_prefix`, `slip`, `cobs`, `delimiter`, `modbus_rtu` или `cpp`, плюс `report_id`), `rows[]` (строки слоя; строки первого слоя это `rows` описания) |
+| `lumex_protocol`, `namespace` | Integer version 1 and the output namespace, including nested names |
+| `enums[]` | Name, integer type, reflected flag and value map |
+| `layouts[]` | Named ordered field lists. Define dependencies before use. |
+| Field | Name and scalar type such as `u8`, `u16_be`, `i32_le`, `f32_be`, `char` or `token`. Also supports named layouts, text, hexadecimal, fixed decimals, arrays, scale, unit and enum. |
+| `dialogue` | Identification row, state source and enum, timeout and retries, intervals, watchdog, late-reply window, concurrency, keepalive and layer set |
+| `rows[]` | Method ID, optional specification name, numeric key or `key_text`, description, request fields, reply and options |
+| `reply` | Scalar, layout, field or a reply kind such as `{"ack_nak": [A, N]}` |
+| `options` | Idempotence, confirmation, deprecation, retries, timeout, stream, interval, log level, firmware range, models, accepted states, correlation, reply row and stream enablement |
+| `identity` | Identification row, refusal condition, model, serial, layer and firmware extraction |
+| `layers[]` | Name, earlier base, header, wire and row overrides. Binary, fixed-width and tokenized headers support key extraction. Wire choices include pipeline, length prefix, SLIP, COBS, delimiter and Modbus RTU. |
 
-**Пределы** (скрипт отвергает значение вне предела с позицией; пределы держат число в том, что принимает C++-сторона):
+Keep these bounds when preparing descriptions.
 
-| Что | Предел |
+| Value | Accepted range |
 | --- | --- |
-| `text`: `size`; `array`: `count` | 1 до 65536 |
-| `ascii_hex`: `width` | 1 до 16 |
-| `dec_text`: `int_digits` + `frac_digits` | каждое 1 и больше, вместе не больше 18 |
-| `scale`: числитель и знаменатель | от 1 до 10^18 |
-| `max_frame_size` кодека | 1 до 1048576 |
-| `key.at`: смещение, ширина; `key_width` | смещение 0 до 65535, ширина 1 до 8 |
-| `key.at_digits`: смещение, число цифр, основание | 0 до 65535, 1 до 16, 10 или 16 |
-| основание `fixed_width_text`, `tokenized_text` | 10 или 16 |
-| значение перечисления, `refuse_when.equals`, число | в пределах типа (перечисление), в пределах ширины поля (`equals`), 64 бита |
-| байты `rx_delimiter`, `tx_suffix`, `rx_start` | список чисел 0 до 255, не больше 16 (`rx_delimiter` и `tx_suffix` не пусты) |
-| вложенность описания; цифр в числе | 64 уровня; 40 цифр |
+| Text size or array count | 1 to 65536 |
+| ASCII hex width | 1 to 16 |
+| Decimal text | At least one integer and one fractional digit, at most 18 combined |
+| Scale numerator and denominator | 1 to 10^18 each |
+| Maximum frame size | 1 to 1048576 |
+| Numeric key offset and width | 0 to 65535 and 1 to 8 bytes |
+| Digit key offset, digits and base | 0 to 65535, 1 to 16 digits, base 10 or 16 |
+| Delimiter, suffix and start marker | At most 16 bytes each, values 0 to 255. Delimiter and suffix cannot be empty. |
+| Nesting and numeric literals | Up to 64 levels and 40 digits |
 
-Байты разделителей пишутся числами в обоих форматах: в JSON список `"rx_delimiter": [13, 10]`, в XML значения через пробел `rx_delimiter="13 10"` (`0x0D` тоже можно). Текстовой записи нет: байт 0x80 до 0xFF не превращается молча в два байта UTF-8, а управляющий байт (STX, ETX) можно написать и в XML.
+Use numeric bytes such as `"rx_delimiter": [13, 10]` or `rx_delimiter="13 10"`. A layer inherits unspecified header properties. Values must fit their declared field widths. In XML use elements for objects, attributes for scalars and repeated elements for lists. For example, `accepted_in="off warming"` lists two states. Reserve `cpp` expressions for trusted project definitions. The compiler checks their types, wire contracts and generated static assertions. Exporting a runtime index to Markdown or JSON produces a reference for inspection. Keep the original description for regeneration.
 
-Слой, который расширяет другой и называет в `header` только часть (`layout`, `key`, `key_width`), берет остальное у расширяемого слоя: читатель ключа, его ширину и раскладку. Свой `key` без `key_width` отбрасывает старую ширину (она принадлежала старому читателю), а ключи строк слоя проверяются по унаследованной ширине.
+For end-to-end examples compare `lamp.protocol.json` and `lamp.protocol.xml` with `example_protocol_json.cpp` and `example_protocol_xml.cpp`. The source tests cover `scripts.protocol_gen.*`, `cmake.consumer_protocol_generate` and `cmake.install_protocol_generate`.
 
-`cpp` везде означает "как это пишет C++-таблица" и остается на совести компилятора и его сообщений. Что схема версии 1 не покрывает (счетчики, объединения, необязательные хвосты, реестры, провод `header`), пишется этим выходом, а когда такое поле станет частым, получит свой ключ.
+## Dialogue vocabulary
 
-Круг в обратную сторону не замкнут: экспорт индекса (`export_markdown`, `export_json`) описывает виды, размеры, масштабы и единицы, но не написание типа C++ и не кодек, поэтому из написанной таблицы описание не получить. Проверяется, что экспорт сгенерированной таблицы равен экспорту написанной (тесты `transport.protocol.dsl.Described*`). Настоящее описание чужого прибора в библиотеку не попадает: примеры и тесты используют светильник и придуманные приборы.
-
-Примеры: `example_protocol_json.cpp` с `lamp.protocol.json` и `example_protocol_xml.cpp` с `lamp.protocol.xml` в `lumex/examples/protocol/` (оба описывают светильник из `example_protocol_lamp.hpp`; программа печатает экспорт таблицы, подключается к симулятору по loopback TCP, читает ответы по именам полей, получает отрицательное подтверждение и вызывает опасную строку с `confirm`); тесты скрипта `scripts.protocol_gen.*`, сборка потребителя `cmake.consumer_protocol_generate` и из пакета `cmake.install_protocol_generate`.
-
-## Словарь диалога
-
-Заголовок `protocol/dsl/LumexDialogueVocabulary.hpp` (только с модулем `protocol`, пространство имен `lumex::applied::transport::protocol::dialogue`) дает слова, которыми таблица протокола `core/protocol` описывает диалог с прибором: виды ответа, опции строк и опции протокола. Это описание без ввода-вывода; движок диалога и клиент читают его через свойства (`row_traits_t`, `protocol_traits_t`, `reply_value_of_t`). С движком диалога (модули `protocol` и `framing`) заголовок входит в `LumexTransport`; без модуля `framing` подключите его и `lumex::protocol` сами.
+The header `protocol/dsl/LumexDialogueVocabulary.hpp` adds transport options to a protocol table. Its traits include `row_traits_t`, `protocol_traits_t` and `reply_value_of_t`. The vocabulary alone only needs the protocol module. Running the dialogue also needs framing.
 
 ```cpp
 namespace dialogue = lumex::applied::transport::protocol::dialogue;
 
 struct pump_header_t
 {
-  using lumex_vocabulary = dialogue::vocabulary_t;  // слова реестров тоже
+  using lumex_vocabulary = dialogue::vocabulary_t;  // Includes registry options.
   static constexpr std::size_t key_width = 1;
-  // Заголовок идет раньше протокола, поэтому строки называются через слой P.
+  // Refer to rows through P because the header precedes the table.
   template <typename P>
   using dialogue_options = dialogue::options<
       dialogue::keepalive<typename P::CLOCK_t, 1000>, dialogue::watchdog_ms<3000>,
@@ -447,56 +428,41 @@ struct pump_header_t
 };
 
 #define PUMP_ROWS(X, X_AS)                                                    \
-  X (ACK, 0x06, "Принято", (), (), (), ())                                    \
-  X (NAK, 0x15, "Отказ", (), (), (u8_), ())                                   \
-  X (CHANGE, 0x30, "Параметр изменен", (), (), (change_t), ())                \
-  X (STOP, 0x02, "Стоп", (), (), (ack_nak<ACK_t, NAK_t>), ())                 \
-  X (START, 0x01, "Пуск", (u8_), (channel), (ack_nak<u8_, refusal_t>),      \
+  X (ACK, 0x06, "Accepted", (), (), (), ())                                    \
+  X (NAK, 0x15, "Refused", (), (), (u8_), ())                                   \
+  X (CHANGE, 0x30, "Parameter changed", (), (), (change_t), ())                \
+  X (STOP, 0x02, "Stop", (), (), (ack_nak<ACK_t, NAK_t>), ())                 \
+  X (START, 0x01, "Start", (u8_), (channel), (ack_nak<u8_, refusal_t>),      \
      (min_interval (50)))                                                     \
-  X (WRITE, 0x08, "Запись", (u8_, u16_le_), (parameter, value), (),       \
+  X (WRITE, 0x08, "Write", (u8_, u16_le_), (parameter, value), (),       \
      (reply_row<CHANGE_t> ()))
 LUMEX_PROTOCOL_DEFINE (pump_t, codec_t, pump_header_t, PUMP_ROWS);
 ```
 
-| Вид ответа | Значение |
+| Reply kind | How the client interprets it |
 | --- | --- |
-| `ack_nak<Ack, Nak>` | положительное или отрицательное подтверждение; клиент вернет значение `Ack`, NAK даст `protocol_errc::nak` и значение `Nak` в `call_error_t<Row>::nak ()` (см. "Клиент") |
-| `two_phase<Ack, Completion>` | подтверждение сразу, завершение позже; клиент вернет значение завершения |
-| `echo_set<T>` | прибор возвращает принятое значение; другое значение дает `not_confirmed` |
-| `echo_zero_on_error<T>` | эхо, ноль означает отказ (`refused`), если отправленное значение не ноль; запись 0 с ответом 0 успешна (отказ на запись 0 от нормального эха не отличить); `T` одно поле с числом, флагом или перечислением |
-| `state_instead_of_refusal<T>` | эхо или текущее состояние вместо отказа (`refused` с обоими значениями) |
+| `ack_nak<Ack, Nak>` | Return the acknowledgement value or report `nak` and preserve the typed negative reply. |
+| `two_phase<Ack, Completion>` | Await completion after the initial acknowledgement and return the completion value. |
+| `echo_set<T>` | Compare the echo with the requested value. A mismatch gives `not_confirmed`. |
+| `echo_zero_on_error<T>` | Zero in response to a nonzero value means `refused`. Zero can still confirm a write of zero. |
+| `state_instead_of_refusal<T>` | A refusal can report the current state in place of the echo. Inspect both values. |
 
-Часть вида ответа (подтверждение, отказ, завершение) это поле или раскладка (ответное сообщение самой строки: ее заголовок и ключ, как ядро оформляет ответ, и эти поля) или строка протокола (отдельное сообщение со своим ключом, например символ подтверждения). Две части-поля различаются формой: побеждает первая, в которую декодируется все сообщение, поэтому дайте им разную форму. Часть вида ответа не может быть строкой с `stream`: ее кадр для движка событие и до читателя обмена не доходит, поэтому такая таблица не компилируется, назовите эту строку через `reply_row`. Строка, которую называет вид ответа или опция, пишется в таблице раньше строки, которая ее называет (или приходит из базового слоя). Описание (`describe`) пишет `ECHO` для `echo_set` и `state_instead_of_refusal` одинаково, а у `two_phase`, обе части которого поля одной формы, по одному сообщению нельзя сказать, какая это фаза: такое сообщение описывается как `ACK`.
+A reply part can describe fields or a layout, or name a separate row when supported. When replacing a referenced row in a derived layer, list the referring row in that layer too. The index resolves rows within the active layer.
 
-Движок находит строки через индекс слоя (`commands_of<P>`), поэтому слой, который заменяет строку, названную другой строкой (`reply_row<R>`, часть `ack_nak` или `two_phase`) или опцией протокола, повторяет в себе и ту строку, которая ее называет: тогда она называет строку слоя. Без этого таблица слоя не компилируется (`list the row that names it in the layer too`); опция протокола называет строку через слой (`typename P::ROW_t`).
-
-| Опция строки | Значение |
+| Row option | Purpose |
 | --- | --- |
-| `correlate (correlation::...)` | как ответ сопоставляется с запросом: `by_key`, `by_order`, `by_reply_key`, `custom` |
-| `reply_row<R> ()` | ответ строки это сообщение строки `R` (запись, на которую прибор отвечает отчетом об изменении); группа ответа строки пуста; так отвечает и строка с `stream`, которую вид ответа назвать не может |
-| `min_interval (ms)` | не чаще одного запроса строки за столько миллисекунд |
-| `edge_event<Field, From, To> ()` | на строке с `stream`: событие, когда поле ответа `Field` переходит из `From` в `To` (переход, не уровень); переходов у строки может быть несколько |
-| `match_with (функция)` | сопоставление решает функция таблицы `bool (row_t const *ответ, bytes_view_t сообщение, bytes_view_t запрос)` |
-| `enables_stream<R> ()` | запрос этой строки (без полей, не `dangerous`) включает поток строки `R`; такие строки шлет `async_enable_streams` |
+| `correlate` | Match by key, reply key, order or custom predicate. |
+| `reply_row<R> ()` | Expect a distinct report row as the answer. Leave the request row's own reply group empty. |
+| `min_interval (ms)` | Space successive requests for this row. |
+| `edge_event<Field, From, To> ()` | Detect a transition in a stream field. |
+| `match_with` | Supply a custom reply matcher. |
+| `enables_stream<R> ()` | Mark a safe, argument-free start command for `async_enable_streams`. |
 
-Сопоставление без `correlate`: `by_reply_key` с `reply_row<R>`, `custom` с `match_with`, `by_order`, когда хотя бы одна часть вида ответа это другое сообщение (строка подтверждения или отказа), иначе `by_key`. Не компилируются: `by_key` у строки, часть вида ответа которой строка (такое сообщение не несет ключа запроса); строка `by_order` в протоколе с `max_in_flight` больше 1 (ответ без ключа нельзя отнести к одному из запросов); значение `correlate` вне перечисления.
+Define protocol options as `dialogue_options` on the header. Use a template on the layer when options refer to its rows. `identify_with<Row>` selects the identity request. `layer_set<L...>` lists possible layer names. `state_from<Row, Field>` supplies the state for `accepted_in`. Use `keepalive<Row, PeriodMs>`, `watchdog_ms<Ms>` and `min_interval_ms<Ms>` for periodic traffic, silence detection and global rate limiting.
 
-| Опция протокола | Значение | Без нее |
-| --- | --- | --- |
-| `keepalive<Row, PeriodMs>` | строка `Row` каждые `PeriodMs` мс с аргументами клиента | нет |
-| `watchdog_ms<Ms>` | связь потеряна (`link_lost`) после `Ms` мс без кадра | нет |
-| `min_interval_ms<Ms>` | не чаще одного запроса любой строки за `Ms` мс | нет |
-| `state_from<Row, Field>` | состояние прибора для `accepted_in` из поля `Field` ответа строки `Row` | нет |
-| `identify_with<Row>` | строка, которой `identify ()` читает прибор | нет |
-| `layer_set<L...>` | слои, среди которых `identify ()` выбирает по имени | слой сам |
-| `max_in_flight<N>` | запросов, ждущих ответа одновременно | 1 |
-| `default_timeout_ms<Ms>` | тайм-аут строки без `timeout (ms)` | тайм-аут движка |
-| `default_retries<N>` | повторы строки без `retries (n)` (`idempotent` повторов не добавляет) | 0 |
-| `late_reply_window_ms<Ms>` | после тайм-аута строки `by_order` кадры этого окна отбрасываются как опоздавшие ответы (только для строк `by_order`: у `by_key` опоздавший ответ узнается по ключу) | 0 |
+The default `max_in_flight` is one. `default_timeout_ms` and `default_retries` supply row defaults. Marking a row idempotent alone adds no retries. `late_reply_window_ms` protects order-based requests after a timeout. Build the layer index to check row references, option combinations and field types. Check diagnostics for missing reply rows, a custom matcher without a function, invalid stream edges, zero concurrency, and inconsistent keepalive and watchdog timings.
 
-Заголовок называет опции членом `dialogue_options`: типом (`using dialogue_options = dialogue::options<...>;`), если опции не называют строк, или шаблоном над слоем (`template <typename P> using dialogue_options = ...;`), если называют: слой, который расширяет протокол (`LUMEX_PROTOCOL_EXTEND`), получает свои строки. Каждая опция не больше одного раза.
-
-Индекс протокола (`index::build_index<P>`) спрашивает словарь о проверках `check_protocol_t<P>`, поэтому таблица, которой диалог не может пользоваться, не компилируется, как только строится ее индекс, с сообщением проверки: часть вида ответа, которая не поле и не строка, или строка с `stream`; строка другого протокола в `reply_row`, в виде ответа или в опции протокола; `edge_event` на строке без `stream`, номер поля вне ответа, поле не целое, не флаг и не перечисление, одинаковые `From` и `To`; `by_reply_key` без `reply_row`, `custom` без `match_with` и они с другим сопоставлением; `reply_row` у строки со своей группой ответа; `state_from` с номером поля вне ответа; `identify_with` строки без ответа ядра; опция протокола дважды, `max_in_flight<0>`, `watchdog_ms<0>`, `keepalive` с периодом 0 или не короче `watchdog_ms`; строка, которую слой заменил, в опции или виде ответа строки базы, которую слой не повторил; ограничения сопоставления выше. Заголовок `final` тоже читается (`dialogue_options` ищется по годному члену); негодный член с этим именем в классе `final` пропускается. Тот же индекс описывает ответ строки через ее вид ответа и называет вид в экспорте:
+Descriptions of received messages distinguish acknowledgements, negative replies, completions and refusals.
 
 ```text
 RX pump_t.START (Start) ACK value=7
@@ -505,13 +471,11 @@ RX pump_t.PRIME (Prime) COMPLETION value=1000
 RX pump_t.SET_LIMIT (Set the limit) REFUSED value=0
 ```
 
-`dialogue::decode_reply_kind<P, Row> (message, context)` разбирает ответное сообщение строки с видом ответа так же, как его описывает `describe`: возвращает часть (`reply_part`: `ack`, `nak`, `completion`, `echo`, `refused`) и ее значение (`decoded_reply_t<вид>`); часть-строку узнает по строке, которую находит индекс слоя, ключ самой строки при двух частях-строках дает `unexpected_reply`. `decode_reply_fields<P, Row>` делает то же по полям после ключа; описание пишет ровно ее результат, поэтому строка лога и движок не могут прочитать один ответ по-разному.
+Use `dialogue::decode_reply_kind<P, Row> (message, context)` for the reply part and `decode_reply_fields<P, Row>` for the fields. Check `unexpected_reply` before reading a decoded value. The runtime index also carries row options in `options.extra`.
 
-Опции строк попадают в `options.extra` записи (`correlation by_order`, `reply_row CHANGE`, `min_interval 50`, `edge_event field 0: 0 -> 1`, `match_with custom`, `enables_stream STATUS`).
+## Dialogue engine
 
-## Движок диалога
-
-`protocol::dialogue_engine` (с модулями `protocol` и `framing`, `LUMEX_TRANSPORT_WITH_PROTOCOL`) ведет обмен с прибором поверх `protocol::frame_link`: пишет запрос одним кадром и завершает обмен кадром, который на него отвечает. Ссылка `frame_link` владеет адаптером кадров, который в нее переложили: `framed_stream<Codec>`, `framed_datagram<Codec>` с номером отчета для запросов или своя реализация `frame_link_impl`; транспорт открывают до этого. Движок работает с индексом слоя протокола (`index::protocol_index<P> ()`), который живет дольше него.
+`protocol::dialogue_engine` schedules exchanges over a `protocol::frame_link`. Construct the link from a framed stream or framed datagram. Use a generated client for normal typed calls. Use `exchange_t` directly when the application controls the encoded request, matcher and policy.
 
 ```cpp
 namespace pr = lumex::applied::transport::protocol;
@@ -524,7 +488,7 @@ options.defaults.timeout_ms = 400;
 options.defaults.retries = 1;
 pr::dialogue_engine engine (pr::frame_link (std::move (framed)), *index::protocol_index<pump_t> (), options);
 
-pr::exchange_t request;                                   // так его заполняет клиент
+pr::exchange_t request;  // The generated client builds this request.
 layout::encode_message<pump_t, pump_t::START_t> (request.message, std::uint8_t (2));
 request.row = engine.index ().find_name ("START");
 request.how = dialogue::row_traits_t<pump_t, pump_t::START_t>::how ();
@@ -532,86 +496,82 @@ request.reader = dialogue::reply_reader_of<pump_t, pump_t::START_t> ();
 engine.async_exchange (request, [] (std::error_code error, pr::reply_frame_t frame) { /* ... */ });
 ```
 
-- **Сопоставление** по корреляции строки (`exchange_t::how`): `by_key` ждет кадр той же строки, `by_reply_key` кадр строки `reply_row`, `custom` кадр, который принимает функция `matcher`, `by_order` следующий кадр, который не событие и, если у строки есть вид ответа (`exchange_t::reader`), является частью ответа. Обмен `by_order` всегда один в полете: ни он не пишется рядом с другим, ни другой рядом с ним. Кадр сначала предлагается обменам с точным совпадением (`by_key`, `by_reply_key`) в порядке их начала и только потом обменам `custom` и `by_order`: точное совпадение не уступает свой ответ более раннему обмену, который принял бы что угодно. Обмен `by_order` не берет кадр строки, опоздавший ответ которой еще ожидается (он считается опоздавшим). Строки запроса движок находит в своем индексе по идентификатору: строки другого протокола дают `not_supported`, корреляция без своей строки или функции дает `std::errc::invalid_argument`. Строка без ответа (без группы ответа, `reply_row` и `matcher`) завершается, когда кадр записан.
-- **`by_order` и вид ответа.** Читатель смотрит каждый кадр один раз. Кадр, который не разбирается как вид ответа (`reply_reading_t::is_part` ложен), идет дальше как кадр, которого никто не ждет (подписчики, `on_unknown`, шаг сценария), а обмен продолжает ждать: попытки, подтверждение и таймер остаются как были. Поэтому ответ не той формы кончается `timeout` (или `retries_exhausted`), а не `unexpected_reply`. Кадр, который разбирается, это часть ответа при любом значении: эхо с другим значением кончается `not_confirmed` или `refused`. Вид с эхом по порядку требует, чтобы эхо несло ключ строки: кадр без ключа не часть ответа, и обмен кончается `timeout`. Без читателя правило прежнее: следующий кадр, который не событие. `unexpected_reply` остается у строки `custom` с читателем, если ее функция приняла кадр, который не часть ответа, и у своего читателя, который вернул эту ошибку с `is_part` истинным; обмен `by_key` берет только кадры своей строки и на кадре не той формы кончается ошибкой разбора (`truncated`, `trailing_bytes`).
-- **Очередь и полет.** Не больше `max_in_flight` обменов ждут ответа, остальные ждут в очереди в порядке начала; обмен сверх `queue_bound` сразу завершается с `protocol_errc::queue_full` (счетчик `queue_refusals`).
-- **Тайм-ауты и повторы.** Каждая попытка ждет `timeout_ms` политики (`exchange_t::policy`, без нее `options.defaults`) от начала своей записи на источнике таймеров опций (`testing::virtual_clock` в тестах); 0 ждет без срока. Попытка без ответа или с отрицательным подтверждением повторяется, пока позволяют `retries`, затем `extra_retries` (функция от сеанса и ошибки последней попытки, возвращает число новых попыток; вызывается на одном объекте политики на strand диалога, поэтому может хранить состояние; политику, общую для диалогов на разных strand, вызывают их потоки одновременно, и ее состоянию нужна своя блокировка). Итог: `timeout` после одной попытки, `retries_exhausted` после нескольких, `nak` после отрицательного подтверждения. Ошибка записи завершает обмен этой ошибкой, ошибка чтения ссылки завершает обмены в полете с `link_lost`.
-- **Виды ответа** читает `exchange_t::reader` (`dialogue::reply_reader_of<P, Row> ()`, пустой у строки без вида ответа) тем же разбором, что и `describe` (`decode_reply_kind`): ACK `ack_nak` завершает обмен, NAK считается в `naks` и повторяется как тайм-аут (после последней попытки обмен кончается `nak` и кадром последнего NAK); подтверждение `two_phase` оставляет обмен ждать завершения с новым тайм-аутом и без повторов (запрос у прибора); новый тайм-аут запускает только первое подтверждение, повторные идут на работающий таймер, поэтому обмен всегда конечен (подтверждения чаще тайм-аута не продлевают ожидание: обмен кончается `timeout` через тайм-аут после первого); завершение завершает обмен; эхо `echo_set`, отличное от отправленного значения (последнего поля запроса или всей записи, если эхо такая запись), дает `not_confirmed`; нулевое эхо `echo_zero_on_error` дает `refused`, если отправленное значение (то же правило, что у `echo_set`) не ноль: запись 0 с эхом 0 успешна, и отказ на запись 0 не отличить (у строки без полей запроса нулевое эхо всегда отказ); эхо, тип которого нельзя сравнить с последним полем запроса, не компилируется (`static_assert`); состояние вместо эха `state_instead_of_refusal` дает `refused`. Кадр, который не часть вида ответа, завершает обмен ошибкой разбора (`unexpected_reply`, `truncated`, ...). Отказ пишется в лог (`warning`) вместе со строками описания запроса и ответа.
-- **Опоздавшие ответы.** Кадр строки, попытка которой истекла или отменена (`by_key`, `by_reply_key`), если его никто не ждет, считается в `late_replies` и отбрасывается, а не остается следующему обмену; обмен той же строки, который уже в полете, принимает его (строка их не различает), и опоздавшим тогда считается следующий ответ, поэтому ответы не сдвигаются. Ответ `by_order` ключа не несет: после истекшей попытки такой строки следующий запрос ждет `late_reply_window_ms`, кадры этого окна отбрасываются как опоздавшие; при 0 опоздавший ответ достается следующему запросу (известное ограничение).
-- **Кадры без обмена.** `subscribe (row, handler)` получает каждый кадр строки, который не ответил ни одному обмену (событие строки `stream`, отчет, который прибор шлет сам), в порядке кадров; опоздавший ответ подписчику не передается; `unsubscribe` отменяет подписку. `on_unknown (handler)` получает кадры, ключ которых не совпал ни с одной строкой; в лог такой кадр пишется как `warning` не чаще раза в секунду (по источнику таймеров движка, поэтому виртуальные часы это проверяют) и несет число кадров без строки, не попавших в `warning` с прошлого раза, остальные идут как `debug`; известные кадры счет не сбрасывают. После `close ()` `subscribe` возвращает 0 и `on_unknown` игнорирует обработчик (закрытый диалог обработчиков не хранит). Счетчики `events`, `unexpected_replies`, `unknown_frames`.
-- **Лог.** Каждый записанный и принятый кадр пишется на уровне `debug` строкой описания индекса (`TX pump_t.START (Start) channel=2`, `RX pump_t.START (Start) NAK code=5 detail=4660`), компонент `transport.dialogue`, экземпляр `options.name`.
-- **Потоки и время жизни.** Все идет на strand ссылки (`get_strand ()`), члены можно вызывать из любого потока. Обработчик обмена выполняется на своем executor, никогда внутри `async_exchange`, `cancel`, `close` или продвижения виртуальных часов, ровно один раз; работа на его executor не держится. `cancel ()` завершает все обмены с `cancelled`, ссылка остается; `close ()` делает то же, закрывает ссылку, сбрасывает подписчиков и окончателен (дальше `closed`). Уничтожение движка, в том числе в его обработчике или подписчике, закрывает его асинхронно и сразу возвращается. При уничтожении `io_context` обработчики и подписчики, которые движок держит, уничтожаются без вызова.
-- **Отмена одного обмена** через cancellation slot (`asio::cancel_after`, `bind_cancellation_slot`, корутина): `terminal` и `partial` завершают этот обмен с `cancelled` в очереди или в полете, остальные обмены и ссылка продолжают работу, поздний ответ считается опоздавшим; `total` действует, пока обмен в очереди. `cancel_after` начинают внутри strand движка.
-- **Что говорит таблица.** Нешаблонное ядро читает опции таблицы как статические данные: `options.features = dialogue::features_of<P> ()`, а `dialogue::options_for<P> ()` сразу дает опции движка со всем, что сказано в заголовке (`max_in_flight`, `default_timeout_ms`, `default_retries`, `late_reply_window_ms`, эти данные). Без них работает то, что знает индекс: промежутки строк `stream`, `accepted_in`, лог `dangerous`.
-- **Чтение и состояние ссылки.** Если чтение ссылки кончилось ошибкой, обмены в полете завершаются с `link_lost`, а чтение начинается снова само: через `read_restart_ms` (100), потом вдвое дольше при каждой новой ошибке, но не дольше `read_restart_max_ms` (5000; значение меньше `read_restart_ms` считается равным ему, мертвая ссылка не читается без паузы), и со следующим запросом; `read_restart_ms` 0 оставляет только следующий запрос. Поэтому события и потоки возвращаются вместе со ссылкой. Чтение открытой ссылки, кончившееся `cancelled`, начинается снова сразу один раз, дальше как после ошибки: такая ссылка не крутится в цикле. `on_link_state (handler)` получает `link_state::lost` с причиной (один раз, в лог `info` или `warning`) и `link_state::up` со следующим кадром, `link_is_up ()` отвечает из любого потока.
-- **Потоки.** Строка `stream (interval_ms)` под наблюдением с первого своего кадра или с ответа строки, которая ее включает. Тишина в два интервала это один промежуток (`stream_gaps`, `warning`), один на тишину; кадр позже интервала, но в пределах двух, не промежуток. Потерянная ссылка снимает наблюдение. `async_enable_streams (token)` шлет строки с `enables_stream<R> ()` по одной в порядке таблицы, ожидая ответа каждой; токен получает `void (std::error_code, std::size_t step)`: число отправленных или номер строки, на которой кончилось (следующие не шлются).
-- **Keepalive.** `keepalive<Row, PeriodMs>` раз в период начинает обмен строки за очередью. Строке без полей генератор не нужен, строке с полями его дает `set_keepalive (dialogue::keepalive_from<P> ([] () { return std::make_tuple (seconds); }))`, и аргументы берутся заново каждый раз. Новый запрос не начинается, пока ждет предыдущий и пока ссылка потеряна и закрыта; у открытой потерянной ссылки он идет: прибор, который говорит только в ответ, возвращается через него. Ошибка генератора пропускает один запрос (`warning`), пустой генератор останавливает. Счетчик `keepalives`.
-- **Сторожевой таймер.** `watchdog_ms<Ms>` работает, только если протокол его назвал: столько времени без единого кадра с начала или с последнего кадра, и ссылка потеряна (`error`, `watchdog_expiries`): обмены в полете получают `link_lost`, транспорт закрывается (`frame_link_impl::drop_connection`, своя ссылка может вместо этого подключиться заново), движок остается рабочим и снова следит, как только пришел кадр: это возможно только у ссылки, которая подключается заново, по умолчанию `drop_connection` закрывает навсегда. Над сессией разрыв сторожевым таймером ссылки, получавшей данные с момента открытия, начинает новый цикл сессии (прибор, который работает часами, а сторожевой таймер срабатывает раз в сутки, не исчерпывает `max_attempts`), а ссылки, не получившей ничего, считается неудавшейся попыткой: ожидание растет, `max_attempts` ее считает. Запись данных прибору, который молчит (keepalive), данными не считается.
-- **События по фронту.** `on_edge (row, handler)` получает `edge_t` (строка, поле, значения до и после) по `edge_event<Field, From, To>`, когда между двумя разобранными кадрами строки поле перешло из `From` в `To`; первый кадр после старта или потери ссылки только задает уровень, кадр, который не разбирается, уровень не меняет; считается и ответ обмена. Счетчик `edge_events`.
-- **Ограничение частоты.** Запрос строки с `min_interval` или протокола с `min_interval_ms` ждет, пока минимальный интервал с прошлого запроса не пройдет (`rate_limited`; `warning` не чаще раза в секунду на движок по источнику таймеров, с числом запросов, не попавших в `warning` с прошлого раза, остальные идут как `debug`). Он остается в очереди, а запросы за ним могут пройти вперед, если не ждут сами: строка сохраняет свой порядок, потому что следующий запрос той же строки ждет тот же срок. Запрос, который мог бы идти, но не может начаться (`by_order` ждет пустого полета), держит идущих за ним, чтобы дождаться. Попытка после NAK или тайм-аута ждет так же и занимает свое место в полете.
-- **Состояние.** Последнее известное состояние берется из поля `state_from<Row, Field>` каждого кадра строки и из `set_state (state)`; `last_state ()`, `state_known ()`, `clear_state ()` из любого потока. `accepted_in` проверяется, когда запрос готов начаться: не принятый завершается с `protocol_errc::not_accepted_in_state` без записи (`state_refusals`, `warning`), при неизвестном состоянии запрос идет. Попытка после тайм-аута или NAK заново не проверяется. Потеря ссылки состояние не стирает: это делает `clear_state ()`.
-- **Опасные строки.** Каждая попытка строки `dangerous` пишется в лог на уровне `info` (`a dangerous request: TX ...`). Подтверждение проверяется при компиляции (`confirm` у клиента и в сценарии).
-- **Сценарии.** `async_run_scenario<Scenario> (engine, token)` выполняет `LUMEX_PROTOCOL_SCENARIO` (описание в `core/protocol`, раздел "Сценарии" его README); токен получает `void (std::error_code, std::size_t step)`: пустую ошибку и число шагов или ошибку и номер шага. `send` идет обменом своей строки (корреляция и вид ответа строки, ее `timeout` и `retries` впереди значений опций, ограничение частоты и `accepted_in`, как у любого запроса). `expect` кончается кадром своей строки, который не ответил обмену; подходит и кадр, пришедший, пока шел `send` прямо перед ним. `wait_state` кончается, когда последнее состояние равно значению, сразу, если уже равно, и не пропускает значение, которое тут же сменилось. Время `expect` и `wait_state` дает `protocol_errc::timeout`. Время 0 ждет без срока и на потерянной ссылке: кончает только отмена. `branch_on_reply` спрашивает предикат про последний кадр строки в этом запуске, без кадра `unexpected_reply`; предикат, который бросил исключение, кончает запуск с `std::errc::interrupted`, исключение выходит из `run ()`. Метка, которой нет или которая дана дважды, дает `std::errc::invalid_argument` и шаг 0 до первого шага. Цикл из меток и переходов уступает strand и кончается отменой. `terminal` и `partial` на слоте кончают запуск и обмен его шага; `cancel ()` и `close ()` кончают все запуски с `cancelled`.
-- **Обработчики пользователя** (`extra_retries`, `matcher`, подписчики, `on_unknown`, `on_edge`, `on_link_state`, генератор keepalive, предикаты сценария) вызываются на strand. Если один бросает исключение, движок сначала доводит свой шаг до конца (остальные подписчики кадра тоже вызываются, период keepalive идет дальше), затем исключение выходит из `run ()` executor; движок остается рабочим. Любой из них может уничтожить движок. `close ()` и завершение `io_context` сбрасывают их все, поэтому обработчик, который владеет владельцем движка, не дает цикла.
+### Matching and ordering
 
-## Сгенерированный клиент
+For a low-level engine, use `dialogue::options_for<P> ()` to apply table defaults. When constructing options manually, set `options.features = dialogue::features_of<P> ()` to supply the table features.
 
-`protocol::client<P>` (`protocol/client/LumexProtocolClient.hpp`, только заголовки поверх `dialogue_engine`) делает из таблицы класс: каждая строка слоя `P` становится методом с именем идентификатора строки. Метод инстанцирует только то, что нужно его строке.
+- `by_key` expects the request row. `by_reply_key` uses the configured reply row. `custom` calls the matcher. `by_order` serializes the exchange with respect to all other requests. Exact keyed matches take priority over custom and ordered matches.
+- Supply a compatible `exchange_t::reader` for structured replies. A reader can accept an acknowledgement and continue waiting for completion. An unrelated frame can go to a subscriber or `on_unknown` while the request keeps waiting. Distinguish malformed data, `unexpected_reply`, `nak`, `refused` and `not_confirmed` from a timeout.
+- Requests beyond `max_in_flight` wait in order. Exceeding `queue_bound` returns `protocol_errc::queue_full` and increments `queue_refusals`. Row and global minimum intervals defer transmission. Inspect `rate_limited` when queueing increases latency.
+- A timeout starts with each write attempt. Zero allows an indefinite wait. The row policy, or `options.defaults`, supplies timeout and retries. An unanswered request or a negative acknowledgement can retry within policy. An unanswered single attempt ends in `timeout`, repeated unanswered attempts in `retries_exhausted`, and a final negative acknowledgement in `nak`. A two-phase acknowledgement starts the completion timeout only once. Duplicate acknowledgements do not extend that wait. `extra_retries` can grant additional attempts. Synchronize state shared between policies running on different strands. Inspect the final error before deciding whether another physical action is safe.
+- Late, unmatched keyed replies increment `late_replies`. For ordered exchanges use the late-reply window. `subscribe (row, handler)` receives unsolicited frames. Remove subscriptions with `unsubscribe`. `on_unknown` helps diagnose unrecognized frames. Watch `events`, `unexpected_replies` and `unknown_frames`. Debug logging uses the protocol index to describe TX and RX frames.
+
+### Cancellation and recovery
+
+The engine runs on the link strand, available as `get_strand ()`. Terminal or partial cancellation on an individual exchange ends that exchange in the queue or in flight. Total cancellation applies while queued. Start `cancel_after` on the strand. Engine-wide `cancel ()` completes pending exchanges with `cancelled`. Use `close ()` for final shutdown.
+
+A read failure reports `link_lost` to active requests. Configure `read_restart_ms` and `read_restart_max_ms` for restarting reads. Observe `on_link_state` and `link_is_up ()` to distinguish lost and restored links. The watchdog counts silent periods in `watchdog_expiries` and can ask the link to drop a connection. Bound reconnection attempts for a peer that opens but never answers.
+
+### Streams, state and scenarios
+
+Call `async_enable_streams` for rows marked `enables_stream`. Check both the error and the step reported by the completion. A monitored stream starts with its first frame or a successful enabling reply. Missing periods increment `stream_gaps`. Subscribe to transitions with `on_edge`. A keepalive queues periodic exchanges. Supply arguments when the row requires them.
+
+Use `state_from` or an explicit state update for state-dependent commands. A known rejected state produces `protocol_errc::not_accepted_in_state` and increments `state_refusals`. Clear obsolete state with `clear_state ()`. The engine logs dangerous attempts at info level. The typed client requires explicit confirmation.
+
+`async_run_scenario<Scenario> (engine, token)` executes a `LUMEX_PROTOCOL_SCENARIO`. Each `send` follows row policy and acceptance rules. Check `expect`, `wait_state` and `branch_on_reply` steps for timeouts, mismatched replies and interruption. Matchers, retry policies, subscriptions, state observers and scenario predicates run on the strand. If a callback throws, the engine finishes its current step before the exception leaves the executor's `run ()`. Handle exceptions at that boundary and keep running the executor if more work is expected.
+
+## Generated client
+
+`protocol::client<P>` turns the rows of a layer into methods over the dialogue engine. Supply one argument per request field. End the argument list with a deadline for a bounded synchronous call or a completion token for an asynchronous call.
 
 ```cpp
 namespace pr = lumex::applied::transport::protocol;
 
-pr::client_options_t options = pr::client_options_for<pump_t> ();  // что говорит таблица
+pr::client_options_t options = pr::client_options_for<pump_t> ();  // Take defaults from the table.
 options.dialogue.name = "pump";
 pr::client<pump_t> client (pr::frame_link (std::move (framed)), options);
 
-pr::call_result_t<pump_t::STATUS_t> status = client.STATUS ();     // синхронно, таймаут строки
-status = client.STATUS (tr::deadline_t (500));                     // синхронно, не дольше дедлайна
+pr::call_result_t<pump_t::STATUS_t> status = client.STATUS ();  // Use the row timeout.
+status = client.STATUS (tr::deadline_t (500));  // Bound the caller's wait.
 client.START (std::uint8_t (2), [] (std::error_code error, std::uint8_t ack) { /* ... */ });
 std::future<std::uint8_t> ack = client.START (std::uint8_t (2), asio::use_future);
-client.ERASE (pr::confirm, std::uint8_t (7), handler);             // опасная строка, в любой форме
+client.ERASE (pr::confirm, std::uint8_t (7), handler);  // All forms require confirmation.
 ```
 
-- **Формы метода** различаются при компиляции по числу аргументов: один аргумент на поле запроса, затем необязательно `deadline_t` или токен (колбэк, `use_future`, `deferred`, `yield_context`, `use_awaitable`). Неверное число аргументов, опасная строка без `confirm` и `confirm` у обычной строки не компилируются. Аргумент, который не помещается в поле, дает `invalid_value`, и ничего не отправляется.
-- **Результат:** `call_result_t<Row>` (`expected<reply_of<Row>, call_error_t<Row>>`) или `void (std::error_code, reply_of<Row>)`. `reply_of<Row>` это значение поля или раскладки, `field::record<>` без ответа, значение сообщения строки `reply_row<R>`, значение вида ответа (`ACK`, завершение `two_phase`, эхо). При `refused` и `not_confirmed` обработчик получает и то, что прислал прибор; при других ошибках значение по умолчанию.
-- **NAK строки `ack_nak<Ack, Nak>`:** `call_error_t<Row>` у такой строки это `nak_error_t<nak_of<Row>>`: он приводится к `std::error_code`, сравнивается с кодами, условиями и `protocol_errc`, имеет `message ()`, и `nak ()` дает значение, с которым прибор отказал, когда ошибка `protocol_errc::nak` (последний NAK после повторов; при другой ошибке значение по умолчанию). У остальных строк `call_error_t<Row>` это `std::error_code`. Обработчик такой строки может принимать третий аргумент, `void (std::error_code, reply_of<Row>, nak_of<Row>)`: клиент определяет это при компиляции: третий аргумент получает только обработчик, который можно вызвать тремя аргументами и нельзя двумя. Любой другой токен (`use_future`, `use_awaitable`, `deferred`, `yield_context`, обработчик, который можно вызвать и двумя, и тремя аргументами, например с аргументом по умолчанию или шаблонный) получает два аргумента, как раньше, и NAK в нем только в `call_error_t`. Движок диалога передает обработчику обмена кадр последнего NAK вместе с ошибкой `nak`. Читать ответ и запрос можно по именам полей: `auto started = client.START (2); if (!started) std::cout << int (started.error ().nak ().code ()); else std::cout << started->channel ();` (раскладка `LUMEX_PROTOCOL_LAYOUT` и строка с именами, см. `core/protocol/README.md`).
-- **Политика** строки: `timeout` и `retries` строки поверх значений по умолчанию текущего слоя; `extra_retries` из опций вызывается у одного объекта, так что его состояние сохраняется между вызовами.
-- **Синхронный вызов** ждет ответа в потоке вызывающего, executor обслуживает другой поток. На потоке executor он сразу возвращает `would_deadlock`, ничего не отправив. Дедлайн это настенное время: он заканчивает ожидание с `protocol_errc::timeout` и отменяет обмен, а таймауты и повторы строки идут по источнику таймеров из опций (виртуальные часы двигают их, а дедлайн нет). На остановленном `io_context` вызов заканчивается с `cancelled`; пока executor никто не запускал, вызов без дедлайна ждет.
-- **Асинхронный вызов** завершается ровно один раз, никогда внутри вызова, на связанном executor обработчика (по умолчанию strand диалога), и клиент не держит работу на этом executor. Отмена одного вызова через слот обработчика работает как у `dialogue_engine`.
-- **Имя.** Метод носит идентификатор строки, логи и `describe` пишут имя спецификации (`X_AS (WIPE, "DELETE ALL", ...)`: метод `WIPE`, в логе `DELETE ALL`). Две строки с одним именем (имя спецификации одной равно идентификатору другой) компилятор не видит, индекс их отвергает, и каждый вызов такого клиента заканчивается с `duplicate_key`. Строка с идентификатором, совпадающим с членом `client` или `client_layer` (`close`, `on`, `as`, `session`, ...; любым: функцией, шаблоном, типом), не компилируется: члены лежат в соседнем базовом классе, и вызов `client.close ()` был бы неоднозначным поиском имени, а не вызовом члена или строки. `static_assert` называет такую строку (в сообщении об инстанцировании `Row = ...`) и просит другой идентификатор через `X_AS`; имя спецификации может остаться (`X_AS (SHUT, "close", ...)`: метод `SHUT`, в логе `close`). Закрытые члены носят приставку `lumex_` (`lumex_core`, `lumex_state_`, ...), поэтому строки `core`, `traits`, `state_` допустимы. Проверка читает члены самих классов (поиск идентификатора в классе, который наследует члены и класс с одним этим именем, неоднозначен), поэтому новый член проверяется без правки списка.
-- **События:** `client.on<Row> (handler)` с `void (значение const &)`, `unsubscribe`, `on_unknown`; кадр, который не разбирается, попадает в лог и отбрасывается. Строка с видом ответа и строка с `reply_row<R>` событий не дают и не компилируются. Остальное (перепады, состояние связи, генератор keepalive, сценарии) через `client.engine ()`. Подписчик `on<Row>` слоя-основы на строку, которую найденный слой заменил (тот же идентификатор, другая раскладка), ничего не слышит, и в лог (`warning`) это попадает один раз на подписчика, а не с каждым кадром.
-- **Время жизни.** Каждый член можно вызывать из любого потока. Клиент не копируется и не перемещается; его можно уничтожить внутри его обработчика и при вызовах в полете (они закончатся с `cancelled`). Обработчик, который владеет клиентом, это цикл до `close ()` или конца `io_context`, которые его разрывают.
+- The synchronous result is `call_result_t<Row>`, an expected reply or `call_error_t<Row>`. Check it before reading the decoded field, layout, other-row report, acknowledgement, completion or echo. A field outside the permitted domain can fail with `invalid_value`. Use another thread to service the executor. Synchronous calls from its own thread return `would_deadlock`.
+- Asynchronous calls deliver one completion through the associated executor. An ordinary callback receives an error code and the reply. For `ack_nak`, a callback can also accept the typed negative payload. On a synchronous `protocol_errc::nak`, inspect the error's `nak ()`. Code using only a plain `std::error_code` loses the typed detail.
+- Timeouts and retries on a row override layer defaults. A caller deadline can limit the entire wait. Use `extra_retries` only when repeating the command is appropriate.
+- A dangerous row requires `confirm`. Use `X_AS` to separate a specification name from the generated C++ method identifier. For example, `X_AS (SHUT, "close", ...)` keeps `client.close ()` available for shutdown. Avoid reserved names, duplicate keys and implementation prefixes.
+- Subscribe with `client.on<Row> (handler)`. Check `on_unknown` for unsupported messages and unsubscribe when done. Inspect `client.engine ()` for lower-level events and statistics.
+- A client is movable and noncopyable. Move assignment closes the receiving client's previous dialogue. A default or moved-from client has no engine. Calls on rows complete with `cancelled`, identification is unsupported, statistics are zero and closing is harmless. Use `engine ()` and `get_strand ()` only while the client owns a dialogue.
 
-Клиент можно передать (`client<P>` перемещается, но не копируется): так его отдает `connect<P>`. Клиент, из которого переложили, и клиент по умолчанию пусты: строки отвечают `cancelled` (асинхронные не внутри вызова), `identify ()` и `identity ()` отвечают `not_supported`, `session_statistics ()` и `statistics ()` нулевые, `cancel ()` и `close ()` ничего не делают; `engine ()` и `get_strand ()` требуют клиента с диалогом. Присваивание закрывает диалог, который был у приемника.
+### Connect from an endpoint
 
-### Подключение одной строкой
-
-`protocol::connect<P> (executor или io_runner &, endpoint, options)` (`protocol/client/LumexConnect.hpp`) делает клиента из адреса: транспорт точки, открытие в пределах `open_deadline`, провод таблицы, клиент и опознание. Возвращает `expected<client<P>, std::error_code>`; клиент не отдается недоделанным, ошибка открытия, опознания или прибор не из таблицы это ошибка подключения.
+`protocol::connect<P>` takes an executor or runner, an endpoint and options. It opens the transport, constructs the frame link and identifies the peer when configured. Inspect the returned `expected<client<P>, std::error_code>` before use.
 
 ```cpp
 auto lamp = pr::connect<lamp_text> (runner, pr::tcp ("192.0.2.10", 5000));
-auto port = pr::connect<lamp_text> (runner, pr::serial ("/dev/ttyUSB0", settings));
+auto serial_lamp = pr::connect<lamp_text> (runner, pr::serial ("/dev/ttyUSB0", settings));
 auto usb = pr::connect<lamp_text> (runner, pr::serial_usb ("16E0", "0001", "SN1"));
 
 pr::connect_options_t options = pr::connect_options_for<lamp_text> ();
-options.reconnect = true;                              // сессия под клиентом, ее держит клиент
+options.reconnect = true;  // The client owns the session.
 auto steady = pr::connect<lamp_text> (runner, pr::tcp (host, port), options);
 
 pr::async_connect<lamp_text> (executor, pr::tcp (host, port), options,
                               [] (std::error_code error, pr::client<lamp_text> lamp) { /* ... */ });
 ```
 
-- **Точка** `endpoint_t` строится помощниками `tcp`, `udp`, `serial`, `serial_usb` (порт по USB-личности адаптера ищется при каждом открытии), `hid` (с `LUMEX_TRANSPORT_WITH_HID`), `stream_factory` и `message_factory` (свой транспорт, заглушки). Адрес одного узла лежит в `network`; `tcp ()` и `udp ()` кладут тот же `host` и `port` и в `endpoint_t::tcp` / `udp` (опции потока), а при создании потока берется `network`. `discovery_candidate_t` прежнее имя того же типа.
-- **Параметры** `connect_options_t`: `client` (то, что говорит таблица, `connect_options_for<P> ()`), `open_deadline` (3000 мс на первое открытие; 0: без предела), `identify` (по умолчанию включено; опознание идет, только если таблица называет, как читать ответ: `identify_with<Row, Reader>` с читателем или `identity_of_t<P>`), `reconnect` (по умолчанию выключено: неудача открытия сообщается сразу, потерянная связь остается потерянной), `session` (политика, имя, часы сессии), `framing` и `out_of_band_pause`. Часы дедлайна открытия и таймеры опознания это `client.dialogue.timers`.
-- **Переподключение.** С `reconnect` клиент стоит на `stream_session` или `message_session`, которую держит сам: объявлять сессию раньше клиента не нужно, ее счетчики в `client.session_statistics ()`. Первое открытие ограничено `open_deadline`, как без сессии: не открылось в срок, подключение сдается (`timeout`) и закрывает сессию. Внеполосная последовательность провода (если она есть) пишется после каждого открытия, также после каждого переподключения, до проверки прибора (так прибор, у которого пропало питание или который перечислился заново, переключается снова), а `out_of_band_pause` выдерживается по часам диалога (`client.dialogue.timers`). Для этого у сессии есть шаг после открытия: `stream_session` и `message_session` принимают четвертым аргументом конструктора `after_open (транспорт, done)`; ошибка записи это неудачное открытие этого круга, с обычной задержкой и `max_attempts`, а `open_timeout` покрывает открытие и шаг вместе. Поиск приборов пишет последовательность один раз на пробу, как раньше.
-- **Синхронный `connect`** ждет в потоке вызывающего, executor обслуживает другой поток; на потоке executor он сразу возвращает `would_deadlock`. Остановленный `io_context` (также остановка `io_runner` во время ожидания) заканчивает ожидание с `cancelled`, как у синхронных вызовов клиента. **`async_connect`** завершается ровно один раз, никогда внутри вызова, на связанном executor обработчика, в любом стиле токена (колбэк, `use_future`, `deferred`, `yield_context`, `use_awaitable`) и работу на нем не держит; токен получает `void (std::error_code, client<P>)`, при ошибке пустой клиент. Сигнал `terminal`, `partial` или `total` на слоте обработчика заканчивает открытие или опознание с `cancelled`. Провод можно задать явно: `connect<P, Wire>` и `async_connect<P, Wire>` (так же `async_discover<P, Wire>`). Явный `Wire` это класс со статическими `link (endpoint_t const &, stream::byte_stream)` и/или `link (endpoint_t const &, datagram::message_transport)` (после транспорта может стоять `framed::framed_options_t const &`) и необязательным `out_of_band (endpoint_t const &)`; структура провода таблицы или кодек `core/framing`, переданные как `Wire`, получают ссылки сами, любой другой тип без `link` не компилируется ("Wire has no link for a stream or messages"). Точка вида, для которого у провода нет ссылки, заканчивается `not_supported`, а в лог идет предупреждение с причиной (`transport.connect`, `transport.discovery`).
+Choose `tcp`, `udp`, `serial`, `serial_usb`, `hid` where supported, or a `stream_factory` or `message_factory` endpoint. Use the USB selector when the OS port name can change. Start from `connect_options_for<P> ()`. The first `open_deadline` defaults to 3000 ms. Zero removes that limit. Identification defaults to enabled when the table supplies an identity reader. Reconnection defaults to disabled. Set `session`, `framing`, `out_of_band_pause` and `client.dialogue.timers` as needed.
 
-### Слои и identify ()
+Use `async_connect` from an executor thread. A synchronous connect there can return `would_deadlock`. The asynchronous completion carries an error code and a movable client. For a custom wire, pass a type to `connect<P, Wire>` or `async_connect<P, Wire>` that can construct the link for the selected transport. An unsupported combination fails with `not_supported`. Inspect `transport.connect` diagnostics if open succeeds but framing or identification fails.
 
-Клиент типизирован одним слоем. Опция протокола `layer_set<L...>` называет слои, на которых может говорить прибор, `identify_with<Row, Reader>` строку, которая это сообщает, и в `Reader` как читать ее ответ (без читателя это специализация `identity_of_t<P>` для слоя или его базы, подсказка для таблицы, которую не поправить):
+### Layers and identification
+
+Define an identification row with `identify_with` and the accepted layers with `layer_set`. Supply an `identity_of_t<P>` specialization or a reader alongside the row.
 
 ```cpp
-struct mixer_v1; struct mixer_v2;                                   // таблица идет после заголовка
+struct mixer_v1; struct mixer_v2;  // The table follows the header.
 struct mixer_header
 {
   using lumex_vocabulary = dialogue::vocabulary_t;
@@ -626,49 +586,43 @@ template <> struct pr::identity_of_t<mixer>
   read (pr::reply_of<mixer::INFO_t> const &reply, pr::identity_t &identity)
   {
     identity.firmware = field::get<1> (reply);
-    identity.layer = field::get<2> (reply) == 2 ? "mixer_v2" : "mixer_v1";   // protocol_name () слоя
-    identity.values.push_back ({ "form", field::get<3> (reply) });           // для union_by_context_
+    identity.layer = field::get<2> (reply) == 2 ? "mixer_v2" : "mixer_v1";  // Match the layer's protocol_name().
+    identity.values.push_back ({ "form", field::get<3> (reply) });  // For union_by_context_.
     return std::error_code ();
   }
 };
 
-pr::identity_result_t who = client.identify ();                     // или async_identify (token)
-client.as<mixer_v2> ().ONLY_V2 (std::uint8_t (1), token);           // строка другого слоя
+pr::identity_result_t who = client.identify ();  // Or async_identify (token).
+client.as<mixer_v2> ().ONLY_V2 (std::uint8_t (1), token);  // A method from the second layer.
 ```
 
-Читатель рядом со строкой, которую он читает, вместо специализации в чужом пространстве имен (шаблон по `Reply`, поэтому его можно написать до таблицы):
+A reader templated on the reply type can be declared before the table.
 
 ```cpp
 struct mixer_identity_t
 {
   template <typename Reply>
-  static std::error_code read (Reply const &info, pr::identity_t &identity);   // как identity_of_t<mixer>::read
+  static std::error_code read (Reply const &info, pr::identity_t &identity);  // Same contract as identity_of_t<mixer>::read.
 };
-// в заголовке: dialogue::identify_with<typename P::INFO_t, mixer_identity_t>
+// In the header use dialogue::identify_with<typename P::INFO_t, mixer_identity_t>.
 ```
 
-Слой с заголовком, который называет свои опции, называет и свой читатель; слой, который наследует опции, наследует читатель. Читатель сильнее `identity_of_t<P>` той же таблицы; `read`, который не принимает ответ строки и `identity_t &` или не возвращает `std::error_code`, не компилируется, с сообщением.
+`identify ()` updates model, firmware, layer and named values in the session. An inherited layer keeps its parent's reader unless it supplies its own options. Inspect the selected layer and use `client.template as<L> ()` for its methods. A row missing from the active layer, replaced by another row, or unavailable for the known model or firmware gives `not_supported`. The same applies to a layer view whose identity check has yet to succeed.
 
-- `identify ()` заполняет сессию (модель, прошивка, слой, именованные значения; остальные значения сессии сохраняются) и выбирает названный слой: кадры, логи, события, возможности таблицы и декодеры дальше следуют ему; из опций `max_in_flight`, таймаут и повторы по умолчанию и `late_reply_window_ms` следуют слою, только если равны тому, что дает используемый слой (значение, измененное приложением, остается; опции `client_options_t ()` ничего от таблицы не содержат, поэтому остаются те, что отличаются от значений слоя). Слой, который ничего не говорит об этих значениях, дает значения библиотеки (один обмен в полете, 1000 мс, без повторов, без окна), как для нового клиента над ним. Обработчик `async_identify` видит уже новую сессию и слой. Прибор, который не назвал слой из набора, дает `not_supported` (то, что он сказал, есть в `identity_t`), и ничего не меняется; при другой ошибке тоже. Без `layer_set` слоем считается сам `P`.
-- После этого метод `P`, чьей строки нет в найденном слое (она чужая или слой ее заменил) или нет в прошивке и модели сессии, отвечает `not_supported` и ничего не отправляет. До `identify ()` доступны все строки `P`.
-- `client.template as<L> ()` дает строки слоя `L` и отвечает `not_supported`, пока `identify ()` не нашел `L` или производный от него слой; слой, который не относится к клиенту (не его слой, не из набора и не база кого-то из них), не компилируется.
-- `client.session ()` возвращает копию; `set_session` заменяет сессию (слой остается) для того, что приложение знает о приборе само. Запрос кодируется, а ответ декодируется с сессией этого момента.
-- Кодек принадлежит ссылке, которую клиент получил: слой с другой проводной формой требует клиента над своей ссылкой, один шаблон работает с обоими (`client<j_text>` над потоком, `client<j_hid>` над датаграммами).
+`session ()` returns a copy. Use `set_session` for additional application knowledge. Layer selection changes the active index and dialogue features. The frame link retains its codec. If the wire changes, construct a client over a compatible link.
 
-На движке выбор слоя делает `dialogue_engine::select_layer (index, features)`: то, что уже идет, следует за идентификатором строки (обмены в очереди и в полете, подписчики, сценарии, ожидаемые поздние ответы); обмен строки, которой в слое нет, заканчивается с `not_supported`, подписчик такой строки молчит, пока слой снова ее не получит. Возможности становятся возможностями слоя (keepalive, watchdog, ограничения частоты, состояние, перепады); `max_in_flight`, таймаут и повторы по умолчанию и `late_reply_window_ms` следуют за слоем, только если приложение их не задавало: значение, которое отличается от того, что дает используемый слой, задано приложением и остается, равное ему берет значение нового слоя (в том числе число, которое приложение задало, совпавшее с таблицей, считается незаданным); слой без таймаута по умолчанию дает 1000 мс, как новый диалог над ним, а не таймаут, с которым создан диалог. Строка, которая есть в обоих слоях, сохраняет время последнего кадра и запроса, а поток остается под наблюдением. Генератор keepalive остается, только если строка keepalive не сменила идентификатор. `exchange_t::row_policy` включает для обмена таймаут и повторы строки поверх значений диалога, как у запросов самого движка.
+### Reconnection
 
-### Переподключение
-
-Клиент над ссылкой, которая подключается сама (кадровый адаптер над `as_byte_stream ()` или `as_message_transport ()`), знает прибор только через соединение, на котором его опознал.
+Let the client own the reconnecting session by enabling the connection option.
 
 ```cpp
 pr::connect_options_t options = pr::connect_options_for<mixer> ();
-options.reconnect = true;                                           // сессия под клиентом, ее держит клиент
+options.reconnect = true;  // The client owns the session.
 auto client = pr::connect<mixer> (runner, pr::serial_usb ("16E0", "0001"), options);
 client->on_reconnect ([] (std::error_code const &error, pr::identity_t const &who) { /* ... */ });
 ```
 
-То же вручную, для своей ссылки (сессию объявляют раньше клиента, она живет дольше него):
+For a custom link, declare the session before the client so it outlives the borrowed view.
 
 ```cpp
 ss::stream_session link (runner.get_executor (), ss::make_serial_factory (selector), options);
@@ -679,33 +633,27 @@ client.on_reconnect ([] (std::error_code const &error, pr::identity_t const &who
 client.identify ();
 ```
 
-Вид временной сессии (`as_byte_stream ()` и `as_message_transport ()` на rvalue) не компилируется: он закрыл бы сессию сразу. Два вида одной сессии под двумя адаптерами не охраняются: оба читают один поток, и кадры делятся между ними.
+1. Link loss clears the checked identity, model, firmware and layer. Named session values survive. New requests during recovery receive `link_lost`.
+2. In-flight idempotent requests can return to the queue and restart their attempt count. A dangerous request never repeats automatically, even if marked idempotent. Other active requests and scenarios finish with `link_lost`. Queued requests can wait for recovery.
+3. `dialogue_options_t::reconnect_wait_ms` bounds that wait from the first loss for each exchange. The default is 30000 ms and zero ends the wait immediately. Further disconnects cannot renew this budget. Closing the session or exhausting its retry policy ends pending recovery.
+4. On a new connection, identify the device before restoring enabled streams and advancing the queue. The same model, firmware, serial and layer permit waiting traffic to resume. A different device replaces the identity, ends old waiting calls with `link_lost` and starts without the previous streams. Check the identity even when `on_reconnect` reports success. Explicitly disable unwanted restored streams in that callback.
+5. An identification timeout or exhausted retries can trigger another attempt. Reject an incompatible connection using the session policy. Without a usable argument-free identity request and reader, the client assumes the same peer and cannot verify its identity. In that case `identity ()` is unsupported and the callback receives an empty identity.
 
-- **Потеря связи.** `session ()` теряет модель, прошивку и слой (именованные значения остаются), `identity ()`, вызовы через `as<L> ()` и методы `P` отвечают `link_lost` и ничего не посылают. Забываются последнее известное состояние, наблюдение за потоками и уровни, ожидаемые поздние ответы и открытое окно поздних ответов `by_order`: ответ старого соединения не придет по новому, поэтому запрос не задерживается, а свежий кадр не отбрасывается как поздний.
-- **Что идет в этот момент.** Обмен строки `idempotent` в полете, на любой попытке, возвращается в начало очереди и считает попытки заново; строка `dangerous` сама никогда не отправляется повторно, даже будучи `idempotent`; любой другой обмен в полете заканчивается `link_lost`. Обмен в очереди остается в очереди. Сценарий заканчивается `link_lost` на своем шаге, также `expect` и `wait_state` со временем 0: прибор забыл предыдущие шаги. Новый вызов сразу получает `link_lost`.
-- **Сколько это ждет.** Все, что пережило потерю, ждет не дольше `dialogue_options_t::reconnect_wait_ms` от первой потери этого обмена (по умолчанию 30000, 0: заканчивается сразу) и получает `link_lost` тогда или сразу, как только сессия закрыта или `faulted`. Срок один на обмен и не начинается заново: обмен `idempotent` посылается заново после потери, только пока от его первой потери прошло меньше `reconnect_wait_ms`, затем он кончается `link_lost` при следующей потере, также когда связь рвется чаще тайм-аута обмена и ни одна попытка не успевает кончиться; обмен в очереди, который ждет места через несколько потерь, ограничен так же. Обмен, начатый после восстановления, считает срок от своей первой потери.
-- **Новое соединение.** `reconnects` считает его (первое открытие не считается). Сначала повторяется `identify ()`, затем строки, которые включили потоки (`enables_stream`), посылаются снова как были: поток, который приложение выключило своей строкой, вернется, выключите его в `on_reconnect`. Только потом двигается очередь и принимаются вызовы. Сторожевой таймер разрывает соединение, а не закрывает его; сигнал keepalive не идет, пока прибор не проверен.
-- **Тот же прибор** (те же модель, прошивка, серийный номер и слой): то, что ждало, уходит. **Другой прибор:** новая личность действует сразу, как после `identify ()`, нашедшего его; то, что ждало, получает `link_lost`, потоки не включаются; `on_reconnect` получает новую личность и пустую ошибку.
-- **`identify ()` не удался.** Таймаут или `retries_exhausted` разрывает соединение, и сессия подключается снова по своей политике. Разорванное так соединение для сессии неудавшаяся попытка, как открытие, которое не удалось (`reject_connection ()` вида сессии), что бы оно ни несло, даже ответ, который не разобрался: ожидание между попытками растет по `reconnect_policy_t`, пока проверка не пройдет, и `max_attempts` эти попытки считает (прибор, который открывается и молчит, не опрашивается каждые `initial_delay`, а после `max_attempts` сессия `faulted`). Соединение, которое проверку прошло и потеряно позже, начинает цикл заново, как раньше. Сторожевой таймер разрывает соединение другим вызовом, `drop_connection ()`: ссылка, получавшая данные, начинает новый цикл, молчавшая с открытия считается неудавшейся попыткой. Ссылка, которая проверку прошла и потом замолчала, начинает новый цикл с темпом сторожевого таймера, ожидание не растет. Прибор, который не называет слой из `layer_set` (или ответ не читается), оставляет ссылку открытой, а клиент непроверенным: `identity ()`, `as<L> ()` и методы отвечают `not_supported`, то, что ждало, получает `link_lost`, пока не придет новое соединение или `identify ()` приложения не найдет прибор.
-- **Таблица без `identify_with`** (или без читателя и `identity_of_t`, или строка с полями запроса) проверить не может: проверка проходит сразу, сессия остается, новое соединение считается тем же прибором, `identity ()` отвечает `not_supported`, `on_reconnect` получает пустую личность.
-- **`on_reconnect`** вызывается на strand, никогда внутри вызова клиента, в конце каждого восстановления; пустая ошибка значит, что вызовы снова принимаются. Обработчик может уничтожить клиента; обработчик, владеющий клиентом, это цикл до `close ()` или конца `io_context`; заменяемый обработчик уничтожается вне блокировок. `cancel ()` во время восстановления начинает его снова, `close ()` закрывает и сессию.
-- **Ссылка своя.** Реализация `frame_link_impl` говорит о себе через `reconnects ()`, `watch_connection ()` и `drop_connection ()`; `reject_connection ()` (неудавшаяся проверка) по умолчанию зовет `drop_connection ()`, так что ссылка с одним `drop_connection ()` работает как прежде. Движок без клиента настраивается через `dialogue_options_t::reconnect` (`reconnect_steps_t`: `forget`, `check`), обмен с `exchange_t::before_check` проходит, пока прибор не проверен, `dialogue_engine::device_checked ()` открывает ссылку после неудавшейся проверки. `check` получает `reconnect_done_t` (ошибка и `same_device`): ее зовут один раз из любого потока, повторный вызов ничего не меняет, вызов внутри `check` допустим.
+The initial open does not count as a reconnect. Compare `session_statistics ()` with the dialogue counters. A custom `frame_link_impl` can provide `reconnects ()`, `watch_connection ()`, `drop_connection ()` and `reject_connection ()`. Review the checks and hooks in `reconnect_steps_t` before overriding the default sequence.
 
-Пример: `lumex/examples/protocol/example_protocol_reconnect.cpp` (часть 1): сброс соединения при запросе в полете, повторное `identify ()`, `on_reconnect` с моделью прибора, `link_lost` для `START` и повтор `STATUS` (`idempotent`), который прибор видит дважды.
+## Device discovery
 
-## Поиск приборов
-
-`protocol::async_discover<P, Wire> (executor, candidates, options, token)` (`protocol/discovery/LumexDiscover.hpp`) проверяет кандидатов (`endpoint_t`, строятся помощниками `tcp`, `udp`, `serial`, `serial_usb`, `hid`, `stream_factory`, `message_factory`): последовательные порты, HID, сетевые адреса, свои фабрики. Для каждого он открывает транспорт, пишет внеполосную последовательность провода (если она есть), ставит ссылку провода и выполняет опознание таблицы (`identify_with`, `identity_of_t`, `layer_set`). `Wire` по умолчанию это провод таблицы (`wire_of_t<P>`). Одновременно идет не больше `discovery_options_t::parallel` проб, на всю пробу `per_candidate`.
+Use `protocol::async_discover<P, Wire>` with an explicit list of known candidate endpoints and a table that can identify the device. Set `discovery_options_t::parallel` and `per_candidate` to bound concurrency and time. Inject a virtual timer source for offline checks.
 
 ```cpp
 std::vector<pr::endpoint_t> candidates;
 candidates.push_back (pr::serial ("/dev/ttyUSB0"));
 candidates.push_back (pr::tcp ("10.0.0.5", 5000));
-pr::async_discover<mixer> (                              // провод таблицы
+pr::async_discover<mixer> (  // Use the table wire.
     runner.get_executor (), candidates, pr::discovery_options_t (),
     [] (std::error_code error, std::vector<pr::discovery_result_t> results) { /* ... */ });
 
-struct my_wire_t                                         // или свой провод, если слой говорит на нескольких
+struct my_wire_t  // Override it for another wire.
 {
   static pr::frame_link
   link (pr::endpoint_t const &, tr::stream::byte_stream opened)
@@ -716,123 +664,140 @@ struct my_wire_t                                         // или свой пр
 pr::async_discover<mixer, my_wire_t> (runner.get_executor (), candidates, pr::discovery_options_t (), handler);
 ```
 
-- **Результат** на каждого кандидата, в их порядке: `found`, `identity` (модель, прошивка, серийный номер, слой таблицы) или причина `reason`: `discovery_errc::open_timeout` (не открылся вовремя), `busy` (занят: `EBUSY`, на Windows также отказ в доступе к COM-порту), `no_response` (открылся и молчит, либо связь пропала в ожидании), `wrong_device` (ответил, но не прибор этой таблицы; `identity` содержит то, что он сказал). Другая ошибка фабрики, открытия или провода передается как есть. Категория `lumex.discovery`.
-- **Провод** `Wire` (по умолчанию провод таблицы) говорит, как говорит кандидат: статический `link` для потока и, если нужно, для сообщений (`datagram::message_transport`); кандидат вида, для которого ссылки нет, получает `not_supported`. Необязательный статический `out_of_band (candidate)` возвращает байты, которые пишутся как есть после открытия и до кадров (прибор, который надо переключить на протокол); `out_of_band_pause` выдерживает паузу после них.
-- **Завершение** ровно одно, никогда внутри вызова, на связанном executor обработчика, в любом стиле токена (колбэк, `use_future`, `deferred`, `yield_context`, `use_awaitable`). Без ошибки, когда все пробы закончились; `cancelled`, если сигнал на слоте обработчика закончил поиск (незаконченные пробы получают причину `cancelled`). Поиск это операция, а не объект: закрывать нечего, заканчивается он отменой; при уничтожении `io_context` обработчик уничтожается без вызова. Проба не шлет ничего, кроме опознания: ни keepalive, ни строк потоков.
-- **Время.** `discovery_options_t::timers` (тестам `testing::virtual_clock`).
+Results follow input order. Each candidate has an identity on success or a reason. `discovery_errc::open_timeout` means open exceeded its budget, `busy` includes a busy port, `no_response` covers silence or a lost link, and `wrong_device` preserves information about the peer that replied. Other factory and wire failures retain their codes. An overall successful completion means the probes finished. Inspect each individual result. Cancellation completes through the associated executor. The second part of `example_protocol_reconnect.cpp` demonstrates loopback candidates and failures.
 
-Пример: `lumex/examples/protocol/example_protocol_reconnect.cpp` (часть 2): пять адресов loopback, причины `wrong_device` и `no_response` и ошибка системы для закрытого порта.
+## Serial, TCP and UDP
 
-## Транспорты
+| Transport | Behavior to check |
+| --- | --- |
+| Serial | Bound open with `open_deadline`. Windows uses a worker and `CancelSynchronousIo`. POSIX opens with `O_NONBLOCK`. Check `serial_settings_t` against platform support when a setting returns `std::errc::not_supported`. |
+| TCP | Opening includes resolution and connection. Configure `no_delay` (on by default) and `keep_alive`. Handle cancellation during open as well as during traffic. |
+| UDP | The socket talks to one peer. One send or receive corresponds to one datagram. A payload beyond `max_datagram_size` is truncated with a warning. A nonzero outgoing report ID gives `std::errc::invalid_argument`. |
 
-- **Последовательный порт.** Открытие ограничено дедлайном `open_deadline` (рабочий поток с `CancelSynchronousIo` в Windows, `O_NONBLOCK` в POSIX), поэтому отсутствующий Bluetooth-порт не подвешивает вызов. Настройки `serial_settings_t` (скорость, биты данных, четность, стоповые биты, управление потоком); значение, которое платформа не умеет (четность mark/space, 1,5 стоповых бита вне Windows), дает `std::errc::not_supported`.
-- **TCP.** Разрешение имени и подключение; `no_delay` (по умолчанию включен) и `keep_alive`. Отмена или закрытие во время открытия завершают его сразу, даже если имя еще разрешается.
-- **UDP.** Сокет, подключенный к одному адресату: один прием возвращает одну датаграмму, одна отправка пишет одну. Датаграмма длиннее `max_datagram_size` обрезается до этого размера на всех платформах (с предупреждением в логе). Отправка сообщения с ненулевым `report_id` дает `std::errc::invalid_argument`.
+## USB HID
 
-## HID
-
-`hid::make_hid_device (executor, hid_options_t)` (опция `LUMEX_TRANSPORT_WITH_HID`, заголовок `hid/LumexHidDevice.hpp`, входит в `LumexTransport`) дает USB HID-устройство как `datagram::message_transport` (`hid::hid_device`) поверх поставляемого hidapi 0.16.0: одно сообщение - один отчет.
+With `LUMEX_TRANSPORT_WITH_HID` use `hid::make_hid_device` to obtain a message transport. Confirm the intended device, collection and report layout before any physical write. The IDs below are illustrative.
 
 ```cpp
 namespace hid = tr::hid;
 
-hid::hid_runtime runtime;                    // в main: потоки HID присоединяются до выхода из main
+hid::hid_runtime runtime;  // Declare in main to join HID workers before exit.
 hid::hid_options_t options;
-options.vendor_id = 0x1234;                  // или options.path из enumerate_hid_devices
+options.vendor_id = 0x1234;  // Or use options.path from enumerate_hid_devices.
 options.product_id = 0x5678;
 hid::hid_device device = hid::make_hid_device (runner.get_executor (), options);
 device.open (tr::deadline_t (2000));
 
 tr::datagram::message_t request;
-request.report_id = 1;                       // выходной отчет 1; 0 у устройства без номеров
-request.payload = { 0x01, 0x02 };            // дополняется нулями до размера отчета
+request.report_id = 1;  // Use zero for unnumbered reports.
+request.payload = { 0x01, 0x02 };  // The adapter pads to the declared size.
 device.send (request, tr::deadline_t (500));
 tr::datagram::message_result_t reply = device.receive (tr::deadline_t (500));
 ```
 
-- **Поиск.** `hid::enumerate_hid_devices (hid_filter_t)` перечисляет устройства по VID, PID, серийному номеру и пути (пустое или нулевое поле подходит всем) и не открывает их для работы, поэтому в списке есть и устройства без прав доступа. В Windows hidapi при перечислении открывает каждый интерфейс с нулевым доступом, чтобы прочитать атрибуты и строки, а само перечисление идет под тем же мьютексом процесса, что и `hid_open_path`, поэтому вызов может ждать медленное открытие другого устройства. В Linux и macOS hidapi дает по записи на каждую верхнеуровневую usage, все с одним путем. `hid_options_t::path` открывает конкретный путь; без пути открывается первое устройство, подходящее по VID, PID и серийному номеру, а если такого нет, открытие завершается с `std::errc::no_such_device`.
-- **Дескриптор и номер отчета.** При открытии транспорт читает report descriptor (`hid_get_report_descriptor`) и разбирает его (`hid::analyze_report_descriptor`, с размерами по номерам отчетов): нумерует ли устройство отчеты и каков размер каждого входного и выходного отчета. Дескриптор, который нельзя прочитать или разобрать, дает `bad_report_descriptor`; номер отчета никогда не угадывается. Разбор строгий: в дескрипторе с номерами отчет до первого `Report ID`, а также `Report ID` 0, `Pop` без `Push` и отчет больше 64 КиБ дают `bad_report_descriptor`. `message_t::report_id` явный в обе стороны: принятый отчет нумерующего устройства несет свой номер, отчет устройства без номеров приходит с 0; отправка называет выходной отчет, который у устройства есть, иначе `unknown_report_id` (у устройства без номеров есть только отчет 0). `hid::opened_report_layout (device)` показывает разбор открытого устройства.
-- **Селекторы и наблюдатель.** `hid::hid_selector_t` называет устройство тем, что оно есть, а не где оно: VID, PID, серийный номер (без учета регистра), номер интерфейса USB, usage page и usage верхней коллекции или путь (с путем остальное не смотрится). Нулевое или пустое поле подходит всем, селектор без полей не подходит никому, как и у последовательного. hidapi перечисляет по записи на интерфейс и коллекцию, поэтому интерфейс и usage page отличают части составного устройства. `hid::make_hid_factory (selector)` дает фабрику для `message_session`: устройство ищется при каждом открытии в рабочем потоке открытия (`hid_options_t::resolve_path`), сама фабрика ничего не перечисляет, а устройство, вернувшееся под другим путем, находится снова; если ничего не подошло, открытие завершается с `invalid_endpoint` (неудачная попытка, сессия повторяет по политике). `device_watcher` принимает HID-селекторы теми же `watch` и `watch_presence` (события `hid_device_event_t`). Устройство - это путь: несколько записей с одним путем (по usage) дают одно появление и один уход, в событии первая подошедшая запись, поэтому потребитель, открывающий устройство по появлению, открывает его один раз; внутри одного опроса уходы идут раньше появлений. Перечисление последовательных портов выполняется в каждом опросе, перечисление HID (`hid::default_hid_enumeration`) в том же опросе и только пока наблюдается хотя бы один HID-селектор; оно идет на strand наблюдателя и может ждать медленное открытие устройства (мьютекс hidapi). Сбой одного перечисления пропускает опрос только своих селекторов, `polls ()` считает опрос, если хотя бы одно перечисление вернулось. Перегрузки `watch` для HID есть только при `LUMEX_TRANSPORT_WITH_HID` (селектор живет в `hid/`, которая без HID не собирается и не ставится); конструктор и сам класс от опции не зависят. Устройство, вернувшееся под другим путем, - это уход старого пути и приход нового.
+### Pick a collection and check the reports
+
+Filter `hid::enumerate_hid_devices` by VID, PID, serial or path. Pass a chosen path in `hid_options_t::path`. An absent matching device can yield `std::errc::no_such_device`. Open reads the report descriptor. Inspect `hid::opened_report_layout (device)` or use `hid::analyze_report_descriptor` offline. A malformed descriptor or inconsistent Report ID declarations can yield `bad_report_descriptor`.
+
+Supply a report number separately in `message_t::report_id`. Use zero for an unnumbered device. A missing declared ID yields `unknown_report_id`. The outgoing payload is zero-padded to the output report length. An oversized payload returns `report_too_large` without sending. Incoming payloads omit the ID. Statistics count useful bytes without report IDs or output padding.
+
+A reconnecting `message_session` can use `hid::make_hid_factory` with a `hid_selector_t`. The opening worker resolves the current path. Choose a usage page for a composite device. The watcher can report presence to the session.
 
 ```cpp
 hid::hid_selector_t selector;
-selector.vendor_id = 0x1234;                 // синтетические ID
+selector.vendor_id = 0x1234;  // Illustrative IDs.
 selector.product_id = 0x5678;
-selector.usage_page = 0xFF00;                // нужная коллекция составного устройства
+selector.usage_page = 0xFF00;  // Pick a collection on a composite device.
 
 ss::message_session link (runner.get_executor (), hid::make_hid_factory (selector), options);
-ss::device_watcher watcher (runner.get_executor ());   // опрос раз в секунду
+ss::device_watcher watcher (runner.get_executor ());  // Poll once a second.
 watcher.watch_presence (selector, link.presence_sink ());
 watcher.watch (selector, [] (ss::hid_device_event_t const &event) { /* arrived / removed */ });
 ```
 
-- **Размеры.** Отправляемый отчет дополняется нулями до размера своего выходного отчета; полезный груз длиннее отчета дает `report_too_large`, и ничего не отправляется. Принятый `payload` - отчет без номера в том виде, в каком его прислало устройство.
-- **Потоки.** hidapi блокирует, поэтому у каждого открытого устройства есть поток чтения: он вызывает `hid_read_timeout` порциями по `read_slice` (100 мс) и передает каждый отчет на strand. Флаг остановки проверяется до и после каждой порции: `close ()` останавливает поток не позже чем через одну порцию, а отчет, пришедший после остановки, отбрасывается. Дескриптор hidapi закрывает только поток чтения после своего последнего чтения. Открытие и записи выполняются на небольшом блокирующем исполнителе (не больше двух потоков), по одной записи устройства за раз, поэтому strand никогда не блокируется. Запись и открытие, которые ждут свободный поток, завершаются по дедлайну синхронного вызова, `cancel ()` или `close ()` с `cancelled` и до hidapi не доходят. Открытие, которое уже вошло в hidapi (поиск устройства, `resolve_path`, `hid_open_path`, чтение дескриптора), заканчивается так же сразу, а его рабочий поток доходит до конца сам: открытый им дескриптор закрывается, читатель не запускается (или останавливается), устройство не меняется. У устройства не больше одного рабочего потока открытия: новое `open ()`, пока брошенное открытие того же устройства еще работает, ждет на strand (без задачи и без закрепления) и начинается, когда поздний результат брошенного придет; `cancel ()`, `close ()` и дедлайн синхронного `open` заканчивают ожидающее открытие сразу с `cancelled` (синхронный вызов возвращает `timeout`), и оно не начинается. Поэтому повторы открытия зависшего устройства не отнимают потоки исполнителя у других устройств. Поздний результат брошенного открытия отбрасывается по его токену. Запись, застрявшая внутри hidapi (драйвер не отвечает), занимает поток, и открытия и записи других устройств ждут за ней. Пока прием не ждет, отчеты копятся в очереди на `max_queued_reports` (256); при переполнении самый старый отбрасывается с предупреждением в логе.
-- **`hid_runtime`.** Потоки принадлежат общему для модуля `hid_runtime`. Каждое открытое устройство держит на нем ссылку, а поток обслуживания присоединяет закончившиеся потоки чтения, поэтому поток никогда не ждет сам себя: устройство, последняя ссылка на которое исчезла в его же потоке чтения, только ставит флаг остановки. `hid_runtime::shutdown (deadline)` закрывает все устройства и присоединяет все потоки; возвращает `false`, если дедлайн прошел раньше (например, запись застряла в драйвере) или вызов сделан из потока самого `hid_runtime`. Задачи, поставленные после команды завершения, рабочие потоки не берут (зависшая в драйвере задача не задержала бы присоединение): после присоединения `shutdown` сам запускает для них потоки. Вызовы из нескольких потоков (например, явный `shutdown` и деструктор объекта-владельца) выполняются по очереди, второй ждет первый в пределах своего дедлайна. Счетчик `stats ().open_devices` уменьшается, когда strand устройства выполнит закрытие, поэтому сразу после `shutdown` он может отставать. Объект-владелец `hid_runtime runtime;` в `main` делает то же при выходе из `main`, даже если устройство еще открыто. Без него при выходе из процесса оставшиеся потоки чтения получают флаг остановки во время статической деинициализации, после деструкторов статических объектов, созданных позже первого обращения к HID, и не присоединяются (после флага вызовов hidapi нет, потоки завершает ОС). Поэтому `io_runner` потребителя должен пережить открытые устройства, иначе программа вызывает `shutdown` раньше. `hid_exit` не вызывается никогда: в процессе может быть копия hidapi другой библиотеки.
-- **Отмена и ошибки.** Как у остальных транспортов: любой completion token, `cancel ()` и `close ()` из любого потока, отмена через слот обработчика, счетчики `statistics ()` (байты полезного груза без номера и дополнения). Запись, которая уже ушла в hidapi, завершается своим результатом (hidapi ее не отменяет; синхронная `send` с дедлайном ждет этот результат), запись в очереди завершается с `cancelled`. Так сделано намеренно: ответ `timeout` скрыл бы отчет, который мог дойти до устройства, и повтор мог бы отправить команду дважды. Время, которое запись может провести внутри hidapi, зависит от платформы: Windows (`write_timeout_ms`) 1000 мс; libusb (передача) 1000 мс; hidraw (Linux) определяется таймаутом драйвера ядра; macOS (`IOHIDDeviceSetReport`) без таймаута библиотеки. Синхронный `send` и `write_frame` над HID могут поэтому превысить дедлайн на это время (или навсегда, если драйвер завис). `cancel ()` во время открытия теперь заканчивает его с `cancelled` (раньше он открытие не затрагивал). Неудачное чтение останавливает поток чтения: ожидающий и все следующие приемы завершаются с `disconnected` до закрытия и нового открытия.
-- **Linux.** По умолчанию backend hidraw (нужен libudev, пакет `libudev-dev`); `LUMEX_HIDAPI_BACKEND=libusb` выбирает libusb-1.0. Если библиотека backend не найдена, `LUMEX_TRANSPORT_WITH_HID` по умолчанию выключена, а явное `ON` дает понятную ошибку конфигурации. Проверка hidraw на настоящих устройствах (с номерами отчетов и без них) еще не проведена.
+### I/O workers and teardown
 
-## Примеры
+A read worker per open device calls `hid_read_timeout` in `read_slice` intervals (100 ms by default) and posts reports to the strand. Set `max_queued_reports` to bound the queue. The worker checks for stop around each slice and discards a late report. Failed reads leave receives disconnected until close and reopen.
 
-В собранном пакете исходники примеров лежат в `share/examples/transport` вместе с `CMakeLists.txt`: `cmake -S <префикс>/share/examples/transport -B build -DLumexLib_DIR=<префикс>/lib/cmake/LumexLib` и `cmake --build build` собирают их против установленных библиотек (бинарных файлов примеров в пакете нет; подробнее в `lumex/examples/README.md`). Каталог `protocol` (примеры диалога) собирается так же.
+Cancel and close are safe from other threads. A queued write can be cancelled. A write already inside hidapi must return its actual result. Reporting a timeout at that point could cause an accidental duplicate write. A synchronous HID send or framed write may exceed the caller's deadline. Windows uses `write_timeout_ms` (1000 ms by default), libusb uses a transfer timeout, hidraw depends on the kernel driver, and macOS has no library timeout for `IOHIDDeviceSetReport`. A blocked driver can delay shutdown indefinitely.
 
-- `lumex/examples/transport/example_transport_sync.cpp`: синхронный обмен с эхо-сервером по TCP (или с последовательным портом, имя которого передано аргументом) и приемник лога.
-- `lumex/examples/transport/example_transport_async.cpp`: цепочка колбэков и закрытие потока из другого потока во время чтения.
-- `lumex/examples/transport/example_transport_framed.cpp`: `framed_stream` с кодеками SLIP и строк (`delimiter_codec`) поверх TCP с эхо-сервером на loopback; печатает кадры и счетчики кадрирования. Запускается без оборудования.
-- `lumex/examples/transport/example_transport_hid.cpp`: без аргумента перечисляет HID-интерфейсы машины и завершается с 0, даже если их нет; с `--count` печатает только их число (так его запускает CTest, чтобы строки устройств машины не попадали в лог); с аргументом `VVVV:PPPP[:serial]` (шестнадцатеричные) или путем открывает устройство через `hid_selector_t` и печатает раскладку отчетов из разбора дескриптора.
+Keep the runner alive through device teardown. Place `hid_runtime` in the application's main scope. Close devices, inspect `stats ().open_devices` and allow worker threads to finish. Check `hid_runtime::shutdown (deadline)` for an incomplete shutdown. The library avoids a process-wide `hid_exit` because other modules can use hidapi.
 
-Примеры сессий, датаграмм, статистики, отмены, корутин, лога, ошибок и клиента прибора (в CTest они идут как `examples.transport.*`; все запускаются без оборудования, root и сети, кроме loopback, серверы и приборы они поднимают сами или берут заглушки `testing/`):
+On Linux the hidraw backend needs libudev development files. Select libusb with `LUMEX_HIDAPI_BACKEND=libusb`. Without the required dependency HID defaults to off. Explicitly requesting it fails configuration with a dependency diagnostic. The [adapter tests](../../examples/transport/adapters.md) use virtual endpoints. Validate both numbered and unnumbered reports separately on approved hardware.
 
-- `example_transport_session.cpp`: `stream_session` по TCP: открытие с тайм-аутом, переходы `channel_state` (колбэк `on_state_change` и `async_wait_state_change` от снимка), переподключение после сброса соединения сервером, `not_open` для операции, начатой, пока связи нет, фабрика отсутствующего прибора (попытки, `reconnect_delay`, `faulted`, `start ()` для нового цикла), счетчики `session_statistics ()`, `close ()`, таблица `is_link_lost`; `framed_stream` над `as_byte_stream ()` сессии (половина строки старого соединения не склеивается с началом нового); задержки переподключения на `virtual_clock` (ни одного реального ожидания).
-- `example_transport_hotplug.cpp`: `serial_selector_t` (по VID, PID и серийному номеру, по пути, пустой селектор), `usb_identity`, `describe`, `find_serial_port`, `make_serial_factory` с поддельным перечислением портов, `device_watcher` (`watch`, `watch_presence`, `poll_now`) и `presence_sink ()` сессии: пропавший прибор останавливает попытки, вернувшийся открывает сессию сразу. Перечисление поддельное, портов машины пример не трогает.
-- `example_transport_datagram.cpp`: UDP как `message_transport` (одна отправка - одна датаграмма, тайм-аут, `async_receive` с `asio::use_future`, обрезка по `max_datagram_size`, `report_id` ненулевой дает `invalid_argument`), `message_session` с `make_udp_factory` и `framed_datagram<delimiter_codec>` (несколько кадров в датаграмме, неполная строка считается как `truncated`, `write_frame`).
-- `example_transport_statistics.cpp`: снимки `byte_stream::statistics ()` и `framed_stream::statistics ()` на заглушке: чтения, запись, тайм-аут, ошибки по `transport_errc` и системные, `write_all` кусками (одна запись, байты до ошибки), ошибки кадрирования, отброшенные кадры, `transport_statistics ()`, `reset_statistics ()`.
-- `example_transport_cancellation.cpp`: `asio::cancel_after` на одной операции (с колбэком и с `asio::use_future`), слот и сигнал отмены (терминальный сигнал отменяет все операции потока), `asio::deferred` (операция сейчас, токен потом), обработчик на executor программы с `executor_work_guard`, синхронный вызов на потоке executor (`would_deadlock`).
-- `example_transport_coroutines.cpp` (собирается как C++20): `asio::use_awaitable` и `co_spawn` на strand, чтение сессии против таймера через `||`, `asio::cancel_after` с `asio::as_tuple`, `asio::experimental::parallel_group`, ожидание смены состояния после сброса соединения. Без корутин у компилятора (GCC 8, MinGW 8.3: нет `ASIO_HAS_CO_AWAIT`) печатает об этом и завершается с 0.
-- `example_transport_log.cpp`: приемник лога программы, порог, фильтр компонентов, дамп байтов, свои записи через `LUMEX_TRANSPORT_LOG`; с `LUMEX_TRANSPORT_WITH_LOGGER` те же события в файле `LumexLogger` через `install_lumex_logger_sink ()`: порог транспорта `off` при выключенном логгере и следует за файлом-триггером, перечитывание по `lumex_logger_watch_timer`. Пример пишет свой файл-триггер и лог рядом с исполняемым файлом и убирает их; в CTest он идет под `RESOURCE_LOCK lumex_logger_trigger_file`, как тесты логгера.
-- `example_transport_errors.cpp`: значения `transport_errc` и их сравнение со стандартными условиями, `is_transport_error`, системная ошибка и `format_system_error`, отсутствующий порт, `permission_denied` для узла без доступа (временный файл с режимом 0; для root пропускается) с советом из записи лога, то, что приложение говорит пользователю на POSIX и в Windows (занятый порт), список портов с `serial_port_state::denied`, отказ в соединении TCP. Правила udev, которые чинят `permission_denied` насовсем: [`lumex/examples/transport/udev/README.md`](../../examples/transport/udev/README.md).
-- `example_transport_workflow.cpp`: клиент прибора, как его пишут в приложении: `stream_session` по TCP, построчный кодек `delimiter_codec` из `core/framing`, счетчики, лог транспорта; прибор сбрасывает соединение, клиент ждет переподключения и представляется заново (сессия ничего не отправляет повторно). Кодек клиент подает сам, чтобы показать, что делает адаптер; адаптер на `as_byte_stream ()` делает то же (см. `example_transport_session.cpp`).
+## Examples
 
-Примеры диалога лежат рядом с примерами протокола (`lumex/examples/protocol/`, в CTest `examples.protocol.*`; раздел "Протокол обмена" описывает каждый): `example_protocol_client.cpp`, `example_protocol_simulator.cpp`, `example_protocol_reconnect.cpp`, таблицу из описания в JSON и в XML показывают `example_protocol_json.cpp` и `example_protocol_xml.cpp`, а таблицы и поля показывают `example_protocol_fields.cpp` и `example_protocol_registry.cpp`.
+The installed source examples live under `share/examples/transport` when `LUMEX_INSTALL_EXAMPLES=ON`. Configure that directory with `cmake -S <prefix>/share/examples/transport -B build -DLumexLib_DIR=<prefix>/lib/cmake/LumexLib` and run `cmake --build build`. Check enabled library features before selecting an example. In the source tree see `lumex/examples/transport/`, `examples.transport.*` and `examples.protocol.*`.
 
-Примеры, которым нужны заглушки (`LUMEX_TRANSPORT_WITH_TESTING`), модуль `framing` (`LUMEX_TRANSPORT_WITH_FRAMING`) или `logger` (`LUMEX_TRANSPORT_WITH_LOGGER`), без них показывают сообщение и завершаются с 0 или пропускают соответствующий раздел.
-
-## Фаззинг
-
-С `LUMEX_BUILD_FUZZERS=ON` (Clang, `LUMEX_BUILD_TESTS`) собираются две цели libFuzzer (`lumex/tests/fuzz/transport/`): разбор дескриптора HID `fuzz.transport.hid_descriptor` и прием кадров диалогом `fuzz.transport.dialogue_receive`.
-
-`fuzz.transport.hid_descriptor`. Каждый вход - дескриптор; разбор не должен читать за его концом (AddressSanitizer) и обязан либо вернуть `bad_report_descriptor`, либо согласованную раскладку (номера отчетов строго по возрастанию, не больше 64 КиБ на отчет, функции `input_size`, `output_size`, `has_output`, `max_input_size` согласуются со списками, повторный разбор дает то же). Начальный корпус цель пишет сама из синтетических дескрипторов и их испорченных вариантов. CTest запускает ее на 30 секунд под меткой `fuzz` (`ctest -L fuzz`); найденное становится регрессионным тестом набора `transport.hid`.
-
-`fuzz.transport.dialogue_receive` (нужны модули `protocol` и `framing`): вход - сценарий для `dialogue_engine` поверх звена `frame_link_impl`, которым цель управляет сама, на виртуальных часах, с синтетической таблицей насоса из тестов диалога. Сценарий запускает обмены строк таблицы (все привязки ответа и виды ответа) со своими тайм-аутами и повторами, подает кадры (случайные байты или ключ строки и случайные байты), двигает часы, отменяет, подписывается на строки и обрывает чтение ошибкой звена. Проверяется: обработчик обмена вызывается ровно один раз и после прогона часов не остается ни одного не завершенного обмена; каждый принятый кадр учтен ровно в одном счетчике (`replies`, `late_replies`, `unknown_frames`, `events`, `unexpected_replies`); счетчики согласованы (`requests` равен числу записей в звено, `retries` не больше `requests`, `naks` не больше `replies`, `retries_exhausted` не больше числа обменов, подписчики слышат не больше учтенных событий). Используется только открытый интерфейс (`dialogue_engine`, `frame_link`, `frame_link_impl`, `exchange_t`, `reply_reader_of`). Начальный корпус цель пишет сама из сценариев синтетических обменов; файлов векторов нет.
-
-## Матрица
-
-`lumex/tests/applied/transport/matrix/` (бинарник `LumexTransportMatrixCxx11Tests`, только C++11, метка CTest `matrix`, в обычном прогоне) проверяет клиент, движок диалога, сессию и кодек против всех поведений симулятора. Ячейка - один слой тестовой таблицы прибора со своей формой на проводе, один транспорт и одно поведение: `transport.matrix.device_<буква>.<буква слоя>.<stream|datagram>.<поведение>.cxx11` (приборы и слои только буквами). Таблицы не называют кадрирования: матрица проверяет их раскладки поверх кодеков `core/framing`, которые связывает со слоем сама (`wire_of<P>`): SLIP с CRC-16 для двоичных слоев, текст с символом начала, контрольной суммой и CR, двоичный заголовок с CRC-32, Modbus RTU и COBS с CRC-16 на одном слое (I.b - таблица слоя I.a поверх COBS). Поток идет по заглушке потока, слой с отчетами по заглушке датаграмм с номером отчета, обе за сессией (`stream_session`, `message_session`), чтобы обрыв переподключался. Два слоя матрица собирает сама из строк таблиц: A.a - строки family_a с `identify_with` на запросе сведений о приборе (таблицы приборов его не называют), так что после каждого переподключения клиент проверяет прибор; L.b - путь чтения прибора L: запрос регистров с блоком состояния из l_replies в ответе, в одном слое (таблица держит запросы и ответы в двух слоях, и клиент l_requests ответа не читает), с сопоставлением по порядку и окном поздних ответов 500 мс.
-
-Ячейка на виртуальных часах выполняет сценарий из строк таблицы, какие у нее есть: запрос с ответом (идемпотентный, если есть), команду без ответа, опасную строку с `confirm`, строку с `accepted_in` в состоянии, где ее принимают (прибор E: состояние ставится и клиенту, и прибору), и окно потока в две виртуальные секунды; перед каждым шагом поведение ставится заново (`set_behavior`). Строке без своих `retries` клиент дает два повтора, а на слоях D.a (SLIP), K.a (текст), L.b (Modbus RTU) и M.b (заголовок) ни одного, так что ветка `timeout` проверяется для вызовов каждого из четырех кодеков (запрос I.b называет свои повторы). `frozen` и `partial_then_frozen` отвечают один раз и замирают: шаг с ответом вызывает строку дважды, первый вызов обязан пройти; окно потока замирает сразу (сообщения потока не ответы, которые считает заморозка). `cable_unplugged` вынимает кабель, пока вызов в полете. Сверх того: залп (`perfect`, `silent`, `flood`, ячейки без потоков): восемь вызовов сразу при границе очереди 4, три кончаются `queue_full`, `max_queued` ровно 4; строка `accepted_in` в чужом состоянии кончается `not_accepted_in_state` и не уходит на провод; на L.b в ячейке `slow_trickle` ответ приходит после тайм-аута, внутри окна, и считается поздним (`late_replies`); в ячейке `partial_then_frozen` потоковых слоев обрезанный ответ, затем обрыв: следующий вызов проходит с первой попытки без ошибки кадра (кусок старого соединения не приклеивается); в ячейке `oversized` каждый потоковый слой, и без ответов тоже, получает еще и вручную блок выше предела своего кодека (для Modbus RTU - ответ, объявляющий 255 байт регистров: кадр 260 байт при пределе 256; блок из одного значения байта Modbus читает как короткие кадры с неверной проверкой, и это проверяется отдельно).
-
-Класс исхода каждого шага сравнивается с `testing::expected_outcome` (`echo`: ошибка протокола или успех, и при успехе значение вызова равно эху запроса, прочитанному как ответ). Проверяются счетчики, которые поведение двигает (попытки и тайм-ауты, ошибки кадров, шум `flood` и `garbage` на каждом шаге, `frame_too_large`, повторные подключения, проверка прибора после переподключения на A.a), границы очередей (`max_queued` движка не выше 4, `queued_frames` адаптера не выше его границы 4 при каждом кадре), при `zero_read` число чтений (пустые чтения не крутятся), строки DEBUG у идеального прибора (равны `describe` индекса) и защита по реальному времени (5 с на ячейку). Набор `transport.matrix.threads.*` гоняет один потоковый и один датаграммный слой на `io_runner` из четырех потоков (для ThreadSanitizer). Для датаграмм нет ячеек `zero_read` (нет смысла) и `fragmented` (кусок кадра в датаграмме не кадр).
-
-Не проверяются строки спецификации: повторное включение потока после переподключения (строка включения a_stream несет поле, и `enables_stream` на ней таблица не примет, а ключ у нее тот же, что у строки потока family_a в обратном направлении, так что ни один индекс клиента не держит обе; потоки в матрице запускает симулятор, восстановление строк `enables_stream` проверяют тесты клиента); `link_lost` по сторожу молчания (ни одна таблица приборов не называет `watchdog_ms`); граница буфера кодека у `frozen` помимо предела кадра; память под `malicious` помимо ASan; поздний ответ `by_order` без окна (он засчитывается как неожиданный, задокументировано); вид ответа `dialogue_ack` (его нет в таблицах).
-
-Одна ячейка: `ctest -R '^transport\.matrix\.device_j\.a\.stream\.garbage\.'` или `LumexTransportMatrixCxx11Tests --gtest_filter=device_j.a.stream.garbage`. Бюджет: до 20 мс на ячейку в Debug, вся матрица до 10 с на GCC 13 Debug при `ctest -j8` (последовательно, `-j1`, около 40 с: в основном запуск процесса на каждую ячейку и ячейки на потоках, которые ждут реальное время), до 30 с с ASan+UBSan, набор `threads` до 60 с под TSan; единица трансляции на прибор до 60 с и 1,5 ГБ памяти при сборке на GCC 13. Матрицу собирают и гоняют только пакеты, которые меняют движок, клиент, симулятор, поведения, кодеки или таблицы приборов.
-
-Известные расхождения закреплены в `LumexTransportMatrixSupport.cpp` (`known_gap_t`): ячейка падает, когда расхождение исчезает или меняется. Осталось одно: эхо запроса Modbus RTU не кадр ответа для кодека ведущего (третий байт читается как число байт ответа), и вызов кончается тайм-аутом (L.b под `echo`). Шум перед кадром матрица проверяет как обычные ячейки: текстовый слой синхронизируется по символу начала (`rx_start` у `delimiter_codec`; J.a, K.a, M.a под `flood`, `garbage` и обрезанный ответ под `partial_then_frozen`), слой COBS пишет разделитель и перед кадром (`leading_delimiter`; I.b под `flood`, `garbage`, `malicious`), `header_codec` считает пропущенный шум как `noise` (M.b); во всех случаях вызов проходит, а шум виден в `errors` статистики кадров.
-
-Для быстрой проверки двух устройств и отдельного нагрузочного прогона см. [регрессии потока и датаграмм](../../examples/transport/matrix.md).
-
-## От обмена с прибором до регрессионного теста
-
-Для работы с примерами включите `LUMEX_TRANSPORT_WITH_TESTING`. В отдельном приложении пересоберите клиент и используйте заголовки и статическую библиотеку из одной сборки.
-
-| Задача | Пример |
+| Source | What to check |
 | --- | --- |
-| Записать обмен с одним устройством | [Автоматическое подключение](../../examples/transport/capture.md) и [разметка данных, ограничения и формат v1](../../examples/transport/record.md) |
-| Проверить файл и найти первую несовместимую операцию | [Проверка до воспроизведения](../../examples/transport/replay.md) |
-| Воспроизвести потерю подтверждения или результата одной команды | [Выбор фазы](../../examples/transport/faults.md), [граница тайм-аута](../../examples/transport/deadline.md) и [повторное открытие](../../examples/transport/reconnect.md) |
-| Оставить только соединения, без которых исчезает сбой | [Сокращение записи](../../examples/transport/reduction.md) |
-| Согласовать две записи с известной общей точкой отсчета | [Два устройства на виртуальных часах](../../examples/transport/paired-replay.md) |
-| Найти команды без проверок и описать поведение устройства | [Покрытие команд](../../examples/transport/coverage.md) и [модель операции](../../examples/transport/operation.md) |
-| Сравнить наблюдения с двух версий устройства | [Исходные условия](../../examples/transport/profiles.md) и [допустимые различия](../../examples/transport/revision-comparison.md) |
+| `example_transport_sync.cpp` | TCP echo and optional serial I/O with deadlines |
+| `example_transport_async.cpp` | Chained callbacks and closing a read from another thread |
+| `example_transport_framed.cpp` | SLIP and delimiter frames over TCP |
+| `example_transport_hid.cpp` | Local HID enumeration and explicitly selected interfaces |
+| `example_transport_session.cpp` | Session states, retry policy, exhausted attempts, restart and statistics |
+| `example_transport_hotplug.cpp` | Serial selectors, adapter identity and simulated presence events |
+| `example_transport_datagram.cpp` | UDP boundaries, truncation and framed messages |
+| `example_transport_statistics.cpp` | Per-transport and per-frame counters with mocks |
+| `example_transport_cancellation.cpp` | Slot cancellation, deferred operations, guards and deadlock detection |
+| `example_transport_coroutines.cpp` | C++20 awaitables, grouped operations and timers when `ASIO_HAS_CO_AWAIT` is available |
+| `example_transport_log.cpp` | Component filters, dumps, sinks and the optional logger watcher |
+| `example_transport_errors.cpp` | Transport codes, system errors and permission diagnostics |
+| `example_transport_workflow.cpp` | An application client over a reconnecting, line-oriented TCP session |
 
-Запись по умолчанию содержит метаданные. Для точного повтора нужны все переданные байты. Если их нельзя сохранять, воспроизведите последовательность на синтетических данных. Результат такого теста характеризует поведение клиента и модели. Для вывода о прошивке нужны отдельные наблюдения на оборудовании.
+## Fuzz tests
+
+With Clang, `LUMEX_BUILD_TESTS=ON` and `LUMEX_BUILD_FUZZERS=ON`, the source directory `lumex/tests/fuzz/transport` supplies short CTest checks under the `fuzz` label. `fuzz.transport.hid_descriptor` checks that a synthetic report descriptor yields a consistent layout or an error. `fuzz.transport.dialogue_receive` needs protocol and framing and checks dialogue events, reply counts and retries on a simulated link. Neither requires physical devices.
+
+## Regression matrix
+
+Use `LumexTransportMatrixCxx11Tests` with protocol and framing enabled for the device-table matrix. The `matrix` CTest label exercises the client, engine, session and codec together. For one cell, run `cmake -E chdir build ctest -V --no-tests=error -R '^transport[.]matrix[.]device_j[.]a[.]stream[.]garbage[.]'`.
+
+A cell chooses supported requests from the table, checks state restrictions and applies a device behavior under virtual time. The expected outcome depends on the selected row and behavior. Inspect byte and frame counters, drops, late replies and queue bounds alongside the application result. Known differences recorded as `known_gap_t` in `LumexTransportMatrixSupport.cpp` are explicit expectations. A changed result needs review even if the symptom disappeared. A table without the necessary enabling row, stream, watchdog or dialogue type cannot cover that scenario.
+
+For a ThreadSanitizer build, run `cmake -E chdir build ctest --output-on-failure --no-tests=error -R "^transport[.]matrix[.]threads[.]"`. The stream and datagram cases use a four-thread `io_runner`.
+
+Run the [Quick and Stress matrix](../../examples/transport/matrix.md) for the smaller two-device checks on streams and datagrams. Use the separate endurance run for long-lived resource measurements.
+
+## From a device exchange to an offline regression
+
+Use `LUMEX_TRANSPORT_WITH_TESTING=ON` for the recipes below. Build your consumer against matching headers and libraries. The optional simulator and operation examples also need protocol and framing. Include the indicated testing header explicitly when using the standalone helpers.
+
+| Starting point | Next step | Expected evidence |
+| --- | --- | --- |
+| One device | [Attach a capture](../../examples/transport/capture.md) or [record selected events](../../examples/transport/record.md) | Link boundaries, event order, transfer counts and any drops |
+| One saved exchange | [Inspect before replay](../../examples/transport/replay.md), [choose replay timing](../../examples/transport/timing.md), [diagnose mismatches](../../examples/transport/diagnostics.md) | The first incompatible operation, or a verified complete replay |
+| Missing acknowledgement or completion | [Inject a fault by phase](../../examples/transport/faults.md), check the [deadline](../../examples/transport/deadline.md) and [reconnect](../../examples/transport/reconnect.md) | A bounded wait and a known number of device actions |
+| A repeatable failure | [Reduce by connection](../../examples/transport/reduction.md) or [coordinate two devices](../../examples/transport/paired-replay.md) | Required links and a common time origin |
+| A protocol table | [Check row coverage](../../examples/transport/coverage.md) and [model one operation](../../examples/transport/operation.md) | Named untested rows, phases and action counts |
+| Two device revisions | [Define independent profiles](../../examples/transport/profiles.md) and [compare observations](../../examples/transport/revision-comparison.md) | First unapproved difference or an inconclusive result if evidence is incomplete |
+
+Captures omit payloads by default. Strict replay needs every transferred byte. When retention is prohibited, construct a separately specified synthetic exchange. Avoid substituting invented bytes in a real capture.
+
+### Validate a revision and exercise the model
+
+Start with the [operation model and dispatch recipe](../../examples/transport/operations.md). The synthetic Sensor table uses VERSION, READ and START. Keep its length-prefixed frames separate from the SLIP sensor in the first example.
+
+1. Include `testing/simulator/LumexOperationModel.hpp`. Resolve `operation_rule_t` entries with `validate_operations` against the table index and revision. Specify ordered phases, inclusive time bounds in microseconds, permitted refusals, cancellation and duplicate handling. Reject bad rows or inconsistent timing before delivering any messages. Inspect `operation_model_t::gaps` for uncovered commands.
+2. Use `testing/simulator/LumexOperationDispatch.hpp` to create an `operation_dispatch` per device. Supply the logical request ID, time, row and encoder to `submit`. Deliver due replies with `advance_to`. Check `actions ()` and `pending ()` when repeating a request, cancelling it or reconnecting. A stale completion must never cross to another link.
+3. Use `testing/simulator/LumexOperationCases.hpp` to generate `operation_cases` and execute them with `run_operations`. Keep missing and failed cases distinct. Compare independent wire bytes and action counts to detect errors shared by a generated client and its simulator.
+
+### Analyze a capture and preserve a failure
+
+Use [offline analysis](../../examples/transport/analysis.md) with `testing/simulator/LumexOperationAnalysis.hpp`. Give `analyze_operations` a v1 trace or buffer, the validated model and a decoder for the corresponding wire. Check `issue`, `first_event`, `ambiguous` and `incomplete` before drawing conclusions. Event numbers start at one. A split frame spans several events, and several frames can share an event. Latency starts at the latest attempt. Ambiguity or missing bytes can leave the cause unknown.
+
+If strict replay reproduces a client mismatch, follow the [regression export recipe](../../examples/transport/regression-export.md) using `testing/LumexRegressionExport.hpp`. Preserve prerequisite connections and original event numbers. Check the generated C++11 fixture against both the affected and corrected clients. Retain only approved data. The exporter returns source text to the caller.
+
+### Check endurance, shutdown and revision comparisons
+
+Use these focused checks in a source tree with the required features and tests enabled. For a multi-configuration generator choose a configuration during both build and test.
+
+```sh
+cmake --build build --parallel 1 --target LumexTransportFramedCxx11Tests LumexTransportTestingCxx11Tests LumexTransportTestingSimulatorCxx11Tests
+cmake -E chdir build ctest -V --no-tests=error -R '[.](LumexEndurance[.]Smoke|LumexFramedConcurrentShutdown[.](Stream|Datagram))[.]cxx11$'
+cmake -E chdir build ctest --output-on-failure --no-tests=error -R '[.](OperationModel|OperationDispatch|OperationCases|LumexOperationAnalysis|LumexOperationExport|RegressionExport|OfflineBench)[.].*[.]cxx11$'
+```
+
+- [Endurance](../../examples/transport/endurance.md) uses a mock byte stream. Check increasing poll counts, latency percentiles, CPU time, memory after warm-up, handle counts and zero pending timers. The long run is opt-in. Record the seed and cycle on budget exhaustion or stalled progress.
+- [Concurrent shutdown](../../examples/transport/concurrent-shutdown.md) exercises two executor threads. Check both media, exactly one terminal callback per request, isolation of the peer and an empty timer queue. Preserve the seed and observed order on failure.
+- [Offline bench preparation](../../examples/transport/bench.md) rehearses explicit selection, read-only identification and status queries, disconnect and cleanup. Separate synthetic comparisons check two firmware profiles. An incompatible observation window or missing data cannot establish agreement. A passing synthetic test provides no measurements from a physical device.
