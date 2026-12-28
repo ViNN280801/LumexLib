@@ -39,23 +39,19 @@
 
 /**
  * @file LumexCrc
- * @brief CRC module: parametric CRC engines in the notation of the CRC RevEng
- * catalogue, and the catalogue's named parameter sets.
- * @details Link <tt>%lumex::crc</tt> (compiled library; it links
- * <tt>%lumex::span</tt> and <tt>%lumex::string_view</tt>). Works from C++11.
- * The library itself is compiled as C++11 (below C++17 it also defines the
- * static members of the specs that a consumer odr-uses), and the exported
- * functions take only fundamental types, `std::vector` and the span of
- * `lumex::core::span`, so a consumer of any standard links it. A parametric
- * algorithm builds its lookup table at compile time from C++14 and on first
- * use in C++11. The byte-taking functions accept a pointer and a size, a
- * `std::vector`, a `lumex::core::span::view::span` (a `std::span` converts to
- * it) and, where the catalogue has it, a string: the `lumex_string_view` of
- * `lumex::string_view` in every standard (a string literal, a `char const *`
- * and a `std::string` convert to it, and from C++17 so does a
- * `std::string_view`). The
- * umbrella includes `parametric/LumexCrcParametric.hpp` and
- * `catalog/LumexCrcCatalog.hpp`.
+ * @brief Compute a CRC by algorithm name, catalogue index or parameters.
+ * @details Link `lumex::crc` and include this header from C++11 or later.
+ * The library supplies storage for specification constants used by reference
+ * before C++17. Each named engine accepts bytes by pointer and size, vector
+ * or span. The catalogue also accepts sized text including embedded zeros.
+ *
+ * In `lumex::core::crc::parametric`, `Crc82Darc::calculate` returns a
+ * `crc_value_t` with the upper 18 bits in `high` and the lower 64 in `low`.
+ * In `lumex::core::crc::catalog`, `compute_crc_catalog` covers the 112 entries
+ * up to 64 bits. Explicit `crc_params_t` widths range from 1 to 64.
+ * Use `get_full_crc_catalog_entry_count`, `get_full_crc_catalog_bit_width`
+ * and `compute_full_crc_catalog` for the same entries plus CRC-82/DARC at
+ * index 112. Every full catalogue result has type `crc_value_t`.
  */
 #include "parametric/LumexCrcParametric.hpp"
 

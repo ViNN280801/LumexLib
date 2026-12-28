@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <iomanip>
 #include <iostream>
 #include <vector>
 
@@ -93,6 +94,18 @@ main ()
                     ? "yes"
                     : "no")
             << '\n';
+
+  std::cout << "\n--- 8. CRC-82/DARC block parity ---\n";
+  crc_value_t const darc = Crc82Darc::calculate (payload);
+  std::cout << "crc82=0x" << std::hex << std::setfill ('0') << std::setw (5)
+            << darc.high << std::setw (16) << darc.low << std::dec
+            << std::setfill (' ') << '\n';
+  std::uint32_t const darc_index = 112U;
+  if (darc_index >= get_full_crc_catalog_entry_count ()
+      || get_full_crc_catalog_bit_width (darc_index) != 82
+      || compute_full_crc_catalog (darc_index, payload) != darc
+      || darc != crc82_darc_spec_t::kCatalogCheck)
+    return 1;
 
   std::cout << "\n=== CRC example finished ===\n";
   return 0;
