@@ -78,6 +78,8 @@ LUMEX_CONSTEXPR std::size_t KEXCHANGE_REPORT_BYTES = 1024;
  * fault. Zero omits the annotation.
  * @return At most KEXCHANGE_REPORT_BYTES bytes. A malformed trace or a
  * mismatched position produces a diagnostic without an event window.
+ * For a valid prefix with drops the report gives the first rejected
+ * sequence and total drop count, even when no event was retained.
  */
 LUMEX_ATTRIBUTE_NODISCARD ("The report is returned without logging it")
 std::string describe_exchange (exchange_trace_t const &trace,

@@ -119,7 +119,18 @@ describe_exchange (exchange_trace_t const &trace,
                    std::uint64_t deadline_us, std::uint64_t fault_occurrence)
 {
   auto const &events = trace.events;
-  if (events.empty () || trace.dropped || !valid_exchange (trace))
+  if (!valid_exchange (trace))
+    return "Invalid or incomplete exchange\n";
+  if (trace.dropped)
+    {
+      // The first rejected completion freezes the contiguous prefix.
+      std::ostringstream loss;
+      loss.imbue (std::locale::classic ());
+      loss << "Incomplete exchange: first_dropped=" << events.size () + 1
+           << " dropped=" << trace.dropped << '\n';
+      return loss.str ();
+    }
+  if (events.empty ())
     return "Invalid or incomplete exchange\n";
   if (!result.sequence || result.sequence > events.size () + 1)
     return "Invalid replay position\n";
