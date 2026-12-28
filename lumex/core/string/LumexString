@@ -46,6 +46,8 @@
  * C++20 `join` and the quote functions take any `std::ranges::input_range`. The
  * umbrella includes `utility/LumexStringify.hpp`, `text/LumexJoin.hpp`,
  * `text/LumexQuote.hpp` and `text/LumexTextCase.hpp`.
+ * Strict numeric conversion is opt-in. Include `parse/LumexParseNumber.hpp`
+ * separately with the string view, expected and math modules.
  */
 #include "utility/LumexStringify.hpp"
 
