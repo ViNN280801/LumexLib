@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <new>
 #include <type_traits>
 #include <utility>
 
@@ -502,4 +503,80 @@ TEST (
   holder.reset_protection ();
   hp::clean_up ();
   EXPECT_EQ (counters.deleted.load (), 2);
+}
+
+namespace
+{
+struct prefix_t
+{
+  virtual ~prefix_t () = default;
+  int node_ = 0;
+};
+
+struct side_t
+{
+  int value = 0;
+};
+
+struct branch_t : virtual side_t
+{
+  int extra = 0;
+};
+
+// The hazard base is non-virtual. An unrelated base uses virtual inheritance
+// and a preceding private base has a member called node_.
+struct adjusted_t final : private prefix_t,
+                          branch_t,
+                          hp::hazard_pointer_obj_base<adjusted_t>
+{
+  explicit adjusted_t (int &count) : destroyed (count) {}
+  ~adjusted_t () override { ++destroyed; }
+  int &destroyed;
+};
+} // namespace
+
+TEST (LumexHazardPointerHolderTest,
+      GivenAnExpiredCandidate_WhenValidating_ThenOnlyTheReloadIsReturned)
+{
+  int destroyed = 0;
+  alignas (adjusted_t) unsigned char storage[sizeof (adjusted_t)];
+  auto *first = ::new (storage) adjusted_t (destroyed);
+  std::atomic<adjusted_t *> source (first);
+  hp::hazard_pointer holder = hp::make_hazard_pointer ();
+  adjusted_t *candidate = source.load ();
+  auto *fresh = new adjusted_t (destroyed);
+  source.store (fresh);
+  first->~adjusted_t ();
+  ASSERT_EQ (destroyed, 1);
+
+  // The storage still exists but there is no live object at the old address.
+  EXPECT_FALSE (holder.try_protect (candidate, source));
+  EXPECT_EQ (candidate, fresh);
+  source.store (nullptr);
+  EXPECT_TRUE (fresh->reclaim_or_retire ());
+  holder.reset_protection ();
+  hp::clean_up ();
+  EXPECT_EQ (destroyed, 2);
+}
+
+TEST (LumexHazardPointerHolderTest,
+      GivenAnAdjustedBase_WhenValidatingAFilteredAddress_ThenTheScanFindsIt)
+{
+  using base_type = hp::hazard_pointer_obj_base<adjusted_t>;
+  int destroyed = 0;
+  auto *object = new adjusted_t (destroyed);
+  EXPECT_NE (static_cast<void *> (object),
+             static_cast<void *> (static_cast<base_type *> (object)));
+  std::atomic<adjusted_t const volatile *> source (object);
+  hp::hazard_pointer holder = hp::make_hazard_pointer ();
+  auto load = [&source] () { return source.load (); };
+  auto filter = [] (adjusted_t const volatile *ptr) { return ptr; };
+  EXPECT_EQ (holder.protect (load, filter), source.load ());
+  source.store (nullptr);
+  EXPECT_FALSE (object->reclaim_or_retire ());
+  hp::clean_up ();
+  EXPECT_EQ (destroyed, 0);
+  holder.reset_protection ();
+  hp::clean_up ();
+  EXPECT_EQ (destroyed, 1);
 }
