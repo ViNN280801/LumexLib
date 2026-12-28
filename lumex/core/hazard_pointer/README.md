@@ -71,6 +71,10 @@ Extension overloads of the module's own `hazard_pointer` (not in the standard):
 
 A type is hazard-protectable when it has exactly one public non-virtual `hazard_pointer_obj_base<T, D>` base; `try_protect`, `reset_protection (ptr)` and `retire` reject anything else at compile time (`static_assert`). The slot holds the address of the base's node, not the `T *`, so objects with the base at a nonzero offset (multiple inheritance) work.
 
+The candidate can expire between the initial load and the announcement. Until validation the reader treats it only as an address. It adds the retire node's byte offset to form the slot key. Only the pointer from the validating load is returned, including when another object has reused the same address. The caller's source and filter must also avoid accessing an unprotected candidate.
+
+This calculation requires flat addresses and a target where copying and comparing a stale address preserves its bits. On targets using the Itanium C++ ABI the compiler converts a pointer to the node member to a pointer to a member of `T`. Its representation is the byte offset ([Itanium C++ ABI, section 2.3.1](https://itanium-cxx-abi.github.io/cxx-abi/abi.html#member-pointers)). On Microsoft ABI targets the compiler must support `offsetof` on the inherited field even for non-standard-layout types. Avoid hiding `lumex_hazard_pointer_retire_node_` on these targets. Both retirement paths check the key against the actual node address while the object is alive. The layout and slot key are unchanged. Rebuild all readers with matching headers to get the fix, including readers in shared libraries.
+
 Use `swap` or move the holder to transfer an existing protection without changing its slot. A scan can read the destination slot before a `reset_protection (ptr)` and read the source slot after it was cleared. When changing slots, validate against the shared source with `try_protect` or independently prevent reclamation.
 
 ## One implementation on every standard
