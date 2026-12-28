@@ -692,6 +692,9 @@ lumex_add_consumer_test(consumer_standard_mismatch_lib11_consumer20
     standard_mismatch -DLIB_STD=11 -DCONSUMER_STD=20)
 lumex_add_consumer_test(consumer_standard_mismatch_lib20_consumer11
     standard_mismatch -DLIB_STD=20 -DCONSUMER_STD=11)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    lumex_add_consumer_test(consumer_standard_mismatch_crc_static crc_static)
+endif()
 # std::hash of the string views is one value in every standard: a set filled
 # by a C++11 unit is searched by a C++17 (and C++20) program.
 lumex_add_consumer_test(consumer_string_view_hash_standard_mismatch

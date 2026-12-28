@@ -86,6 +86,7 @@ int
 check_crc ()
 {
   using namespace lumex::core::crc::catalog;
+  using namespace lumex::core::crc::parametric;
 
   int failures = 0;
   // The RevEng check message "123456789" through the pointer and size form
@@ -94,6 +95,12 @@ check_crc ()
       = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
   std::uint64_t const expected = compute_crc_catalog (0, bytes, 9);
   failures += check (expected != 0, "compute_crc_catalog (pointer, size)");
+  // Keep the addresses observable even when the check values can be folded.
+  auto const *volatile gsm = &crc3_gsm_spec_t::kCatalogCheck;
+  auto const *volatile darc = &crc82_darc_spec_t::kCatalogCheck;
+  failures += check (expected == *gsm, "CRC-3/GSM check value");
+  failures += check (compute_full_crc_catalog (112, bytes, 9) == *darc,
+                     "CRC-82/DARC check value");
   failures += check (compute_crc_catalog (0, "123456789") == expected,
                      "compute_crc_catalog (literal)");
   failures
