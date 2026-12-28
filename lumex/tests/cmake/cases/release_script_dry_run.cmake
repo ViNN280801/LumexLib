@@ -111,7 +111,7 @@ endif()
 # The number of jobs: -j N, -jN, --jobs N, --parallel N and the = forms all end
 # in cmake --build --parallel N.
 foreach(_form "-j;3" "-j4" "--jobs;5" "--jobs=6" "--parallel;7" "--parallel=8")
-    string(REGEX REPLACE "^[^0-9]*" "" _count "${_form}")
+    string(REGEX MATCH "[0-9]+$" _count "${_form}")
     _run(jobs --dry-run --std 11 --no-package --color never ${_form})
     if(NOT jobs_CODE EQUAL 0)
         message(FATAL_ERROR "'${_form}' exited with ${jobs_CODE}:\n${jobs_OUT}\n${jobs_ERR}")
