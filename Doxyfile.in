@@ -985,6 +985,8 @@ INPUT                  = lumex/ \
                          lumex/core/hazard_pointer/README.md \
                          lumex/core/contracts/README.md \
                          lumex/core/smart_ptr/README.md \
+                         lumex/core/string/README.md \
+                         lumex/applied/json/README.md \
                          lumex/applied/logger/README.md \
                          lumex/applied/transport/README.md \
                          lumex/examples/transport/udev/README.md \
