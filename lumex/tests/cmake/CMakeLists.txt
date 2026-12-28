@@ -447,6 +447,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         -DLUMEX_HIDAPI_BACKEND=libusb)
 endif()
 lumex_add_consumer_test(consumer_third_party_warnings third_party_warnings)
+lumex_add_consumer_test(consumer_third_party_warnings_debug third_party_warnings
+    BUILD_TYPE Debug)
 # One exception-handling model per compile command of this tree (two make
 # cl.exe print D9025 and the last one wins). compile_commands.json is written
 # by the Ninja and Makefile generators of a top-level tree.
@@ -764,6 +766,8 @@ lumex_add_consumer_test(consumer_contracts_two_modules contracts_two_modules)
 lumex_add_consumer_test(consumer_framing_two_modules framing_two_modules)
 # The header-only codecs compile without a warning in a strict consumer.
 lumex_add_consumer_test(consumer_framing_warnings framing_warnings)
+lumex_add_consumer_test(consumer_framing_warnings_debug framing_warnings
+    BUILD_TYPE Debug)
 # Every observer of expected, value () of a const object included, compiles
 # without a warning in a strict consumer (cl /W4 /WX: C4702 once).
 lumex_add_consumer_test(consumer_expected_warnings expected_warnings)
@@ -789,6 +793,8 @@ lumex_add_consumer_test(consumer_string_view_warnings_debug
 lumex_add_consumer_test(consumer_protocol_two_modules protocol_two_modules)
 # Every macro and template of the protocol DSL in a strict consumer.
 lumex_add_consumer_test(consumer_protocol_warnings protocol_warnings)
+lumex_add_consumer_test(consumer_protocol_warnings_debug protocol_warnings
+    BUILD_TYPE Debug)
 # Without LUMEX_PROTOCOL_WITH_JSON the module works without JSON, the macro is
 # not defined, and the JSON header refuses to compile with its own message.
 lumex_add_consumer_test(consumer_protocol_without_json protocol_without_json)
@@ -819,6 +825,8 @@ lumex_add_consumer_test(consumer_protocol_platform_macros
 # and with LUMEX_UNICODE_UTF8_VALIDATE_NO_SIMD, through the header alone and
 # through the unicode umbrella.
 lumex_add_consumer_test(consumer_unicode_warnings unicode_warnings)
+lumex_add_consumer_test(consumer_unicode_warnings_debug unicode_warnings
+    BUILD_TYPE Debug)
 # One program with a unit built for AVX2 (-mavx2, /arch:AVX2), a plain unit and
 # a unit with LUMEX_UNICODE_UTF8_VALIDATE_NO_SIMD, in both link orders and at
 # -O0 (/Od): the entities of the validation are named after the mode and the
@@ -863,6 +871,8 @@ lumex_add_consumer_test(consumer_transport_two_modules transport_two_modules)
 # Every public transport header and token style compiles without a warning in
 # a strict consumer.
 lumex_add_consumer_test(consumer_transport_warnings transport_warnings)
+lumex_add_consumer_test(consumer_transport_warnings_debug transport_warnings
+    BUILD_TYPE Debug)
 # The libraries of every module compile at C++20 with LUMEX_WERROR ON, as
 # create_release.sh builds them: a pinned standard adds -Wswitch-default and
 # -Wswitch-enum to the library targets, which no scoped tree has.
