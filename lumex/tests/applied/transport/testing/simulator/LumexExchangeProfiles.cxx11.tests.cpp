@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -14,6 +15,7 @@
 #include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
 #include "lumex/core/framing/LumexFraming"
 #include "lumex/core/protocol/LumexProtocol"
+#include "lumex/tests/applied/transport/testing/simulator/LumexProfileReference.hpp"
 #include "lumex/tests/applied/transport/testing/simulator/LumexSimulatorClientFixture.hpp"
 
 namespace
@@ -21,50 +23,9 @@ namespace
 namespace tr = lumex::applied::transport;
 namespace tt = tr::testing;
 namespace fr = lumex::core::framing;
-using bytes_t = std::vector<std::uint8_t>;
-using frames_t = std::vector<bytes_t>;
-using kind = tt::exchange_kind;
+using namespace lumex_profile_test;
 using status = tt::exchange_replay_status;
 using tr::datagram::message_t;
-
-// Each reply holds length, command, phase, status, data and sum8.
-// Keep the check bytes literal, independent of both decoder and model.
-frames_t
-revision_a ()
-{
-  return { { 5, 1, 1, 0, 2, 4 },
-           { 7, 2, 1, 0, 1, 25, 9, 38 },
-           { 4, 3, 2, 0, 5 },
-           { 5, 3, 3, 0, 25, 31 } };
-}
-
-frames_t
-revision_b ()
-{
-  return { { 5, 1, 1, 0, 4, 6 },
-           { 7, 2, 1, 0, 1, 25, 13, 42 },
-           { 4, 3, 2, 0, 5 },
-           { 5, 3, 3, 0, 25, 31 } };
-}
-
-tt::exchange_trace_t
-capture (frames_t const &replies)
-{
-  tt::exchange_options_t options;
-  options.copy_payload = true;
-  tt::exchange_recorder recorder (tt::exchange_medium::datagram, options);
-  frames_t const commands = { { 2, 1, 1 }, { 2, 2, 2 }, { 2, 3, 3 } };
-  std::uint64_t time = 0;
-  EXPECT_TRUE (recorder.record (time++, 1, kind::open));
-  for (std::size_t i = 0; i < replies.size (); ++i)
-    {
-      if (i < commands.size ())
-        EXPECT_TRUE (recorder.record (time++, 1, kind::write, commands[i]));
-      EXPECT_TRUE (recorder.record (time++, 1, kind::read, replies[i]));
-    }
-  EXPECT_TRUE (recorder.record (time, 1, kind::close));
-  return recorder.snapshot ();
-}
 
 struct observation_t
 {
@@ -76,11 +37,11 @@ struct observation_t
 // Submit one operation at a time. The strict mock settles each on its
 // strand, so a missing completion cannot leave this test waiting for I/O.
 observation_t
-observe (frames_t const &replies, bool extra_request = false)
+observe (tt::exchange_trace_t const &trace, bool extra_request = false)
 {
   observation_t result;
   asio::io_context context;
-  tt::exchange_replay replay (capture (replies));
+  tt::exchange_replay replay (trace);
   auto transport = replay.make_datagram (context.get_executor ());
   int calls = 0;
   auto const done = [&] (std::error_code error)
@@ -129,6 +90,12 @@ observe (frames_t const &replies, bool extra_request = false)
   return result;
 }
 
+observation_t
+observe (frames_t const &replies, bool extra_request = false)
+{
+  return observe (capture (replies), extra_request);
+}
+
 struct fields_t
 {
   unsigned version;
@@ -145,32 +112,12 @@ decode (observation_t const &observed, fields_t &fields)
   auto const &frames = observed.frames;
   if (frames.size () != 4)
     return "sequence";
-  struct layout_t
-  {
-    std::size_t length;
-    unsigned command;
-    unsigned phase;
-  };
-  layout_t const layout[]
-      = { { 5, 1, 1 }, { 7, 2, 1 }, { 4, 3, 2 }, { 5, 3, 3 } };
   for (std::size_t i = 0; i < frames.size (); ++i)
     {
-      auto const &frame = frames[i];
-      auto const &row = layout[i];
-      if (frame.size () != row.length + 1 || frame.front () != row.length)
-        return "length";
-      fr::codec::bytes_view_t const body (frame.data () + 1, row.length - 1);
-      if (fr::stage::sum8::compute (body) != frame.back ())
-        return "checksum";
-      if (frame[1] != row.command)
-        return "command";
-      if (frame[2] != row.phase)
-        return "phase";
-      if (frame[3] != 0)
-        return "status";
+      auto const issue = reply_issue (frames[i], i);
+      if (!issue.empty ())
+        return issue;
     }
-  if (frames[1][4] != 1)
-    return "unit";
   fields = { frames[0][4], frames[1][5], frames[1][6], frames[3][4] };
   return {};
 }
@@ -227,6 +174,63 @@ compare (observation_t const &a, observation_t const &b,
   else if (left.completion != right.completion)
     result.failure = "completion";
   return result;
+}
+
+TEST (ExchangeProfiles, IndependentSyntheticRunsHaveKnownOutcomes)
+{
+  auto const a = reference_a ();
+  auto const b = reference_b ();
+  EXPECT_EQ (evidence::synthetic_pair, classify (a, &b));
+  for (auto sample : { &a, &b })
+    {
+      fields_t fields{};
+      ASSERT_EQ ("", decode (observe (sample->trace), fields));
+      EXPECT_EQ (sample->revision, fields.version);
+      EXPECT_EQ (25u, fields.value);
+      EXPECT_EQ (25u, fields.completion);
+    }
+  RecordProperty ("source", "synthetic");
+  RecordProperty ("hardware_compatibility", "unknown");
+}
+
+TEST (ExchangeProfiles, ProvenanceAndSetupLimitTheConclusion)
+{
+  auto a = reference_a ();
+  auto b = reference_b ();
+  EXPECT_EQ (evidence::baseline, classify (a));
+  auto repeat = a;
+  repeat.run = "A2";
+  EXPECT_EQ (evidence::baseline, classify (a, &repeat));
+  b.run = a.run;
+  EXPECT_EQ (evidence::inconclusive, classify (a, &b));
+  b = reference_b ();
+  b.origin = source::unknown;
+  EXPECT_EQ (evidence::inconclusive, classify (b));
+  b.origin = source::device;
+  EXPECT_EQ (evidence::inconclusive, classify (a, &b));
+  // Changing both labels still cannot establish independent acquisition.
+  a.origin = source::device;
+  EXPECT_EQ (evidence::review_required, classify (a, &b));
+
+  a = reference_a ();
+  for (auto member :
+       { &reference_t::model, &reference_t::state, &reference_t::clock })
+    {
+      b = reference_b ();
+      b.*member = "different";
+      EXPECT_EQ (evidence::inconclusive, classify (a, &b));
+      (a.*member).clear ();
+      (b.*member).clear ();
+      EXPECT_EQ (evidence::inconclusive, classify (a, &b));
+      a = reference_a ();
+    }
+  b = reference_b ();
+  b.trace.medium = tt::exchange_medium::stream;
+  EXPECT_EQ (evidence::inconclusive, classify (a, &b));
+  b = reference_b ();
+  ASSERT_EQ (9u, b.trace.events.size ());
+  b.trace.events[3].bytes = { 2, 4, 4 };
+  EXPECT_EQ (evidence::inconclusive, classify (a, &b));
 }
 
 TEST (ExchangeProfiles, StrictByDefaultAndOnlyNamedChangesAreReported)
