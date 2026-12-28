@@ -20,5 +20,12 @@ if(LUMEX_INSTALL)
         FILES_MATCHING 
             PATTERN "*.hpp"
             PATTERN "LumexString"
+            PATTERN "parse" EXCLUDE
     )
+
+    # Keep the standalone string package usable without expected or fmt.
+    if(LUMEX_BUILD_EXPECTED AND LUMEX_BUILD_MATH AND LUMEX_BUILD_STRING_VIEW)
+        install(FILES parse/LumexParseNumber.hpp
+            DESTINATION include/lumex/core/string/parse)
+    endif()
 endif()
