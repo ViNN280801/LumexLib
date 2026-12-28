@@ -242,28 +242,26 @@ TEST_F (ContractsHandler, ThreadsInstallAndReportAtOnce)
 {
   g_first_calls = 0;
   g_second_calls = 0;
+  // Join each reporter before switching handlers. Under contention all
+  // reports may legitimately reach the same handler.
+  auto const report = [] { invoke_violation_handler (sample ()); };
+  set_violation_handler (&counting_first);
+  std::thread (report).join ();
+  EXPECT_EQ (g_first_calls.load (), 1);
+  EXPECT_EQ (g_second_calls.load (), 0);
+  set_violation_handler (&counting_second);
+  std::thread (report).join ();
+  EXPECT_EQ (g_first_calls.load (), 1);
+  EXPECT_EQ (g_second_calls.load (), 1);
+
+  g_first_calls = 0;
+  g_second_calls = 0;
   int const reporters = 4;
   int const per_thread = 20000;
   std::atomic<bool> go (false);
   std::atomic<bool> stop (false);
-  set_violation_handler (&counting_first);
-
-  std::thread installer (
-      [&]
-        {
-          while (!go.load ())
-            std::this_thread::yield ();
-          while (!stop.load ())
-            {
-              set_violation_handler (&counting_first);
-              set_violation_handler (&counting_second);
-              // The value read back is one of the two, never anything else.
-              contracts::violation_handler_type const seen
-                  = get_violation_handler ();
-              if (seen != &counting_first && seen != &counting_second)
-                ADD_FAILURE () << "torn handler";
-            }
-        });
+  std::atomic<bool> torn (false);
+  bool wrong_previous = false;
   std::vector<std::thread> threads;
   for (int index = 0; index < reporters; ++index)
     threads.emplace_back (
@@ -272,18 +270,34 @@ TEST_F (ContractsHandler, ThreadsInstallAndReportAtOnce)
             while (!go.load ())
               std::this_thread::yield ();
             for (int count = 0; count < per_thread; ++count)
-              invoke_violation_handler (sample ());
+              {
+                auto const seen = get_violation_handler ();
+                if (seen != &counting_first && seen != &counting_second)
+                  torn = true;
+                report ();
+              }
           });
-  go = true;
+  std::thread installer (
+      [&]
+        {
+          go = true;
+          do
+            {
+              if (set_violation_handler (&counting_first) != &counting_second)
+                wrong_previous = true;
+              if (set_violation_handler (&counting_second) != &counting_first)
+                wrong_previous = true;
+            }
+          while (!stop.load ());
+        });
   for (std::thread &thread : threads)
     thread.join ();
   stop = true;
   installer.join ();
-  // Every report reached exactly one of the two handlers.
+  EXPECT_FALSE (wrong_previous);
+  EXPECT_FALSE (torn.load ());
   EXPECT_EQ (g_first_calls.load () + g_second_calls.load (),
              reporters * per_thread);
-  EXPECT_GT (g_first_calls.load (), 0);
-  EXPECT_GT (g_second_calls.load (), 0);
 }
 
 TEST_F (ContractsHandler, EveryThreadHasItsOwnNestingState)
