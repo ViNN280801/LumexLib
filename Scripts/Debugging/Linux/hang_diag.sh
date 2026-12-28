@@ -8,7 +8,7 @@
 #   ./hang_diag.sh [--gdb|--lldb] --core <binary> <corefile> [log_file] [solib_dir]
 #
 # Run under debugger (stop on crash):
-#   ./hang_diag.sh [--lldb] --run <binary> [log_file] [solib_dir] [-- program_args...]
+#   ./hang_diag.sh [--gdb|--lldb] --run <binary> [log_file] [solib_dir] [-- program_args...]
 #
 # See Scripts/hang_diag.example.md for Trilinos MSan and PeakExpert examples.
 
@@ -320,14 +320,17 @@ publish_gdb_log() {
 make_gdb_ex() {
   local gdb_log="$1"
   local shell_log="${2:-0}"
+  # GDB 8.2 needs a running target to format string variables with %s.
   gdb_ex=(
     -ex "set \$hang_shell_log = ${shell_log}"
-    -ex "set \$hang_log = \"${gdb_log}\""
-    -ex "set \$hang_solib = \"${SOLIB}\""
+    -ex "set solib-search-path ${SOLIB}"
     -ex "set \$hang_verbose = ${HANG_VERBOSE_FLAG}"
     -ex "set \$hang_bt_depth = ${HANG_BT_DEPTH}"
     -ex "set \$hang_mode = ${HANG_MODE}"
   )
+  if [[ $shell_log == 0 ]]; then
+    gdb_ex+=(-ex "set logging file ${gdb_log}")
+  fi
 }
 
 finalize_log() {
@@ -377,10 +380,8 @@ run_gdb() {
     echo "Binary: $BINARY" >&2
     if [[ ${#RUN_ARGS[@]} -gt 0 ]]; then
       echo "Args:   ${RUN_ARGS[*]}" >&2
-      gdb -batch "$BINARY" "${gdb_ex[@]}" -ex "set args ${RUN_ARGS[*]}" -x "$GDB_SCRIPT"
-    else
-      gdb -batch "$BINARY" "${gdb_ex[@]}" -x "$GDB_SCRIPT"
     fi
+    gdb -batch "${gdb_ex[@]}" -x "$GDB_SCRIPT" --args "$BINARY" "${RUN_ARGS[@]}"
   else
     echo "Attaching gdb to PID $PID ..." >&2
     local proc_owner use_sudo=0

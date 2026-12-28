@@ -1,7 +1,8 @@
 # hang_diag.gdb - batch snapshot of a hung process or core dump (sourced by hang_diag.sh).
 # Pure GDB commands only (no Python required).
+# The wrapper sets the logging file and solib-search-path directly via -ex.
 # Variables (set via -ex before -x):
-#   $hang_log, $hang_solib, $hang_verbose, $hang_bt_depth, $hang_mode (0 live, 1 core, 2 run)
+#   $hang_verbose, $hang_bt_depth, $hang_mode (0 live, 1 core, 2 run)
 #   $hang_shell_log (1 = stdout only; hang_diag.sh uses tee when sudo attach)
 
 set pagination off
@@ -11,18 +12,60 @@ set print thread-events off
 set print elements 0
 
 if $hang_shell_log == 0
-  eval "set logging file %s", $hang_log
+  # GDB 9 introduced $_gdb_major. GDB 12 changed both logging commands.
+  set $hang_legacy_logging = 1
+  if !$_isvoid($_gdb_major)
+    set $hang_legacy_logging = ($_gdb_major < 12)
+  end
   set logging overwrite on
   set logging redirect on
-  set logging enabled on
+  if $hang_legacy_logging
+    set logging on
+  else
+    set logging enabled on
+  end
 else
   echo \n(shell tee logging; GDB internal logging disabled for sudo attach)\n
+end
+
+# GDB 8.2 can send frames to the console when logging starts inside an
+# if block and thread apply runs at the top level of the command file.
+define hang_backtrace
+  printf "\n========== all threads bt (depth %d) ==========\n", $hang_bt_depth
+  thread apply all bt $hang_bt_depth
+end
+
+define hang_finish
+  echo \n========== DONE ==========\n
+  if $hang_shell_log == 0
+    if $hang_legacy_logging
+      set logging off
+    else
+      set logging enabled off
+    end
+  end
+  if $hang_mode == 0
+    detach
+  end
+  quit
 end
 
 echo \n========================================================================\n hang_diag snapshot\n========================================================================\n
 
 echo \n========== gdb version ==========\n
 show version
+
+echo \n========== solib path ==========\n
+show solib-search-path
+
+if $hang_mode == 2
+  echo \n========== run target ==========\n
+  run
+  if !$_isvoid($_exitcode) || !$_isvoid($_exitsignal)
+    echo \nTarget exited without a stop. No stack is available.\n
+    hang_finish
+  end
+end
 
 echo \n========== target executable ==========\n
 info proc exe
@@ -48,10 +91,6 @@ if $hang_mode == 0
   info proc status
 end
 
-echo \n========== solib path ==========\n
-printf "solib-search-path: %s\n", $hang_solib
-
-eval "set solib-search-path %s", $hang_solib
 sharedlibrary
 
 echo \n========== shared libraries ==========\n
@@ -59,11 +98,6 @@ info sharedlibrary
 
 echo \n========== threads ==========\n
 info threads
-
-if $hang_mode == 2
-  echo \n========== run target ==========\n
-  run
-end
 
 if $hang_mode != 0
   echo \n========== crash context ==========\n
@@ -91,10 +125,7 @@ end
 echo \n========== current thread registers ==========\n
 info registers
 
-echo \n========== all threads bt (depth "
-printf "%d", $hang_bt_depth
-echo ) ==========\n
-thread apply all bt $hang_bt_depth
+hang_backtrace
 
 if $hang_verbose != 0
   echo \n========== all threads bt full ==========\n
@@ -122,13 +153,4 @@ echo \n========== sanitizer / stderr hints ==========\n
 echo Search this log for MemorySanitizer, AddressSanitizer, UndefinedBehaviorSanitizer,\n
 echo ThreadSanitizer, ERROR:, SUMMARY: lines. Inferior stderr is merged when using hang_diag.sh tee.\n
 
-echo \n========== DONE ==========\n
-if $hang_shell_log == 0
-  set logging enabled off
-end
-
-if $hang_mode == 0
-  detach
-end
-
-quit
+hang_finish
