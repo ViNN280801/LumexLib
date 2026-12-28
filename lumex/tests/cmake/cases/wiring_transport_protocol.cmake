@@ -81,6 +81,11 @@ if(NOT _sources)
     message(FATAL_ERROR "the dialogue engine has no compiled source")
 endif()
 
+# Header-only testing helpers share the availability of the replay runtime.
+if(NOT _cmake MATCHES "if\\(NOT LUMEX_TRANSPORT_WITH_TESTING\\)[ \t\r\n]*list\\(APPEND _transport_install_excludes PATTERN \"testing\" EXCLUDE\\)")
+    message(FATAL_ERROR "the install must exclude testing headers without the testing runtime")
+endif()
+
 # The device simulator (testing/simulator) needs the same two modules as the
 # engine: it is left out of the sources and the install without them, the
 # umbrella includes it under both macros, and its tests are added only with
