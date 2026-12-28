@@ -52,6 +52,14 @@ Enable `copy_payload` only for data that may be retained. For example, `options.
 
 The default limits are 4096 events and 1 MiB total stored payload. `max_events` bounds the event count and `max_payload_bytes` bounds the sum of payload sizes. Neither is an exact process memory budget. Allow for container capacity, snapshots and encoded buffers. The recorder caps configured limits at 65536 events and 16 MiB. A rejected completion freezes the retained prefix, including when a limit is reached, time moves backwards, an error category is unsupported or payload allocation fails. The recorder counts that event and each later attempt in `dropped`, saturating at the maximum unsigned 64-bit value.
 
+For a capture with drops, `describe_exchange (trace, {}, 0)` from `LumexExchangeDiagnostics.hpp` reports the first rejected sequence and the number of missing completions. For example, after a complete two-event session and three rejected operations the result is
+
+```text
+Incomplete exchange: first_dropped=3 dropped=3
+```
+
+The counter includes the rejected event itself. A closed session at the end of the retained prefix can still hide a later session. Strict replay rejects the entire capture when the counter is nonzero.
+
 `decode_exchange (buffer, trace)` checks the whole buffer before replacing the destination. Both codecs leave the destination unchanged on false. Check file writes and close errors separately. Discard incomplete files. A valid diagnostic trace may contain gaps, stale completions or omitted bytes. For an exact comparison, require all events, a consistent link lifecycle and unredacted bytes for every transfer. Wait for the final completion before taking the snapshot.
 
 ## Binary format v1
