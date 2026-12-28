@@ -23,6 +23,10 @@
 #   the sources they test.
 # - The helper and the table functions behave as documented.
 
+# The failing calls run this file directly with cmake -P. They need the
+# same policies as the parent script for IN_LIST in the standards table.
+cmake_minimum_required(VERSION 3.16)
+
 include("${LUMEX_SOURCE_DIR}/cmake/LumexTestNames.cmake")
 include("${LUMEX_SOURCE_DIR}/lumex/tests/LumexTestStandards.cmake")
 
