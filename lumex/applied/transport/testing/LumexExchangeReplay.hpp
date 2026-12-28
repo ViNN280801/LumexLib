@@ -115,6 +115,8 @@ public:
   /// @brief Validates the entire trace before copying it.
   /// @throws std::invalid_argument for a malformed, incomplete or ambiguous
   /// trace, including missing bytes, a stale link or a partial datagram.
+  /// For an invalid event, what() identifies its one-based position,
+  /// link, time, direction and transfer count without printing data.
   explicit exchange_replay (exchange_trace_t const &trace);
   ~exchange_replay () = default;
   exchange_replay &operator= (exchange_replay const &) = delete;

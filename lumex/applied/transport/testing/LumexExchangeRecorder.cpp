@@ -50,6 +50,7 @@
 
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
+#include "lumex/applied/transport/testing/detail/LumexExchangeValidation.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -310,6 +311,23 @@ exchange_recorder::snapshot () const
   return trace_;
 }
 
+char const *
+exchange_detail::event_issue (exchange_event_t const &event,
+                              exchange_medium medium, std::uint64_t previous,
+                              std::size_t index, std::size_t &remaining)
+{
+  if (!valid_metadata (event, medium, previous, index))
+    return "invalid metadata";
+  auto const size
+      = event.payload == exchange_payload::omitted ? 0 : event.transferred;
+  if (size != event.bytes.size () || size > remaining)
+    return "invalid payload size";
+  if (error_domain (event.error) < 0)
+    return "unsupported error domain or value";
+  remaining -= event.bytes.size ();
+  return nullptr;
+}
+
 bool
 valid_exchange (exchange_trace_t const &trace)
 {
@@ -321,13 +339,9 @@ valid_exchange (exchange_trace_t const &trace)
   std::size_t index = 0;
   for (auto const &event : trace.events)
     {
-      auto const size
-          = event.payload == exchange_payload::omitted ? 0 : event.transferred;
-      if (!valid_metadata (event, trace.medium, previous, index)
-          || size != event.bytes.size () || size > remaining
-          || error_domain (event.error) < 0)
+      if (exchange_detail::event_issue (event, trace.medium, previous, index,
+                                        remaining))
         return false;
-      remaining -= event.bytes.size ();
       previous = event.elapsed_us;
       ++index;
     }
@@ -378,14 +392,13 @@ field (exchange_bytes_t input, std::size_t offset, unsigned int width)
   return value;
 }
 
-bool
+char const *
 read_event (exchange_bytes_t &input, exchange_trace_t &trace,
-            std::size_t &remaining)
+            std::size_t &remaining, exchange_event_t &event)
 {
   if (input.size () < event_size)
-    return false;
+    return "truncated event";
 
-  exchange_event_t event;
   event.sequence = field (input, 0, 8);
   event.elapsed_us = field (input, 8, 8);
   event.link = field (input, 16, 8);
@@ -397,20 +410,22 @@ read_event (exchange_bytes_t &input, exchange_trace_t &trace,
   event.partial = (flags & 8u) != 0;
   event.report_id = input[34];
   auto const &events = trace.events;
-  if (flags > 15
-      || !restore_error (input[35],
-                         static_cast<std::uint32_t> (field (input, 36, 4)),
-                         event.error)
-      || !valid_metadata (event, trace.medium,
-                          events.empty () ? 0 : events.back ().elapsed_us,
-                          events.size ()))
-    return false;
+  if (flags > 15)
+    return "invalid flags";
+  if (!restore_error (input[35],
+                      static_cast<std::uint32_t> (field (input, 36, 4)),
+                      event.error))
+    return "unsupported error domain or value";
+  if (!valid_metadata (event, trace.medium,
+                       events.empty () ? 0 : events.back ().elapsed_us,
+                       events.size ()))
+    return "invalid metadata";
 
   input = input.subspan (event_size);
   if (event.payload != exchange_payload::omitted)
     {
       if (event.transferred > remaining || event.transferred > input.size ())
-        return false;
+        return "invalid payload size";
       auto const size = static_cast<std::size_t> (event.transferred);
       auto bytes = input.first (size);
       event.bytes.assign (bytes.begin (), bytes.end ());
@@ -418,7 +433,7 @@ read_event (exchange_bytes_t &input, exchange_trace_t &trace,
       input = input.subspan (size);
     }
   trace.events.push_back (std::move (event));
-  return true;
+  return nullptr;
 }
 } // namespace
 
@@ -463,36 +478,69 @@ encode_exchange (exchange_trace_t const &trace,
   return true;
 }
 
-bool
-decode_exchange (exchange_bytes_t input, exchange_trace_t &output)
+char const *
+exchange_detail::decode (exchange_bytes_t input, exchange_trace_t &output,
+                         decode_context_t &context)
 {
+  auto &offset = context.offset;
   if (input.size () < header_size + trailer_size
       || input.size () > header_size + KEXCHANGE_MAX_EVENTS * event_size
-                             + KEXCHANGE_MAX_PAYLOAD_BYTES + trailer_size
-      || field (input, 0, 4) != exchange_magic || input[4] != 1)
-    return false;
-
+                             + KEXCHANGE_MAX_PAYLOAD_BYTES + trailer_size)
+    return "invalid buffer size";
+  if (field (input, 0, 4) != exchange_magic)
+    return "invalid signature";
+  offset = 4;
+  if (input[4] != 1)
+    return "unsupported version";
+  auto const end = input.size () - trailer_size;
   exchange_trace_t trace;
   trace.medium = static_cast<exchange_medium> (input[5]);
   auto const count = static_cast<std::size_t> (field (input, 6, 4));
   trace.dropped = field (input, 10, 8);
-  auto const end = input.size () - trailer_size;
-  if (!known_medium (trace.medium) || count > KEXCHANGE_MAX_EVENTS
-      || count > (end - header_size) / event_size
-      || end - header_size - count * event_size > KEXCHANGE_MAX_PAYLOAD_BYTES
-      || field (input, end, 4) != adler32 (input.first (end)))
-    return false;
+  offset = 5;
+  if (!known_medium (trace.medium))
+    return "unknown medium";
+  offset = 6;
+  if (count > KEXCHANGE_MAX_EVENTS || count > (end - header_size) / event_size
+      || end - header_size - count * event_size > KEXCHANGE_MAX_PAYLOAD_BYTES)
+    return "invalid event count or payload budget";
+
+  if (field (input, end, 4) != adler32 (input.first (end)))
+    {
+      offset = input.size ();
+      return "checksum mismatch";
+    }
 
   input = input.subspan (header_size, end - header_size);
   trace.events.reserve (count);
   std::size_t remaining = KEXCHANGE_MAX_PAYLOAD_BYTES;
   for (std::size_t i = 0; i < count; ++i)
-    if (!read_event (input, trace, remaining))
-      return false;
+    {
+      offset = end - input.size ();
+      exchange_event_t event;
+      bool const complete = input.size () >= event_size;
+      if (auto issue = read_event (input, trace, remaining, event))
+        {
+          context.number = i + 1;
+          context.has_header = complete;
+          context.header = std::move (event);
+          return issue;
+        }
+    }
   if (!input.empty ())
-    return false;
+    {
+      offset = end - input.size ();
+      return "trailing data";
+    }
   output = std::move (trace);
-  return true;
+  return nullptr;
+}
+
+bool
+decode_exchange (exchange_bytes_t input, exchange_trace_t &output)
+{
+  exchange_detail::decode_context_t context;
+  return !exchange_detail::decode (input, output, context);
 }
 } // namespace testing
 } // namespace transport

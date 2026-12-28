@@ -40,14 +40,19 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <locale>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
+#include "lumex/applied/transport/testing/LumexExchangeInspection.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
+#include "lumex/applied/transport/testing/detail/LumexExchangeValidation.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -67,40 +72,86 @@ namespace
 using status = exchange_replay_status;
 using kind = exchange_kind;
 
-bool
-replayable (exchange_trace_t const &trace)
+char const *
+direction (kind operation)
 {
-  if (trace.dropped || trace.events.empty () || !valid_exchange (trace))
-    return false;
+  switch (operation)
+    {
+    case kind::open:
+      return "open";
+    case kind::close:
+      return "close";
+    case kind::read:
+      return "read";
+    case kind::write:
+      return "write";
+    }
+  return "unknown";
+}
 
-  std::uint64_t link = 0;
+// Never include payloads or invoke a caller-provided error message.
+void
+reject (std::size_t sequence, exchange_event_t const &event,
+        char const *reason)
+{
+  std::ostringstream out;
+  out.imbue (std::locale::classic ());
+  out << "event=" << sequence << " link=" << event.link
+      << " t_us=" << event.elapsed_us << " " << direction (event.kind)
+      << " bytes=" << event.transferred << ": " << reason;
+  throw std::invalid_argument (out.str ());
+}
+
+void
+validate_replay (exchange_trace_t const &trace)
+{
+  if (trace.medium != exchange_medium::stream
+      && trace.medium != exchange_medium::datagram)
+    throw std::invalid_argument ("Unknown exchange medium");
+  if (trace.events.size () > KEXCHANGE_MAX_EVENTS)
+    throw std::invalid_argument ("Too many exchange events");
+  std::uint64_t link = 0, previous = 0;
+  std::size_t index = 0, remaining = KEXCHANGE_MAX_PAYLOAD_BYTES;
   bool open = false;
   bool disconnected = false;
   for (auto const &event : trace.events)
     {
+      auto const issue = exchange_detail::event_issue (
+          event, trace.medium, previous, index, remaining);
+      ++index;
+      if (issue)
+        reject (index, event, issue);
+      previous = event.elapsed_us;
       if (event.kind == kind::open)
         {
-          if (open || event.link != ++link)
-            return false;
+          if (open)
+            reject (index, event, "already open");
+          if (event.link != ++link)
+            reject (index, event, "unexpected connection");
           open = !event.error;
           disconnected = false;
           continue;
         }
       if (event.link != link)
-        return false;
+        reject (index, event, "unexpected connection");
       if (event.kind == kind::close)
         {
           if ((!open && !disconnected) || event.error)
-            return false;
+            reject (index, event, "invalid close");
           open = false;
           disconnected = false;
           continue;
         }
-      if (!open || event.payload != exchange_payload::copied)
-        return false;
+      if (!open)
+        reject (index, event, "connection closed");
+      if (event.payload != exchange_payload::copied)
+        reject (index, event,
+                event.payload == exchange_payload::redacted
+                    ? "payload redacted"
+                    : "payload omitted");
       if (trace.medium == exchange_medium::datagram
           && (event.partial || (event.error && !event.bytes.empty ())))
-        return false;
+        reject (index, event, "partial or failed datagram with data");
       if (error::is_transport_error (event.error,
                                      error::transport_errc::disconnected))
         {
@@ -108,9 +159,55 @@ replayable (exchange_trace_t const &trace)
           disconnected = true;
         }
     }
-  return !open;
+  if (trace.dropped || open)
+    {
+      std::ostringstream out;
+      out.imbue (std::locale::classic ());
+      out << "event=" << index + 1;
+      if (trace.dropped)
+        out << " dropped=" << trace.dropped;
+      else
+        out << " link=" << link << " missing close";
+      throw std::invalid_argument (out.str ());
+    }
+  if (!index)
+    throw std::invalid_argument ("Empty exchange");
 }
 } // namespace
+
+std::string
+inspect_exchange (exchange_bytes_t input)
+{
+  exchange_trace_t trace;
+  exchange_detail::decode_context_t context;
+  if (auto issue = exchange_detail::decode (input, trace, context))
+    {
+      std::ostringstream out;
+      out.imbue (std::locale::classic ());
+      if (context.number)
+        out << "event=" << context.number << ' ';
+      if (context.offset < input.size ())
+        out << "offset=" << context.offset << ' ';
+      if (context.has_header)
+        {
+          auto const &event = context.header;
+          out << "link=" << event.link << " t_us=" << event.elapsed_us << " "
+              << direction (event.kind) << " bytes=" << event.transferred
+              << ": ";
+        }
+      out << issue;
+      return out.str ();
+    }
+  try
+    {
+      validate_replay (trace);
+      return {};
+    }
+  catch (std::invalid_argument const &error)
+    {
+      return error.what ();
+    }
+}
 
 // The cursor only owns the recording. It has no reference back to either
 // mock, its executor, the user's completion handlers or their buffers.
@@ -333,9 +430,7 @@ private:
 
 exchange_replay::exchange_replay (exchange_trace_t const &trace)
 {
-  if (!replayable (trace))
-    throw std::invalid_argument (
-        "Incomplete or invalid exchange for strict replay");
+  validate_replay (trace);
   cursor_ = std::make_shared<cursor> (trace);
 }
 
