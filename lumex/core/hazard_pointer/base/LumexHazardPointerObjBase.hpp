@@ -62,11 +62,15 @@
 #ifndef LUMEX_CORE_HAZARD_POINTER_BASE_HAZARD_POINTER_OBJ_BASE_HPP
 #define LUMEX_CORE_HAZARD_POINTER_BASE_HAZARD_POINTER_OBJ_BASE_HPP
 
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <memory>
 #include <type_traits>
 #include <utility>
 
 #include "lumex/core/hazard_pointer/engine/LumexHazardPointerEngine.hpp"
+#include "lumex/core/utility/assert/LumexAssert.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace lumex
@@ -90,9 +94,18 @@ namespace detail
 class node_base
 {
 protected:
-  node_base () LUMEX_NOEXCEPT { engine::init_node (node_); }
-  node_base (node_base const &) LUMEX_NOEXCEPT { engine::init_node (node_); }
-  node_base (node_base &&) LUMEX_NOEXCEPT { engine::init_node (node_); }
+  node_base () LUMEX_NOEXCEPT
+  {
+    engine::init_node (lumex_hazard_pointer_retire_node_);
+  }
+  node_base (node_base const &) LUMEX_NOEXCEPT
+  {
+    engine::init_node (lumex_hazard_pointer_retire_node_);
+  }
+  node_base (node_base &&) LUMEX_NOEXCEPT
+  {
+    engine::init_node (lumex_hazard_pointer_retire_node_);
+  }
   node_base &
   operator= (node_base const &) LUMEX_NOEXCEPT
   {
@@ -108,13 +121,13 @@ protected:
   engine::node_t *
   node () LUMEX_NOEXCEPT
   {
-    return &node_;
+    return &lumex_hazard_pointer_retire_node_;
   }
 
   engine::node_t const *
   node () const LUMEX_NOEXCEPT
   {
-    return &node_;
+    return &lumex_hazard_pointer_retire_node_;
   }
 
   static node_base *
@@ -124,7 +137,10 @@ protected:
   }
 
 private:
-  engine::node_t node_;
+  template <class, class>
+  friend class ::lumex::core::hazard_pointer::hazard_pointer_obj_base;
+
+  engine::node_t lumex_hazard_pointer_retire_node_;
 };
 
 template <class D> struct is_final_class
@@ -270,6 +286,7 @@ public:
     static_assert (is_hazard_protectable<T>::value,
                    "T must have exactly one public, non-virtual base "
                    "hazard_pointer_obj_base<T, D>");
+    LUMEX_ASSERT (node_key (static_cast<T *> (this)) == this->node ());
     this->get_deleter () = std::move (d);
     this->node ()->reclaim = &hazard_pointer_obj_base::reclaim_node;
     engine::retire_node (this->node ());
@@ -296,6 +313,7 @@ public:
     static_assert (is_hazard_protectable<T>::value,
                    "T must have exactly one public, non-virtual base "
                    "hazard_pointer_obj_base<T, D>");
+    LUMEX_ASSERT (node_key (static_cast<T *> (this)) == this->node ());
     this->get_deleter () = std::move (d);
     this->node ()->reclaim = &hazard_pointer_obj_base::reclaim_node;
     return engine::reclaim_or_retire (this->node ());
@@ -313,11 +331,51 @@ protected:
 private:
   friend class hazard_pointer;
 
-  // The address a hazard slot holds for this object.
+  // The candidate may already have been destroyed. Even a non-virtual
+  // upcast would require a live object. Compute the offset from the type
+  // alone and use the result only as a key for the domain's address scan.
   static void const *
-  node_address (hazard_pointer_obj_base const *self) LUMEX_NOEXCEPT
+  node_key (void const volatile *candidate) LUMEX_NOEXCEPT
   {
-    return self->node ();
+    static_assert (sizeof (std::uintptr_t) == sizeof (void *),
+                   "Hazard slots require flat pointer-sized addresses");
+#if defined(_MSC_VER)
+    // Microsoft data member pointers can include a virtual-base adjustment
+    // even if the hazard base itself is non-virtual. Ask the compiler for
+    // the complete offset and reject a field hidden by the derived type.
+    static_assert (
+        std::is_same<decltype (&T::lumex_hazard_pointer_retire_node_),
+                     engine::node_t detail::node_base::*>::value,
+        "The protected type hides the hazard pointer retire node");
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Winvalid-offsetof"
+#endif
+    LUMEX_CONSTEXPR std::size_t offset
+        = offsetof (T, lumex_hazard_pointer_retire_node_);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+    static_assert (offset <= sizeof (T) - sizeof (engine::node_t),
+                   "The retire node must fit in the protected object");
+#elif defined(__GXX_ABI_VERSION)
+    // Itanium C++ ABI 2.3.1 represents a data member pointer by its
+    // ptrdiff_t byte offset. Convert through the private base first so
+    // that the compiler applies both non-virtual adjustments.
+    engine::node_t hazard_pointer_obj_base::*const member
+        = &detail::node_base::lumex_hazard_pointer_retire_node_;
+    engine::node_t T::*const adjusted = member;
+    std::ptrdiff_t offset;
+    static_assert (sizeof (adjusted) == sizeof (offset),
+                   "Unexpected data member pointer representation");
+    std::memcpy (&offset, &adjusted, sizeof (offset));
+#else
+    static_assert (sizeof (T) == 0, "Unsupported hazard pointer layout");
+    std::size_t const offset = 0;
+#endif
+    return reinterpret_cast<void const *> (
+        reinterpret_cast<std::uintptr_t> (candidate)
+        + static_cast<std::uintptr_t> (offset));
   }
 
   static void

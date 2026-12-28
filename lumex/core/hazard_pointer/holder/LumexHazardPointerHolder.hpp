@@ -229,8 +229,7 @@ public:
                    "T must have exactly one public, non-virtual base "
                    "hazard_pointer_obj_base<T, D>");
     LUMEX_HAZARD_POINTER_DEBUG_ASSERT (slot_ != nullptr);
-    announce (ptr == nullptr ? static_cast<void const *> (nullptr)
-                             : node_address (ptr));
+    announce (candidate_key (ptr));
   }
 
   /**
@@ -307,8 +306,7 @@ private:
                    "hazard_pointer_obj_base<T, D>");
     LUMEX_HAZARD_POINTER_DEBUG_ASSERT (slot_ != nullptr);
     T *old = ptr;
-    announce (old == nullptr ? static_cast<void const *> (nullptr)
-                             : node_address (old));
+    announce (candidate_key (old));
     engine::reader_fence ();
     LUMEX_HAZARD_POINTER_TEST_POINT (reader_announced);
     ptr = load ();
@@ -338,10 +336,10 @@ private:
 
   template <class T>
   static void const *
-  node_address (T const *ptr) LUMEX_NOEXCEPT
+  candidate_key (T const *ptr) LUMEX_NOEXCEPT
   {
     using base_type = typename detail::protectable_impl<T>::base_type;
-    return base_type::node_address (static_cast<base_type const *> (ptr));
+    return ptr == nullptr ? nullptr : base_type::node_key (ptr);
   }
 
   engine::slot_t *slot_;
