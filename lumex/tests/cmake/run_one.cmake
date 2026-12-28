@@ -18,10 +18,13 @@ if(NOT EXISTS "${_case_file}")
 endif()
 
 if(CASE_EXPECT_FAIL)
+    # Run the case through this script so the child gets the same policies
+    # as a passing case, including CMP0054 for quoted module option names.
     execute_process(
         COMMAND ${CMAKE_COMMAND}
+            -DCASE=${CASE}
             -DLUMEX_SOURCE_DIR=${LUMEX_SOURCE_DIR}
-            -P ${_case_file}
+            -P ${CMAKE_CURRENT_LIST_FILE}
         RESULT_VARIABLE _rv
         OUTPUT_VARIABLE _out
         ERROR_VARIABLE _err
