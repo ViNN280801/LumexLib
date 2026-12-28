@@ -16,6 +16,7 @@
 #include "lumex/applied/transport/LumexTransport"
 #include "lumex/applied/transport/error/LumexTransportErrc.hpp"
 #include "lumex/applied/transport/log/LumexTransportLog.hpp"
+#include "lumex/applied/transport/testing/LumexExchangeInspection.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
 
 namespace
@@ -67,6 +68,60 @@ repair_trailer (bytes_t &buffer)
   auto const check = (weighted % 65521) * 65536 + sum % 65521;
   for (unsigned i = 0; i < 4; ++i)
     buffer[n + i] = static_cast<std::uint8_t> (check >> (8 * i));
+}
+
+TEST (LumexExchangeRecorder,
+      GivenVersionOne_WhenInspectingThenKeepDecodeContract)
+{
+  exchange_recorder recorder (exchange_medium::stream, with_bytes ());
+  ASSERT_TRUE (recorder.record (0, 1, exchange_kind::open));
+  ASSERT_TRUE (
+      recorder.record (3, 1, exchange_kind::read, bytes_t{ 0x40, 0x41 }));
+  ASSERT_TRUE (recorder.record (5, 1, exchange_kind::close));
+  bytes_t wire;
+  ASSERT_TRUE (encode_exchange (recorder.snapshot (), wire));
+  ASSERT_EQ (144u, wire.size ());
+  EXPECT_TRUE (inspect_exchange (wire).empty ());
+  exchange_trace_t previous;
+  ASSERT_TRUE (decode_exchange (wire, previous));
+  for (std::size_t size = 0; size < wire.size (); ++size)
+    {
+      auto const truncated = exchange_bytes_t (wire).first (size);
+      EXPECT_FALSE (inspect_exchange (truncated).empty ());
+      EXPECT_FALSE (decode_exchange (truncated, previous));
+    }
+  // Second record starts after the 18-byte header and one 40-byte open.
+  wire[58 + 35] = 255;
+  wire[58 + 36] = 1;
+  EXPECT_EQ ("checksum mismatch", inspect_exchange (wire));
+  repair_trailer (wire);
+  EXPECT_EQ ("event=2 offset=58 link=1 t_us=3 read bytes=2: unsupported error "
+             "domain or value",
+             inspect_exchange (wire));
+  EXPECT_FALSE (decode_exchange (wire, previous));
+  wire[58 + 33] = 0x80;
+  repair_trailer (wire);
+  EXPECT_EQ ("event=2 offset=58 link=1 t_us=3 read bytes=2: invalid flags",
+             inspect_exchange (wire));
+  EXPECT_FALSE (decode_exchange (wire, previous));
+  ASSERT_EQ (3u, previous.events.size ());
+  EXPECT_EQ (bytes_t ({ 0x40, 0x41 }), previous.events[1].bytes);
+}
+
+TEST (LumexExchangeRecorder,
+      GivenOmittedData_WhenDecodedThenInspectReplaySeparately)
+{
+  exchange_recorder recorder (exchange_medium::stream);
+  ASSERT_TRUE (recorder.record (0, 1, exchange_kind::open));
+  ASSERT_TRUE (
+      recorder.record (3, 1, exchange_kind::read, bytes_t{ 0x40, 0x41 }));
+  ASSERT_TRUE (recorder.record (5, 1, exchange_kind::close));
+  bytes_t wire;
+  ASSERT_TRUE (encode_exchange (recorder.snapshot (), wire));
+  exchange_trace_t previous;
+  ASSERT_TRUE (decode_exchange (wire, previous));
+  EXPECT_EQ ("event=2 link=1 t_us=3 read bytes=2: payload omitted",
+             inspect_exchange (wire));
 }
 
 void
