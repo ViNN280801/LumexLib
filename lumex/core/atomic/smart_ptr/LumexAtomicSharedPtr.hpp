@@ -455,13 +455,12 @@ public:
  * @details Declared only when the engine exists
  * (`LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE`). The stored value is an immutable
  * heap box behind one `std::atomic` pointer, protected by
- * `core/hazard_pointer`: `load` never waits for another thread, a
- * compare-exchange retries only when another thread made progress, and
- * `is_always_lock_free` and `is_lock_free ()` are true in the sense of the
- * steady state: the first operation of a thread takes a hazard record and
- * every `store`, `exchange` and successful compare-exchange allocates a box,
- * which may block in the allocator. Failure to allocate a box or a hazard
- * record terminates the program. See
+ * `core/hazard_pointer`. The engine reports `true` for `is_always_lock_free`
+ * and `is_lock_free ()` for the box pointer and its retry loop. A cache
+ * miss during a load, including a nested load, can wait for a pool pop.
+ * Allocation, visitors, deleters and cleanup during destruction can also
+ * block. Failure to allocate a box or a hazard record terminates the
+ * program. See
  * `LumexAtomicSmartPtrLockFreeCell.hpp` for the algorithm and the
  * destruction of replaced values.
  * @tparam T The element type of the shared pointer.

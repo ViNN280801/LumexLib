@@ -61,7 +61,7 @@
  * that is only known by address.
  *
  * - `load`: protect the box, copy its smart pointer, drop the protection.
- *   Nothing in the cell is written; no reader waits for another thread.
+ *   The cell stays unchanged. Slot acquisition can wait for a pool pop.
  * - `store`, `exchange`: allocate a box (none for the empty value), swap the
  *   pointer in, hand the old box to the reclaim policy. `exchange` returns a
  *   copy of the old box's value made before the hand-over (readers may be
@@ -75,10 +75,8 @@
  *   compare-exchange has no ABA problem and needs no version tag. When it
  *   fails because the cell changed, the loop protects the new box and tests
  *   again, so the strong form fails only when the value is not equivalent.
- *   The weak form makes one attempt. A caller that retries
- *   a failed strong exchange only ever retries because another thread made
- *   progress, so the operation is lock-free; `compare_exchange_weak` is the
- *   same with one attempt.
+ *   The weak form makes one attempt. A retry after a failed strong
+ *   pointer exchange means another thread changed the cell.
  * - `wait`, `notify_one`, `notify_all`: the epoch counter shared with the
  *   other engines.
  *
@@ -89,12 +87,13 @@
  * Cleanup called inside a pass returns immediately. Keep shared deleter
  * state alive and synchronize access across concurrent passes.
  *
- * `is_always_lock_free` and `is_lock_free ()` are true in the steady-state
- * sense: no operation waits for another thread. The first operation of a
- * thread takes a hazard record (a wait-free cache hit afterwards), and an
- * operation that allocates a box may block in the allocator. An allocation
- * failure inside a `noexcept` operation calls `std::terminate`, as does
- * running out of hazard records.
+ * `is_always_lock_free` and `is_lock_free ()` report true for the box
+ * pointer and its retry loop. The pointer check alone says nothing about
+ * the hazard record's unsigned exchange or other integer atomics. Taking
+ * a cached slot uses local state. An empty or disabled cache, including
+ * during nested reads, can lead to a wait for another pool pop. Cache
+ * setup, allocation, visitors, deleters and cleanup can block. Failure
+ * to allocate a box or acquire a hazard slot calls `std::terminate`.
  *
  * Memory orders. Every operation publishes with at least release and
  * observes with at least acquire, because the box contents travel through
@@ -215,7 +214,8 @@ public:
   lock_free_cell &operator= (lock_free_cell const &) = delete;
 
   /// Destroys the final box synchronously. For immediate replacements
-  /// that were retired, request a pass unless already inside one.
+  /// that were retired, cleanup can wait for other passes unless this
+  /// destructor is already running in a deferred pass.
   ~lock_free_cell ()
   {
     delete word_.exchange (nullptr, std::memory_order_acquire);
@@ -334,7 +334,8 @@ private:
     }
   };
 
-  /// Running out of memory while acquiring a hazard record terminates.
+  /// A nested read can miss the cache and wait in the pool. Failure to
+  /// allocate a new block of records terminates.
   static holder_type
   acquire_holder () LUMEX_NOEXCEPT
   {

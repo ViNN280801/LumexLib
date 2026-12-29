@@ -415,8 +415,10 @@ public:
 #if LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE
 /**
  * @brief Lock-free atomic `std::weak_ptr<T>` (hazard-protected box engine).
- * @details See `atomic_shared_ptr_lock_free`. Declared only when the engine
- * exists (`LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE`).
+ * @details See `atomic_shared_ptr_lock_free` for the scope of the
+ * lock-free pointer operations and the blocking paths through the
+ * slot pool, allocation and reclamation. Declared only when the
+ * engine exists (`LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE`).
  * @tparam T The element type of the weak pointer.
  * @tparam Reclaim When a replaced value is destroyed: `reclaim::immediate`
  * (the default) or `reclaim::deferred`.

@@ -43,9 +43,9 @@
  * fill and empty many holders at once (a post-C++26 extension, P3428R4).
  * @details `make_hazard_pointer_batch (hps)` gives every empty element of
  * `hps` a hazard slot and leaves the non-empty ones alone. It either succeeds
- * for all of them or throws `std::bad_alloc` with no effect. The module takes
- * all slots from the engine in one call, which is cheaper than one
- * `make_hazard_pointer` per element. `clear_hazard_pointer_batch (hps)` ends
+ * for all of them or leaves the holders unchanged. It allocates a temporary
+ * vector before taking the slots in one call. The engine returns partially
+ * acquired slots on failure. `clear_hazard_pointer_batch (hps)` ends
  * the protection of every non-empty element and empties it; it cannot fail.
  *
  * The span is the module's `lumex::core::span::view::span`, which converts
@@ -72,7 +72,10 @@ namespace hazard_pointer
 /**
  * @brief Gives every empty element a hazard slot, all or none.
  * @param[in,out] hps The holders; non-empty ones are not touched.
- * @throws std::bad_alloc when slots cannot be allocated; no element changes.
+ * @throws std::bad_alloc on failure to allocate temporary storage or slots.
+ * @throws std::length_error if the temporary vector would exceed its
+ * maximum size.
+ * @note On failure no holder or protection changes.
  */
 inline void
 make_hazard_pointer_batch (span::view::span<hazard_pointer> hps)
