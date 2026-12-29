@@ -83,6 +83,14 @@ The protocol module installs the header-only `protocol/dsl` vocabulary. Framing 
 
 Transport links statically even with `LUMEX_BUILD_SHARED_LIBS=ON`. Every executable and shared library has its own error category, shutdown service and log sink. On ELF, transport and hidapi use hidden visibility. Keep consumer implementation symbols hidden with `CMAKE_CXX_VISIBILITY_PRESET hidden`, but retain Asio's own default visibility. Defining `ASIO_DISABLE_VISIBILITY` splits thread-local state needed by Asio's epoll reactor and scheduler across binaries. Windows DLLs each have their own copy. Use matching Asio versions and configuration in every module sharing an `io_context`. The package ships Asio 1.36 with `ASIO_STANDALONE` and `ASIO_NO_DEPRECATED`. `LUMEX_ASIO_DIR` accepts a consumer copy of the same version.
 
+Before packaging on Windows, check the public headers in Developer PowerShell with the same toolchain you use for the application. From a source checkout with tests enabled in `build`, run the following once for the MSVC build and once for the clang-cl build, substituting each build directory.
+
+```powershell
+cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^cmake[.](consumer_transport_warnings(_debug)?|dialogue_compile_checks)$'
+```
+
+Expect three passing checks. The two consumer builds exercise completion tokens under `/WX` in Release and Debug. The dialogue check compiles valid calls and verifies the diagnostics for invalid calls. If a check is skipped, verify that the compiler environment is active. After installation, run the [sensor example](#first-run-with-an-installed-package) against the installed prefix to check the package and runtime paths.
+
 ## Threads and lifetime
 
 - Construct the transport on an executor, normally from `stream::io_runner`, which owns an `io_context` and worker threads.
@@ -261,10 +269,12 @@ Use `testing::behavior_applier` to apply a `behavior` plan to a mock. Compose st
 With both protocol and framing enabled, `testing::device_simulator<P>` uses a protocol table to interpret the mock's outgoing traffic. Pass the control and the virtual clock for a table-defined codec, or supply a codec and, for datagrams, a report ID. Check the table index before use. Ambiguous keys prevent dispatch.
 
 1. Use `set_reply<Row>` for fixed data and `on<Row>` for stateful calculations. The simulator can derive sample fields and handle registry values, acknowledgements, two-phase replies, echoes and separate reply rows. Check the declared field constraints and the device state before accepting an operation.
-2. Change state with `set_state`. Test `accepted_in` and state updates from replies. Use `refuse<Row> ()` to toggle refusal, `set_nak<Row>` to configure a typed negative reply, `refuse_with<Row>` to set and enable it and `reset_nak<Row> ()` to clear it. Pass a typed value even when the negative payload is a Boolean. Compare `call_error_t<Row>::nak ()` with the configured refusal.
+2. Change state with `set_state`. Test `accepted_in` and state updates from replies. For an `ack_nak` row, use `refuse<Row> ()` to toggle refusal, `set_nak<Row>` to configure a typed negative reply, `refuse_with<Row>` to set and enable it and `reset_nak<Row> ()` to clear it. Pass a typed value even when the negative payload is a Boolean. When a synchronous call fails with `protocol_errc::nak`, compare `result.error ().nak ()` with the configured refusal. Rows without `ack_nak` return a plain `std::error_code`. Calling `nak ()` on it causes MSVC C2039 or a missing-member diagnostic from Clang.
 3. Use `start_stream<Row>`, `start_stream_with<Row>` or `start_streams ()` for unsolicited messages. Stop streams before teardown. Schedule explicit actions with `after`. Retain the simulator while timers and replies should remain active.
 4. Use `play<Scenario> ()` for ordered `send`, `expect`, `set_reply` and `wait_state` steps from a `LUMEX_PROTOCOL_SCENARIO`. Read `playback ()` for progress, failure, scripted messages and the error code. Check the expected row, state source and supported reply shape when playback rejects a scenario.
 5. Inspect `statistics ()` for unknown or malformed requests, handler exceptions, framing errors, unprocessed commands, replies, stream messages and registry writes. Configure `simulator_options_t::answer_unknown` explicitly when exercising unsupported commands. Keep callbacks on the configured strand and drain the context after the last action.
+
+When a second thread configures a running simulator, confirm that the device served the first request. Have the worker signal a promise after a full set of updates. Wait for it with a real-time limit before sending the next request. Stop and join the worker before destroying the simulator. Advancing the virtual clock alone cannot guarantee that the operating system scheduled the worker.
 
 ## Frames
 
@@ -757,6 +767,16 @@ A cell chooses supported requests from the table, checks state restrictions and 
 
 For a ThreadSanitizer build, run `cmake -E chdir build ctest --output-on-failure --no-tests=error -R "^transport[.]matrix[.]threads[.]"`. The stream and datagram cases use a four-thread `io_runner`.
 
+To check a repeated reply and concurrent configuration without hardware, use a Release test build with the simulator, protocol, framing and C++20 suites enabled. Run these commands from the source checkout.
+
+```powershell
+cmake --build build --config Release --parallel --target LumexTransportMatrixCxx11Tests LumexTransportTestingSimulatorCxx11Tests LumexTransportTestingSimulatorCxx20Tests
+cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.]matrix[.](threads[.]device_j[.]a[.]stream[.]repeating|LumexTransportMatrix[.]ThreadedDriver_DrainsRepliesBeforeTimeout)[.]cxx11$'
+cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.]testing[.]simulator[.]LumexDeviceSimulatorLifetime[.]Simulator_(Nak)?ConfiguredFromAnotherThreadWhileServing[.]cxx(11|20)$'
+```
+
+Expect two matrix checks and four simulator checks to pass. The threaded driver waits for all four polls to finish and repeats until a whole pass handles nothing. A delayed handler can then post its reply before the virtual timeout. The repeated reply should complete the query once and count the duplicate as dropped. If the query needs a retry, compare `clock.now ()` with the request deadline and inspect the changes in `retries`, `timeouts`, `reconnects`, `late_replies` and `unexpected_replies`. The five-second limit on the cell measures elapsed real time, including shutdown.
+
 Run the [Quick and Stress matrix](../../examples/transport/matrix.md) for the smaller two-device checks on streams and datagrams. Use the separate endurance run for long-lived resource measurements.
 
 ## From a device exchange to an offline regression
@@ -773,6 +793,8 @@ Use `LUMEX_TRANSPORT_WITH_TESTING=ON` for the recipes below. Build your consumer
 | Two device revisions | [Define independent profiles](../../examples/transport/profiles.md) and [compare observations](../../examples/transport/revision-comparison.md) | First unapproved difference or an inconclusive result if evidence is incomplete |
 
 Captures omit payloads by default. Strict replay needs every transferred byte. When retention is prohibited, construct a separately specified synthetic exchange. Avoid substituting invented bytes in a real capture.
+
+For the [three-byte capture](../../examples/transport/capture.md), expect one write between open and close even when the mock accepts only a byte at a time. Inspect the write after the synchronous call returns or the asynchronous completion runs. Close is posted separately. Let the context process it before detaching the capture. If an event is missing, check the attachment lifetime and the drop count.
 
 ### Validate a revision and exercise the model
 
