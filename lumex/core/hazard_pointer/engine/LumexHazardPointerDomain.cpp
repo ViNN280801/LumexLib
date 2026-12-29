@@ -982,8 +982,9 @@ clock_seconds () LUMEX_NOEXCEPT
 
 // The first sample arms the timer. Use unsigned elapsed time modulo
 // LONG_MAX + 1 so every saved value fits in long, even across rollover
-// or with a negative clock epoch. A gap or a stalled sample spanning a
-// whole cycle (at least 68 years) can alias an earlier timestamp.
+// or with a negative clock epoch. A timestamp can repeat if a full cycle
+// (at least 68 years) passes between the recorded time observed by this
+// thread and completion of its compare-exchange.
 bool
 period_over () LUMEX_NOEXCEPT
 {
