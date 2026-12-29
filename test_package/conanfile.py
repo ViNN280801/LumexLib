@@ -22,9 +22,23 @@ class LumexLibTestConan(ConanFile):
         cmake.build()
 
     def test(self):
+        package = self.dependencies["lumex-core"].package_folder
+        vendor = os.path.join(package, "include", "lumex", "3rdparty")
+        for header in (("asio", "asio.hpp"),
+                       ("boost_context", "boost", "context", "fiber.hpp")):
+            path = os.path.join(vendor, *header)
+            if not os.path.isfile(path):
+                raise ConanException("the package has no " + path)
+        for name in os.listdir(vendor):
+            if name not in ("asio", "boost_context", "hidapi"):
+                raise ConanException("unexpected vendored dependency: " + name)
+        hidapi = os.path.join(vendor, "hidapi")
+        if os.path.isdir(hidapi) and not os.path.isfile(os.path.join(hidapi, "hidapi.h")):
+            raise ConanException("the package has no hidapi.h in " + hidapi)
+
         # The package carries the sources of the examples and the helper they
         # include: share/examples/<module>/CMakeLists.txt builds against it.
-        share = os.path.join(self.dependencies["lumex-core"].package_folder, "share")
+        share = os.path.join(package, "share")
         for relative in (("examples", "cmake", "LumexExampleHelpers.cmake"),
                          ("examples", "span", "CMakeLists.txt"),
                          ("benchmarks", "README.md"),
@@ -32,8 +46,7 @@ class LumexLibTestConan(ConanFile):
             path = os.path.join(share, *relative)
             if not os.path.isfile(path):
                 raise ConanException("the package has no " + path)
-        for directory in (os.path.join(share, "LumexLib"),
-                          os.path.join(self.dependencies["lumex-core"].package_folder, "licenses")):
+        for directory in (os.path.join(share, "LumexLib"), os.path.join(package, "licenses")):
             collector = os.path.join(directory, "collect_licenses.cmake")
             self.run(f'cmake -Dcheck=ON -P "{collector}"')
         if can_run(self):
