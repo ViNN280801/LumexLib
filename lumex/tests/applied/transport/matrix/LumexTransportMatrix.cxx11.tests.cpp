@@ -3,8 +3,14 @@
 // datagram layer leaves out exactly the kinds without a datagram meaning.
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
+#include <mutex>
 #include <string>
+#include <system_error>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -53,6 +59,52 @@ is_cell_name (std::string const &name)
   return is_kind (kind);
 }
 } // namespace
+
+TEST (LumexTransportMatrix, ThreadedDriver_DrainsRepliesBeforeTimeout)
+{
+  std::mutex mutex;
+  std::condition_variable ready;
+  int arrived = 0;
+  std::atomic<bool> overlapped (true);
+  std::atomic<bool> delivered (false);
+  std::atomic<bool> timed_out (false);
+  mx::driver_t driver (true);
+  mx::tr::testing::virtual_clock clock;
+  auto const executor = driver.executor ();
+  auto const start = clock.now ();
+  auto timer = clock.source ().make_timer (executor);
+  timer.async_wait_for (mx::ms (10), [&timed_out] (std::error_code error)
+                         { timed_out.store (!error); });
+
+  // Require four handlers in flight. One is descheduled while handling a
+  // reply and posts its completion after the other workers have gone idle.
+  for (int i = 0; i < 4; ++i)
+    asio::post (executor,
+                [&, i] ()
+                  {
+                    std::unique_lock<std::mutex> lock (mutex);
+                    ++arrived;
+                    ready.notify_all ();
+                    if (!ready.wait_for (lock, std::chrono::seconds (1),
+                                         [&arrived] () { return arrived == 4; }))
+                      overlapped.store (false);
+                    lock.unlock ();
+                    if (i == 0)
+                      {
+                        std::this_thread::sleep_for (mx::ms (120));
+                        asio::post (executor, [&delivered] ()
+                                      { delivered.store (true); });
+                      }
+                  });
+  bool const done = driver.run_until (
+      clock, [&delivered] () { return delivered.load (); }, mx::ms (1000));
+  driver.stop ();
+  EXPECT_EQ (arrived, 4);
+  EXPECT_TRUE (overlapped.load ());
+  EXPECT_TRUE (done);
+  EXPECT_FALSE (timed_out.load ());
+  EXPECT_EQ (clock.now (), start);
+}
 
 TEST (LumexTransportMatrix, Matrix_EveryCellIsNamedByLettersOnce)
 {
