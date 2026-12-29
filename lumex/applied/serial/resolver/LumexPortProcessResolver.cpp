@@ -56,12 +56,12 @@
 
 #include "lumex/applied/serial/resolver/LumexPortProcessResolver.hpp"
 #if defined(_WIN32)
+#include "lumex/applied/serial/resolver/detail/LumexProcessImage.hpp"
 #include "lumex/core/unicode/convert/LumexUnicodeConvert.hpp"
 #endif
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/os/LumexCheckOS.hpp"
 #include "lumex/core/utility/os/LumexSystemError.hpp"
-#include "lumex/core/utility/util/LumexUtf8FileName.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -326,56 +326,12 @@ public:
                                                    port_display_name))
                   continue;
 
-                port_holder_info_t result;
-                result.pid = ent.ProcessId;
                 process = ::OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION,
                                          FALSE, ent.ProcessId);
+                port_holder_info_t result = detail::query_process_image (
+                    process, ent.ProcessId, ::QueryFullProcessImageNameW);
                 if (process != nullptr)
-                  {
-                    // The wide API and UTF-8: the ANSI one returns the path
-                    // in the ANSI code page and turns a non-ASCII program
-                    // directory into '?'. The buffer grows up to the 32767
-                    // characters of a Windows path.
-                    std::wstring wide_exe_path (512, wchar_t ());
-                    for (;;)
-                      {
-                        DWORD size
-                            = static_cast<DWORD> (wide_exe_path.size ());
-                        if (::QueryFullProcessImageNameW (
-                                process, 0, &wide_exe_path[0], &size)
-                            != 0)
-                          {
-                            wide_exe_path.resize (
-                                static_cast<std::size_t> (size));
-                            break;
-                          }
-                        if (::GetLastError () != ERROR_INSUFFICIENT_BUFFER
-                            || wide_exe_path.size () >= 32768)
-                          {
-                            wide_exe_path.clear ();
-                            break;
-                          }
-                        wide_exe_path.resize (wide_exe_path.size () * 2);
-                      }
-                    // Strict: a path with a lone surrogate is refused (an
-                    // empty path, the name falls back to the PID) instead of
-                    // being reported without the unit.
-                    if (!wide_exe_path.empty ()
-                        && ::lumex::core::utility::utf8_file_name::from_wide (
-                            wide_exe_path, result.exe_path))
-                      {
-                        std::size_t const last
-                            = result.exe_path.find_last_of ("/\\");
-                        result.exe_name
-                            = (last != std::string::npos
-                               && last + 1 < result.exe_path.size ())
-                                  ? result.exe_path.substr (last + 1)
-                                  : result.exe_path;
-                      }
-                    ::CloseHandle (process);
-                  }
-                if (result.exe_name.empty ())
-                  result.exe_name = "PID " + std::to_string (ent.ProcessId);
+                  ::CloseHandle (process);
                 return result;
               }
             break;
