@@ -43,3 +43,9 @@ set_target_properties(LumexHazardPointerFollyBenchmark PROPERTIES
 
 enable_testing()
 add_test(NAME hazard_pointer.folly.adapters COMMAND LumexHazardPointerFollyBenchmark --check)
+find_package(Python3 3.8 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME hazard_pointer.folly.runner
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../test_folly.py"
+                "$<TARGET_FILE:LumexHazardPointerFollyBenchmark>")
+endif()
