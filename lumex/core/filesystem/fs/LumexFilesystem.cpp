@@ -2387,14 +2387,28 @@ lumex_filesystem::get_exe_path ()
   try
     {
 #if defined(LUMEX_OS_WINDOWS)
-      std::array<wchar_t, MAX_PATH> buf{};
-      DWORD len = GetModuleFileNameW (nullptr, buf.data (),
-                                      static_cast<DWORD> (buf.size ()));
-      if (len == 0 || len > buf.size ())
-        return {};
-      std::wstring wpath (buf.data (), len);
-      std::string spath = from_wide_string (wpath);
-      return path (spath);
+      std::wstring wide (MAX_PATH, L'\0');
+      for (;;)
+        {
+          // Unlike GetCurrentDirectoryW, a truncated GetModuleFileNameW
+          // returns the buffer capacity, not the size to request next.
+          DWORD const length = GetModuleFileNameW (
+              nullptr, &wide[0], static_cast<DWORD> (wide.size ()));
+          if (length == 0)
+            return {};
+          if (length < wide.size ())
+            {
+              std::string utf8;
+              if (!::lumex::core::utility::utf8_file_name::from_wide (
+                      wide.data (), length, utf8))
+                return {};
+              return path (utf8);
+            }
+          std::size_t const limit = 32768;
+          if (wide.size () >= limit)
+            return {};
+          wide.resize ((std::min)(limit, wide.size () * 2));
+        }
 #else
       std::array<char, PATH_MAX> buf{};
       ssize_t len

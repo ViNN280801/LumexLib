@@ -1952,13 +1952,10 @@ public:
   // =================== Custom own methods (not from standard)
   // ===================
   /**
-   * @brief Retrieve the absolute filesystem path_arg of the running
-   * executable.
-   *
-   * On Windows, uses GetModuleFileNameW;
-   * on Unix‑like systems, reads `/proc/self/exe`.
-   *
-   * @return lumex_filesystem::path Full path_arg to the current executable.
+   * @brief Returns the path of the running executable.
+   * @details On Windows the buffer grows to hold the complete module name.
+   * An invalid UTF-16 name cannot be represented by a UTF-8 path.
+   * @return The executable path, or an empty path on failure.
    */
   static path get_exe_path ();
 
