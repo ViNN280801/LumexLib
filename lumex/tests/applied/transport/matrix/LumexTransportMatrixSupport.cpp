@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "lumex/applied/transport/stream/LumexIoRunner.hpp"
+#include "lumex/applied/transport/timing/LumexTimerSource.hpp"
 #include "lumex/tests/applied/transport/matrix/LumexTransportMatrixSupport.hpp"
 
 namespace lumex_matrix_test
@@ -156,31 +157,32 @@ driver_t::run_until (tr::testing::virtual_clock &clock,
 {
   if (!team_)
     return tr::testing::run_until (context_, clock, done, budget);
-  tr::timing::time_point_t const end = clock.now () + budget;
+  auto const end = tr::detail::saturating_add (clock.now (), budget);
+  auto const target = clock_executor_ ? clock_executor_ : executor ();
   while (team_->drain ())
     {
       if (done ())
         return true;
-      tr::timing::time_point_t const at = clock.now ();
-      tr::timing::time_point_t const next = clock.next_expiry ();
-      if (at >= end && next > at)
+      // An empty queue and a wait at time_point_t::max () have the same
+      // next_expiry. Only the latter still needs to fire at that time.
+      bool const to_end = clock.pending () == 0 || clock.next_expiry () > end;
+      if (to_end && clock.now () >= end)
         return false;
       // The only producers here are the test and the handlers above. Keep
       // timer completions on the mock strand and drain them in the next pass.
-      asio::post (clock_executor_ ? clock_executor_ : executor (),
-                  [&clock, at, next, end] ()
+      asio::post (target,
+                  [&clock, target, to_end, end] ()
                     {
-                      if (next <= at)
-                        clock.advance (ms (0));
-                      else if (next <= end)
-                        clock.advance_to_next ();
-                      else
+                      // advance() takes whole milliseconds. A wait at the
+                      // exact deadline also covers a fractional remainder.
+                      tr::timing::timer deadline;
+                      if (to_end)
                         {
-                          ms left = std::chrono::duration_cast<ms> (end - at);
-                          if (left < end - at)
-                            left += ms (1);
-                          clock.advance (left);
+                          deadline = clock.source ().make_timer (target);
+                          deadline.async_wait_until (end,
+                                                     [] (std::error_code) {});
                         }
+                      clock.advance_to_next ();
                     });
     }
   return false;
