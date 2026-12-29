@@ -253,7 +253,15 @@ _lumex_case(86 "identify_with<Row, Reader>: Reader::read")
 _lumex_case(87 "identify_with<Row, Reader>: Reader is a class")
 _lumex_case(88 "identify_with<Row, Reader>: Reader::read")
 _lumex_case(89 "Wire has no link for a stream or messages")
-_lumex_case(90 "no member named .nak.")
+# A plain row returns std::error_code. Check the receiver as well as the
+# missing member on the first error line, including GCC's alias spelling.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    _lumex_case(90 "error C2039: 'nak': is not a member of 'std::error_code'")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    _lumex_case(90 "error: no member named 'nak' in ('[^']+' [(]aka )?'std::(__[a-zA-Z0-9]+::)?error_code'")
+else()
+    _lumex_case(90 "'(class )?std::error_code'[}]? has no member named 'nak'")
+endif()
 _lumex_case(91 "(conversion from|cannot convert|no viable conversion|could not convert)")
 _lumex_case(92 "LUMEX_TESTING: refuse_with<Row> \\(nak\\): the reply of the row is not ack_nak")
 set(_nak_type_regex "the NAK is not of the expected type nak_of<Row>")
@@ -270,7 +278,7 @@ _lumex_case(101 "${_no_row_regex}")
 _lumex_case(102 "${_no_row_regex}")
 _lumex_case(103 "${_no_row_regex}")
 # The cases whose message must be the first error, not a line among a cascade.
-set(_first_error_cases 84 85 86 88 89 92 93 94 95 96 97 98 99 100 101 102 103)
+set(_first_error_cases 84 85 86 88 89 90 92 93 94 95 96 97 98 99 100 101 102 103)
 
 function(_lumex_dialogue_try result_var tag standard)
     try_compile(_ok "${CMAKE_BINARY_DIR}/try_${tag}"
