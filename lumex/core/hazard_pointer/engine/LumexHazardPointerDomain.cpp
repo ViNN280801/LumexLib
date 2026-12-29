@@ -196,7 +196,7 @@ struct block_t
 
 struct alignas (kLine) shard_t
 {
-  std::atomic<node_t *> head;
+  std::atomic<node_t *> head{ nullptr };
 };
 
 struct cache_t
@@ -223,33 +223,35 @@ static_assert (std::is_trivially_destructible<cache_t>::value,
 struct domain_t
 {
   // Blocks of slots, only ever pushed, newest first.
-  std::atomic<block_t *> blocks;
+  std::atomic<block_t *> blocks{ nullptr };
   // The pool of free slots: record address, bit 0 locks pops.
-  std::atomic<std::uintptr_t> avail;
-  std::atomic<std::size_t> records;
-  std::atomic<std::size_t> pooled;
-  std::atomic<std::size_t> retired;
-  std::atomic<std::size_t> reclaimed;
-  std::atomic<std::size_t> passes;
+  std::atomic<std::uintptr_t> avail{ 0 };
+  std::atomic<std::size_t> records{ 0 };
+  std::atomic<std::size_t> pooled{ 0 };
+  std::atomic<std::size_t> retired{ 0 };
+  std::atomic<std::size_t> reclaimed{ 0 };
+  std::atomic<std::size_t> passes{ 0 };
   // Includes reservations made before publication on a retired list.
-  std::atomic<std::size_t> pending;
+  std::atomic<std::size_t> pending{ 0 };
   // When the next pass is due by the clock, in seconds of the steady clock; 0
   // before the first sample.
-  std::atomic<long> due_seconds;
+  std::atomic<long> due_seconds{ 0 };
   // Bit zero marks a cleanup attempt. The other bits count automatic passes.
-  std::atomic<std::size_t> activity;
-  std::atomic<int> cleanup_lock;
+  std::atomic<std::size_t> activity{ 0 };
+  std::atomic<int> cleanup_lock{ 0 };
   // 0 not tried, 1 being set up, 2 ready, 3 not available.
-  std::atomic<int> hook_state;
-  shard_t shards[kShards];
+  std::atomic<int> hook_state{ 0 };
+  shard_t shards[kShards]{};
 };
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
 
-// Constant-initialized (all members are trivially constructible and zero
-// before any code runs) and trivially destructible.
-domain_t g_domain;
+// The atomic value constructors give the domain constant initialization
+// even before C++20, when a default-constructed atomic was uninitialized.
+static_assert (std::is_trivially_destructible<domain_t>::value,
+               "The domain must remain usable during static destruction");
+domain_t g_domain{};
 
 // Stands for the cache of a thread that has none (its hook ran, or none could
 // be made).
@@ -260,8 +262,8 @@ struct pass_t;
 thread_local pass_t *t_pass = nullptr;
 
 #if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
-std::atomic<test_handler_t> g_test_handler;
-std::atomic<bool> g_test_linear_scan;
+std::atomic<test_handler_t> g_test_handler{ nullptr };
+std::atomic<bool> g_test_linear_scan{ false };
 #endif
 
 // ---------------------------------------------------------------------------
@@ -374,6 +376,11 @@ take_from_new_block ()
       = ::new (reinterpret_cast<void *> (aligned)) record_t[count]();
   for (std::size_t i = 0; i < count; ++i)
     {
+#if __cplusplus < 202002L
+      // Initialize the inherited slot before publishing its block.
+      // Since C++20 the default constructor already sets it to null.
+      std::atomic_init (&records[i].value, static_cast<void const *> (nullptr));
+#endif
       records[i].next_free = i + 1 < count ? &records[i + 1] : nullptr;
       records[i].group = &block->masks[i / kMaskWidth];
       records[i].bit = std::uint32_t (1) << (i % kMaskWidth);
