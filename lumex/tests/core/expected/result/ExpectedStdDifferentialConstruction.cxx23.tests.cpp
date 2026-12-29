@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/tests/core/expected/ExpectedMembersSupport.hpp"
 #include "lumex/tests/core/expected/result/ExpectedStdDifferentialSupport.hpp"
 
@@ -18,20 +19,49 @@ namespace
 using namespace expected_differential;
 using namespace expected_members;
 
-template <typename X, typename... Args>
-void
-note_constructible (answers_t &answers, std::string const &name)
+// Keep strings and reporting out of the instantiations for each argument
+// list. The full matrix supplies the names and trait values at compile time.
+struct constructor_t
 {
-  note (answers, name + " constructible", std::is_constructible_v<X, Args...>);
-  note (answers, name + " nothrow",
-        std::is_nothrow_constructible_v<X, Args...>);
+  char const *name;
+  bool constructible;
+  bool nothrow;
+};
+
+template <typename X, typename... Args>
+LUMEX_CONSTEXPR constructor_t
+constructor (char const *name)
+{
+  return { name, std::is_constructible_v<X, Args...>,
+           std::is_nothrow_constructible_v<X, Args...> };
 }
 
-template <typename X, typename Arg>
-void
-note_convertible (answers_t &answers, std::string const &name)
+struct conversion_t
 {
-  note (answers, name + " convertible", std::is_convertible_v<Arg, X>);
+  char const *name;
+  bool convertible;
+};
+
+template <typename X, typename Arg>
+LUMEX_CONSTEXPR conversion_t
+conversion (char const *name)
+{
+  return { name, std::is_convertible_v<Arg, X> };
+}
+
+void
+note_arguments (answers_t &answers, std::string const &prefix,
+                std::initializer_list<constructor_t> constructors,
+                std::initializer_list<conversion_t> conversions)
+{
+  for (auto const &entry : constructors)
+    {
+      note (answers, prefix + entry.name + " constructible",
+            entry.constructible);
+      note (answers, prefix + entry.name + " nothrow", entry.nothrow);
+    }
+  for (auto const &entry : conversions)
+    note (answers, prefix + entry.name + " convertible", entry.convertible);
 }
 
 template <typename World, typename T, typename E> struct construction_traits
@@ -45,39 +75,37 @@ template <typename World, typename T, typename E> struct construction_traits
     using Unex = typename World::unexpect_type;
     using V = std::conditional_t<std::is_void_v<T>, int, std::remove_cv_t<T>>;
     answers_t result;
-    note_constructible<X, V> (result, "V");
-    note_constructible<X, V const &> (result, "V const&");
-    note_constructible<X, V &> (result, "V&");
-    note_constructible<X, V &&> (result, "V&&");
-    note_constructible<X, int> (result, "int");
-    note_constructible<X, Un> (result, "unexpected");
-    note_constructible<X, Un const &> (result, "unexpected const&");
-    note_constructible<X, Un &> (result, "unexpected&");
-    note_constructible<X, Tag> (result, "in_place");
-    note_constructible<X, Tag, int> (result, "in_place, int");
-    note_constructible<X, Tag, V> (result, "in_place, V");
-    note_constructible<X, Tag, std::initializer_list<int>> (result,
-                                                            "in_place, list");
-    note_constructible<X, Tag, std::initializer_list<int>, int> (
-        result, "in_place, list, int");
-    note_constructible<X, Unex> (result, "unexpect");
-    note_constructible<X, Unex, int> (result, "unexpect, int");
-    note_constructible<X, Unex, E> (result, "unexpect, E");
-    note_constructible<X, Unex, E const &> (result, "unexpect, E const&");
-    note_constructible<X, Unex, std::initializer_list<int>> (result,
-                                                             "unexpect, list");
-    note_constructible<X, Unex, std::initializer_list<int>, int> (
-        result, "unexpect, list, int");
-    note_constructible<X, X &> (result, "X&");
-    note_constructible<X, X const &> (result, "X const&");
-    note_constructible<X, X &&> (result, "X&&");
-    note_constructible<X, X const &&> (result, "X const&&");
-    note_convertible<X, V> (result, "V");
-    note_convertible<X, V const &> (result, "V const&");
-    note_convertible<X, Un> (result, "unexpected");
-    note_convertible<X, Un const &> (result, "unexpected const&");
-    note_convertible<X, int> (result, "int");
-    note_convertible<X, X> (result, "X");
+    note_arguments (
+        result, "",
+        { constructor<X, V> ("V"),
+          constructor<X, V const &> ("V const&"),
+          constructor<X, V &> ("V&"),
+          constructor<X, V &&> ("V&&"),
+          constructor<X, int> ("int"),
+          constructor<X, Un> ("unexpected"),
+          constructor<X, Un const &> ("unexpected const&"),
+          constructor<X, Un &> ("unexpected&"),
+          constructor<X, Tag> ("in_place"),
+          constructor<X, Tag, int> ("in_place, int"),
+          constructor<X, Tag, V> ("in_place, V"),
+          constructor<X, Tag, std::initializer_list<int>> ("in_place, list"),
+          constructor<X, Tag, std::initializer_list<int>, int> (
+              "in_place, list, int"),
+          constructor<X, Unex> ("unexpect"),
+          constructor<X, Unex, int> ("unexpect, int"),
+          constructor<X, Unex, E> ("unexpect, E"),
+          constructor<X, Unex, E const &> ("unexpect, E const&"),
+          constructor<X, Unex, std::initializer_list<int>> ("unexpect, list"),
+          constructor<X, Unex, std::initializer_list<int>, int> (
+              "unexpect, list, int"),
+          constructor<X, X &> ("X&"),
+          constructor<X, X const &> ("X const&"),
+          constructor<X, X &&> ("X&&"),
+          constructor<X, X const &&> ("X const&&") },
+        { conversion<X, V> ("V"), conversion<X, V const &> ("V const&"),
+          conversion<X, Un> ("unexpected"),
+          conversion<X, Un const &> ("unexpected const&"),
+          conversion<X, int> ("int"), conversion<X, X> ("X") });
     return result;
   }
 };
@@ -103,12 +131,14 @@ note_conversion (answers_t &answers, std::string const &name)
 {
   using Target = typename World::template ex<TargetValue, TargetError>;
   using Source = typename World::template ex<SourceValue, SourceError>;
-  note_constructible<Target, Source &> (answers, name + " from &");
-  note_constructible<Target, Source const &> (answers, name + " from const&");
-  note_constructible<Target, Source> (answers, name + " from &&");
-  note_constructible<Target, Source const> (answers, name + " from const&&");
-  note_convertible<Target, Source const &> (answers, name + " from const&");
-  note_convertible<Target, Source> (answers, name + " from &&");
+  note_arguments (
+      answers, name,
+      { constructor<Target, Source &> (" from &"),
+        constructor<Target, Source const &> (" from const&"),
+        constructor<Target, Source> (" from &&"),
+        constructor<Target, Source const> (" from const&&") },
+      { conversion<Target, Source const &> (" from const&"),
+        conversion<Target, Source> (" from &&") });
 }
 
 template <typename World>
