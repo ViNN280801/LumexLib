@@ -32,7 +32,6 @@
 #include <gtest/gtest.h>
 
 #include "lumex/applied/transport/LumexTransport"
-#include "lumex/applied/transport/stream/LumexIoRunner.hpp"
 #include "lumex/core/framing/LumexFraming"
 #include "lumex/core/protocol/LumexProtocol"
 #include "lumex/tests/applied/transport/testing/simulator/LumexSimulatorTestSupport.hpp"
@@ -658,17 +657,14 @@ template <typename P> struct script_rows_t
 // Driving the context: polled on this thread, or run by a runner of threads
 // ---------------------------------------------------------------------------
 
-/// The finer timer of Windows for the pauses of a threaded driver (defined
-/// in the .cpp; nothing on the other systems).
-struct pause_resolution_t;
+/// The threaded cells and their driver share one wall-clock limit.
+LUMEX_CONSTEXPR int KCELL_SECONDS = 5;
 
-/// Runs the io_context of a bench. Polled (the matrix): one thread, `poll`
-/// and the clock wait by wait (`testing::run_until`). Threaded (the subset
-/// for the thread sanitizer): an `io_runner` of four threads, the clock moved
-/// on a runner thread from one wait to the next once the handlers settled:
-/// the progress of the bench (a sum of its counters and the waits of the
-/// clock) stayed the same over several short pauses, so that a reply on its
-/// way is not overtaken by the time of a timeout.
+struct poll_team_t;
+
+/// A single thread calls testing::run_until for the polled matrix. In
+/// threaded cells four workers poll the same context. The clock advances
+/// only after a complete pass found no ready handlers on any worker.
 class driver_t
 {
 public:
@@ -680,18 +676,12 @@ public:
 
   tr::executor_type executor ();
 
-  bool threaded () const LUMEX_NOEXCEPT;
-
   /// Runs and moves the clock until `done` or `budget` of virtual time.
   bool run_until (tr::testing::virtual_clock &clock,
                   std::function<bool ()> const &done, ms budget);
 
   /// Stops the threads (threaded); the context stays.
   void stop ();
-
-  /// What tells a threaded driver that the handlers still move (empty: the
-  /// waits of the clock only).
-  void set_progress (std::function<std::uint64_t ()> progress);
 
   /// Where a threaded driver moves the clock (by default any runner thread).
   /// The strand of the mock: a wait the clock takes holds a copy of its
@@ -702,12 +692,9 @@ public:
   void set_clock_executor (tr::executor_type executor);
 
 private:
+  asio::io_context context_;
   tr::executor_type clock_executor_;
-  std::function<std::uint64_t ()> progress_;
-  std::unique_ptr<asio::io_context> context_;
-  // Before the runner: the finer timer of Windows ends after the threads.
-  std::unique_ptr<pause_resolution_t> pause_;
-  std::unique_ptr<tr::stream::io_runner> runner_;
+  std::unique_ptr<poll_team_t> team_;
 };
 
 // ---------------------------------------------------------------------------
@@ -1229,7 +1216,6 @@ public:
     client->set_session (session_values);
     reconnect_seen_t const seen = { reconnects };
     client->on_reconnect (seen);
-    driver.set_progress ([this] () { return progress (); });
     driver.set_clock_executor (wire.mock->control.get_strand ());
     settle ();
     // The link counts as established after the first delay of the policy.
@@ -1238,7 +1224,6 @@ public:
 
   ~bench_t ()
   {
-    driver.set_progress (std::function<std::uint64_t ()> ());
     driver.set_clock_executor (tr::executor_type ());
     log->set_queue_probe (std::function<std::size_t ()> ());
     client->on_reconnect (nullptr);
@@ -1290,20 +1275,6 @@ public:
   device ()
   {
     return *wire.device;
-  }
-
-  /// A sum that grows with every step of a handler chain of the bench.
-  std::uint64_t
-  progress () const
-  {
-    snapshot_t const now = snapshot ();
-    return now.wire.tx + now.wire.rx + now.wire.errors + now.engine.requests
-           + now.engine.replies + now.engine.timeouts + now.engine.reconnects
-           + now.engine.unexpected_replies + now.engine.late_replies
-           + now.engine.unknown_frames + now.engine.events
-           + now.device.requests + now.device.replies
-           + now.device.stream_messages + now.device.not_processed
-           + now.session.attempts + now.session.failed_attempts;
   }
 
   driver_t driver;
@@ -2005,7 +1976,7 @@ run_cell (behavior_kind kind, bool threaded, std::string const &where)
   }
   std::chrono::steady_clock::duration const took
       = std::chrono::steady_clock::now () - started;
-  EXPECT_LT (took, std::chrono::seconds (5))
+  EXPECT_LT (took, std::chrono::seconds (KCELL_SECONDS))
       << where << ": the cell took longer than the real-time guard";
 }
 

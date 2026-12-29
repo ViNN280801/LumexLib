@@ -3,28 +3,22 @@
 // expected outcome, the parameters of each behaviour, the checks of the
 // counters, the log guard and the registration of the cells.
 
-#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <ctime>
 #include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <system_error>
-#include <thread>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#if defined(_WIN32)
-#include <windows.h>
-
-#include <mmsystem.h>
-#endif
-
+#include "lumex/applied/transport/stream/LumexIoRunner.hpp"
 #include "lumex/tests/applied/transport/matrix/LumexTransportMatrixSupport.hpp"
 
 namespace lumex_matrix_test
@@ -32,145 +26,6 @@ namespace lumex_matrix_test
 namespace
 {
 using lumex::core::protocol::error::protocol_errc;
-
-// A short pause of a threaded driver, and how many pauses in a row the
-// bench must stay still before the clock moves to its next wait (many more
-// before it moves to the end of a budget with no wait pending: a handler
-// chain on its way may start one yet). Still: the same progress of the bench,
-// the same waits of the clock and no processor time spent by the runner
-// threads.
-std::chrono::microseconds const ksettle (1000);
-int const kstill_pauses = 5;
-int const kidle_pauses = 50;
-int const kmost_pauses = 2000;
-
-#if defined(_WIN32)
-// `std::clock` is wall time there. The processor time of the process is its
-// cycle count (`QueryProcessCycleTime`: all threads, also while a thread
-// runs) over the cycles per second of that counter, which Windows does not
-// state: measured once against the performance counter, on the thread that
-// first asks (the test's own, while the runner threads may be busy; the best
-// of a few trials covers that).
-int const kcalibration_trials = 3;
-double const kcalibration_seconds = 0.010;
-double const kmicroseconds_per_second = 1.0e6;
-// Below this much processor time per pause the runner threads are idle.
-std::uint64_t const kidle_microseconds = 500;
-
-struct cycle_clock_t
-{
-  bool known;
-  double cycles_per_microsecond;
-};
-
-double
-performance_seconds ()
-{
-  LARGE_INTEGER frequency;
-  LARGE_INTEGER count;
-  ::QueryPerformanceFrequency (&frequency);
-  ::QueryPerformanceCounter (&count);
-  return static_cast<double> (count.QuadPart)
-         / static_cast<double> (frequency.QuadPart);
-}
-
-// The best of kcalibration_trials spins of kcalibration_seconds: a thread that
-// the scheduler took off the processor in the middle of a spin spent fewer
-// cycles in its wall time, so the best trial is the closest to the true rate.
-cycle_clock_t
-measure_cycle_clock ()
-{
-  double best = 0.0;
-  for (int trial = 0; trial < kcalibration_trials; ++trial)
-    {
-      ULONG64 first = 0;
-      ULONG64 last = 0;
-      double const begin = performance_seconds ();
-      if (!::QueryThreadCycleTime (::GetCurrentThread (), &first))
-        return cycle_clock_t{ false, 0.0 };
-      double end = begin;
-      while (end - begin < kcalibration_seconds)
-        end = performance_seconds ();
-      if (!::QueryThreadCycleTime (::GetCurrentThread (), &last)
-          || last <= first)
-        return cycle_clock_t{ false, 0.0 };
-      double const rate = static_cast<double> (last - first)
-                          / ((end - begin) * kmicroseconds_per_second);
-      if (rate > best)
-        best = rate;
-    }
-  return cycle_clock_t{ best > 0.0, best };
-}
-
-cycle_clock_t const &
-cycle_clock ()
-{
-  static cycle_clock_t const measured = measure_cycle_clock ();
-  return measured;
-}
-
-// Microseconds of processor time of the whole process; 0 when Windows does
-// not report it (no cycle clock, or the call failed).
-using processor_time_t = std::uint64_t;
-
-processor_time_t
-processor_time ()
-{
-  cycle_clock_t const &clock = cycle_clock ();
-  ULONG64 cycles = 0;
-  if (!clock.known
-      || !::QueryProcessCycleTime (::GetCurrentProcess (), &cycles))
-    return 0;
-  return static_cast<processor_time_t> (static_cast<double> (cycles)
-                                        / clock.cycles_per_microsecond);
-}
-
-// The processor time spent between two readings. A reading of 0 (not
-// reported) or one that went backwards says nothing: no time spent, so that
-// the unsigned difference does not wrap into a huge value that would keep the
-// bench from ever being still.
-processor_time_t
-processor_time_spent (processor_time_t now, processor_time_t last)
-{
-  return now == 0 || last == 0 || now < last ? 0 : now - last;
-}
-
-// Whether the processor time `spent` (microseconds) since the last pause is
-// below half of a millisecond, as on the other systems. Without a cycle clock
-// nothing contradicts it: the progress of the bench alone says that it is
-// still.
-bool
-runners_idle (processor_time_t spent)
-{
-  return !cycle_clock ().known || spent < kidle_microseconds;
-}
-#else
-// Ticks of `std::clock`, the processor time of the process.
-using processor_time_t = std::clock_t;
-
-processor_time_t
-processor_time ()
-{
-  return std::clock ();
-}
-
-// The processor time spent between two readings, in ticks of `std::clock`.
-processor_time_t
-processor_time_spent (processor_time_t now, processor_time_t last)
-{
-  return now - last;
-}
-
-// Whether the processor time `spent` (in ticks of `std::clock`) since the
-// last pause is below half of a millisecond. Computed in floating point: the
-// threshold in whole ticks would be 0 where a tick is a millisecond.
-bool
-runners_idle (processor_time_t spent)
-{
-  return static_cast<double> (spent)
-         < static_cast<double> (CLOCKS_PER_SEC) / 2000.0;
-}
-#endif
 
 bool
 is_protocol (std::error_code const &error)
@@ -206,45 +61,83 @@ reconnected (snapshot_t const &before, snapshot_t const &after)
 
 // --- the driver
 
-// A pause of ksettle takes one tick of the system timer, 15.6 ms on Windows,
-// unless the program asks for a finer one: 2000 pauses of a pass then took
-// half a minute. A member of a threaded driver: the destructor of the
-// constructed member gives the timer back also when a later member throws.
-struct pause_resolution_t
+// A reply handler can be descheduled while a virtual deadline is pending.
+// An idle CPU tells us nothing about that handler. Run up to four ready
+// handlers per pass and wait for every poll_one to return. A nonempty pass
+// can enqueue more work even after the other workers found an empty queue.
+struct poll_team_t
 {
-  pause_resolution_t () LUMEX_NOEXCEPT
+  explicit poll_team_t (asio::io_context &context)
+      : context_ (context), work_ (asio::make_work_guard (context)),
+        deadline_ (std::chrono::steady_clock::now ()
+                   + std::chrono::seconds (KCELL_SECONDS)),
+        workers_ (kcount)
   {
-#if defined(_WIN32)
-    raised_ = ::timeBeginPeriod (1) == TIMERR_NOERROR;
-#endif
   }
 
-  pause_resolution_t (pause_resolution_t const &) = delete;
-  pause_resolution_t &operator= (pause_resolution_t const &) = delete;
+  poll_team_t (poll_team_t const &) = delete;
+  poll_team_t &operator= (poll_team_t const &) = delete;
+  poll_team_t (poll_team_t &&) = delete;
+  poll_team_t &operator= (poll_team_t &&) = delete;
+  ~poll_team_t () = default;
 
-  ~pause_resolution_t ()
+  bool
+  drain ()
   {
-#if defined(_WIN32)
-    if (raised_)
-      ::timeEndPeriod (1);
-#endif
+    if (context_.stopped ())
+      return false;
+    try
+      {
+        for (;;)
+          {
+            std::array<std::future<std::size_t>, kcount> results;
+            for (auto &result : results)
+              result = asio::post (
+                  workers_.get_executor (),
+                  std::packaged_task<std::size_t ()> (
+                      [this] () { return context_.poll_one (); }));
+            for (auto &result : results)
+              if (std::chrono::steady_clock::now () >= deadline_
+                  || result.wait_until (deadline_) != std::future_status::ready)
+                {
+                  ADD_FAILURE () << "The matrix workers exceeded the cell limit";
+                  stop ();
+                  return false;
+                }
+            std::size_t handled = 0;
+            for (auto &result : results)
+              handled += result.get ();
+            if (handled == 0)
+              return true;
+          }
+      }
+    catch (...)
+      {
+        // A failed submission can leave other workers polling this bench.
+        stop ();
+        throw;
+      }
+  }
+
+  void
+  stop ()
+  {
+    context_.stop ();
+    workers_.stop ();
   }
 
 private:
-#if defined(_WIN32)
-  bool raised_ = false;
-#endif
+  static std::size_t const kcount = 4;
+  asio::io_context &context_;
+  asio::executor_work_guard<asio::io_context::executor_type> work_;
+  std::chrono::steady_clock::time_point const deadline_;
+  tr::stream::io_runner workers_;
 };
 
 driver_t::driver_t (bool threaded)
 {
   if (threaded)
-    {
-      pause_.reset (new pause_resolution_t ());
-      runner_.reset (new tr::stream::io_runner (4));
-    }
-  else
-    context_.reset (new asio::io_context ());
+    team_.reset (new poll_team_t (context_));
 }
 
 driver_t::~driver_t () { stop (); }
@@ -252,100 +145,43 @@ driver_t::~driver_t () { stop (); }
 tr::executor_type
 driver_t::executor ()
 {
-  if (runner_)
-    return runner_->get_executor ();
-  return context_->get_executor ();
-}
-
-bool
-driver_t::threaded () const LUMEX_NOEXCEPT
-{
-  return static_cast<bool> (runner_);
+  return context_.get_executor ();
 }
 
 bool
 driver_t::run_until (tr::testing::virtual_clock &clock,
                      std::function<bool ()> const &done, ms budget)
 {
-  if (!runner_)
-    return tr::testing::run_until (*context_, clock, done, budget);
+  if (!team_)
+    return tr::testing::run_until (context_, clock, done, budget);
   tr::timing::time_point_t const end = clock.now () + budget;
-  for (;;)
+  while (team_->drain ())
     {
       if (done ())
         return true;
-      int still = 0;
-      int pauses = 0;
-      std::uint64_t last = ~std::uint64_t (0);
-      processor_time_t last_time = processor_time ();
-      for (;;)
-        {
-          std::this_thread::sleep_for (ksettle);
-          if (done ())
-            return true;
-          std::uint64_t const now_progress
-              = (progress_ ? progress_ () : 0) + clock.pending () * 1000003u
-                + static_cast<std::uint64_t> (
-                    clock.next_expiry ().time_since_epoch ().count ());
-          processor_time_t const now_time = processor_time ();
-          bool const idle
-              = runners_idle (processor_time_spent (now_time, last_time));
-          still = now_progress == last && idle ? still + 1 : 0;
-          last = now_progress;
-          last_time = now_time;
-          // A bench that never goes still (a busy machine) moves on after a
-          // while all the same.
-          if (still >= (clock.pending () != 0 ? kstill_pauses : kidle_pauses)
-              || ++pauses > kmost_pauses)
-            break;
-        }
-      tr::timing::time_point_t const now = clock.now ();
-      if (now >= end)
-        {
-          // The waits due at the end of the budget, once.
-          std::promise<void> moved_now;
-          asio::post (clock_executor_ ? clock_executor_ : executor (),
-                      [&clock, &moved_now] ()
-                        {
-                          clock.advance (ms (0));
-                          moved_now.set_value ();
-                        });
-          moved_now.get_future ().wait ();
-          for (int i = 0; i < kstill_pauses && !done (); ++i)
-            std::this_thread::sleep_for (ksettle);
-          return done ();
-        }
-      // The clock moves on a runner thread (a thread sanitizer does not see
-      // the fences of the executor's count from another one).
-      std::promise<void> step;
+      tr::timing::time_point_t const at = clock.now ();
+      tr::timing::time_point_t const next = clock.next_expiry ();
+      if (at >= end && next > at)
+        return false;
+      // The only producers here are the test and the handlers above. Keep
+      // timer completions on the mock strand and drain them in the next pass.
       asio::post (clock_executor_ ? clock_executor_ : executor (),
-                  [&clock, &step, end] ()
+                  [&clock, at, next, end] ()
                     {
-                      tr::timing::time_point_t const at = clock.now ();
-                      tr::timing::time_point_t const next
-                          = clock.next_expiry ();
                       if (next <= at)
                         clock.advance (ms (0));
-                      else if (next >= end)
+                      else if (next <= end)
+                        clock.advance_to_next ();
+                      else
                         {
-                          // Rounded up: the clock reaches the end.
                           ms left = std::chrono::duration_cast<ms> (end - at);
                           if (left < end - at)
                             left += ms (1);
                           clock.advance (left);
                         }
-                      else
-                        clock.advance_to_next ();
-                      step.set_value ();
                     });
-      step.get_future ().wait ();
     }
-}
-
-void
-driver_t::set_progress (std::function<std::uint64_t ()> progress)
-{
-  progress_ = std::move (progress);
+  return false;
 }
 
 void
@@ -357,8 +193,8 @@ driver_t::set_clock_executor (tr::executor_type executor)
 void
 driver_t::stop ()
 {
-  if (runner_)
-    runner_->stop ();
+  if (team_)
+    team_->stop ();
 }
 
 // --- classes
