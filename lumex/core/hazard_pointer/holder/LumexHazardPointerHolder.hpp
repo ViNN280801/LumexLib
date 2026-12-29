@@ -382,8 +382,9 @@ swap (hazard_pointer &lhs, hazard_pointer &rhs) LUMEX_NOEXCEPT
 
 /**
  * @brief Runs a reclamation pass now (extension of this module).
- * @details Every retired object that no hazard pointer protects is reclaimed
- * before the call returns. Called from a deleter, it returns at once.
+ * @details Waits for deferred passes and reclaims unprotected retired
+ * objects. Returns immediately inside a pass. Stop producers and readers
+ * before final cleanup.
  */
 inline void
 clean_up () LUMEX_NOEXCEPT

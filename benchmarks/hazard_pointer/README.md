@@ -1,5 +1,7 @@
 # Hazard pointer benchmarks
 
+The published results predate the compiled reader fence, the acquire-release operations during validation and scanning, and concurrent reclamation passes. Remeasure the current engine before using these figures for capacity planning.
+
 What the hazard pointer module of LumexLib costs, measured with the method of `benchmarks/atomic`: every number is a ratio to a `std::atomic<std::uint64_t>` baseline (a relaxed load followed by a `compare_exchange_strong` on one shared word) measured in the same process, with the same threads and right before the series it normalizes.
 
 ## What is measured
@@ -18,7 +20,7 @@ What the hazard pointer module of LumexLib costs, measured with the method of `b
 
 | Series | What it is |
 | --- | --- |
-| LumexLib hazard_pointer | the module (`lumex::core::hazard_pointer`, seq_cst fences on both sides) |
+| LumexLib hazard_pointer | the module (`lumex::core::hazard_pointer`, sequentially consistent fences and acquire-release RMWs) |
 | plain acquire load | the lower bound of a read: no protection, unsafe for a pointer that is replaced and freed |
 | `std::shared_mutex` read lock | `lock_shared ()` / `unlock_shared ()` around the read |
 | `std::atomic_load` of a `shared_ptr` | copy and release of a `std::shared_ptr` |

@@ -61,9 +61,9 @@
  *   protected by a reader, including a snapshot visitor on the same
  *   thread, is retired for a later pass. The scan skips pooled slots.
  * - `deferred`: the box is retired at once (`retire`) and destroyed by a
- *   reclamation pass of the hazard domain on whichever thread runs it, up to
- *   a threshold of retired objects later. `store` is then cheaper, and the
- *   replaced value may outlive the call.
+ *   reclamation pass of the hazard domain on whichever thread runs it.
+ *   The replaced value may outlive the call. Different passes can run
+ *   deleters concurrently.
  *
  * Everything here is an implementation detail of `lumex/core/atomic`, except
  * the two policy tags, which are template arguments of

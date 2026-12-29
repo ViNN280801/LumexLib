@@ -40,7 +40,7 @@
 /**
  * @file LumexHazardPointerBatch.hpp
  * @brief `make_hazard_pointer_batch` and `clear_hazard_pointer_batch`, which
- * fill and empty many holders at once ([saferecl.hp.holder.nonmem], P3428R4).
+ * fill and empty many holders at once (a post-C++26 extension, P3428R4).
  * @details `make_hazard_pointer_batch (hps)` gives every empty element of
  * `hps` a hazard slot and leaves the non-empty ones alone. It either succeeds
  * for all of them or throws `std::bad_alloc` with no effect. The module takes

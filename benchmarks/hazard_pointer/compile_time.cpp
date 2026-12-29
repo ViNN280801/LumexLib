@@ -2,7 +2,7 @@
 // The translation unit run_benchmark.py --compile-time-only compiles with
 // -fsyntax-only to time what it costs to include and use a way of reading a
 // read-mostly pointer that another thread replaces. BENCH_HP_IMPL is
-//   1  the hazard pointers of this library (the reader side is header-only),
+//   1  the hazard pointers of this library (compiled reader fence),
 //   2  a std::shared_mutex read lock around the read (C++17),
 //   3  std::atomic_load of a std::shared_ptr,
 //   0  a stub: an unprotected std::atomic<T *>, which is the cost of the

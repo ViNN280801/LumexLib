@@ -212,8 +212,8 @@ LUMEX_HAZARD_POINTER_API void
 set_test_handler (test_handler_t handler) LUMEX_NOEXCEPT;
 
 /**
- * @brief Makes the reclamation pass match nodes against the slots one by one
- * instead of through a hash set, as it does when the set cannot be allocated.
+ * @brief Simulates scan table allocation failure. The scan matches each
+ * slot against the remaining nodes in the batch.
  */
 LUMEX_HAZARD_POINTER_API void
 set_test_linear_scan (bool enabled) LUMEX_NOEXCEPT;
@@ -276,8 +276,10 @@ LUMEX_HAZARD_POINTER_API void release_slot (slot_t *slot) LUMEX_NOEXCEPT;
  * @brief Hands a retired object to the domain.
  * @param[in] node The node of an object whose `reclaim` is set and whose
  * `next` still points at itself.
- * @details The object is reclaimed once no slot names its node. The call may
- * run a reclamation pass on the calling thread, and then deleters run here.
+ * @details A pass can reclaim the object once no slot names its node.
+ * This call may run deleters. Other threads can do so concurrently.
+ * Synchronize access to shared state. Nested retirements join the current
+ * pass and may run a deleter if the local lists fill up.
  * Retiring a node twice aborts through `LUMEX_ASSERT`.
  */
 LUMEX_HAZARD_POINTER_API void retire_node (node_t *node) LUMEX_NOEXCEPT;
@@ -300,11 +302,10 @@ LUMEX_HAZARD_POINTER_API void retire_node (node_t *node) LUMEX_NOEXCEPT;
 LUMEX_HAZARD_POINTER_API bool reclaim_or_retire (node_t *node) LUMEX_NOEXCEPT;
 
 /**
- * @brief Runs a full reclamation pass now and waits for a running one.
- * @details Every retired node that no slot protects is reclaimed before the
- * call returns, unless the call comes from a deleter of the pass itself (it
- * then returns at once). Meant for tests, leak checkers and orderly
- * shutdown.
+ * @brief Waits for deferred passes and reclaims unprotected retired nodes.
+ * @details Returns immediately inside a deferred pass. A stalled pass or
+ * continuous automatic passes can delay an external cleanup indefinitely.
+ * Stop producers and readers before final cleanup.
  */
 LUMEX_HAZARD_POINTER_API void clean_up () LUMEX_NOEXCEPT;
 

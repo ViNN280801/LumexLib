@@ -16,8 +16,8 @@ target_include_directories(${LUMEX_HAZARD_POINTER_NAME} PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 
-# The reader side is header-only; the engine (slot pool, thread cache, retired
-# lists) is compiled here. The batch functions take the span of the library;
+# The reader fence, slot pool, thread cache and retired lists are compiled
+# here. The batch functions take the span of the library.
 # pthread keys (the thread-exit hook of the slot cache) need libpthread before
 # glibc 2.34, which Threads::Threads provides.
 find_package(Threads REQUIRED)

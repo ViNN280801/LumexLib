@@ -84,9 +84,10 @@
  *
  * The immediate policy destroys an unprotected box inside the replacing
  * call, even from a deleter. A protected box, including one borrowed by a
- * snapshot, can outlive the replacement. A pass drains new retirements
- * iteratively. Cleanup called inside a pass returns immediately. Keep
- * deleter state alive through reclamation.
+ * snapshot, can outlive the replacement. A pass drains chains with one
+ * successor per deleter iteratively. Branching chains can recurse.
+ * Cleanup called inside a pass returns immediately. Keep shared deleter
+ * state alive and synchronize access across concurrent passes.
  *
  * `is_always_lock_free` and `is_lock_free ()` are true in the steady-state
  * sense: no operation waits for another thread. The first operation of a

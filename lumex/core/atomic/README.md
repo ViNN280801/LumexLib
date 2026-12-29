@@ -136,12 +136,12 @@ Keep the atomic alive throughout the call. Visitors may replace the stored point
 
 | Policy | What happens | Cost |
 | --- | --- | --- |
-| `reclaim::immediate` (default) | the writer scans the hazard slots for that one box and destroys it before the call returns when no reader names it; a protected box is retired for a later scan | pool membership masks and one read per potentially active slot, including cached slots |
-| `reclaim::deferred` | the box is retired at once; a reclamation pass of the hazard domain destroys it later, on whichever thread runs the pass | `store` is cheaper; up to `max (1000, 2 * R) - 1 + R` replaced values stay alive (`R`: hazard slots ever created, see `core/hazard_pointer`) |
+| `reclaim::immediate` (default) | the writer scans for the removed box and destroys it before returning when no reader names it. A protected box is retired for a later scan | acquire-release operations on the record count, visited masks and potentially active slots, including cached slots |
+| `reclaim::deferred` | the writer retires the box and a pass destroys it on whichever thread runs the pass | the writer skips the initial scan. The [retention bound](../hazard_pointer/README.md#reclamation-policy-and-the-bound) depends on the slot count and participating threads |
 
 An immediate replacement destroys an unprotected box before returning, even when a deleter makes the replacement. A load, comparison or snapshot can keep a removed box alive. This includes a snapshot on the replacing thread. The destructor destroys the final box synchronously. With the immediate policy it also requests cleanup if it retired any boxes.
 
-A pass runs deleters on its calling thread. It drains new retirements in successive batches. A finite chain of deferred replacements can therefore run without recursive calls to the deleters. A recursive cleanup request inside the pass returns immediately. Protected boxes can require another pass. Immediate replacements, final destruction and user callbacks can still recurse.
+Passes can run deleters concurrently. Synchronize access to their shared mutable state. A chain of deferred replacements with one successor per deleter runs iteratively. Retiring several objects from one callback can fill the local lists and run another deleter recursively. A recursive cleanup request inside the pass returns immediately. Protected boxes can require another pass. Immediate replacements, final destruction and user callbacks can also recurse.
 
 Deferred replacements and boxes retired inside a pass may outlive the atomic. Keep the state their deleters use alive through reclamation. Once readers finish, call `lumex::core::hazard_pointer::clean_up ()` outside a pass before unloading code used by retired objects. Deleters must not throw.
 
@@ -149,7 +149,7 @@ Deferred replacements and boxes retired inside a pass may outlive the atomic. Ke
 
 **Memory orders.** Every operation publishes with at least release and observes with at least acquire, because the box contents travel through the pointer; `seq_cst` requests are honoured. `relaxed` and `consume` loads are acquire loads.
 
-**Shared libraries.** Link every participant to the same shared hazard domain with matching runtime, engine and wait settings. Separate static copies cannot protect one another's boxes. The `cmake.consumer_hazard_pointer_two_modules` fixture exercises snapshots and replacements in two shared libraries with hidden visibility. Windows DLLs still have separate pre-C++20 wait tables.
+**Shared libraries.** Rebuild all readers with matching headers and the updated hazard pointer engine. Every participant must share the hazard domain and use matching runtime, engine and wait settings. Separate static copies cannot protect one another's boxes. The `cmake.consumer_hazard_pointer_two_modules` fixture exercises snapshots and replacements in two shared libraries with hidden visibility. Windows DLLs still have separate pre-C++20 wait tables.
 
 Algorithm credits (ideas only, no code): Maged M. Michael's hazard pointers, the announce-validate protocol of Daniel Anderson, Guy E. Blelloch and Yuanhao Wei for atomic reference-counted pointers, and Anthony Williams' split reference count, which the box deliberately does not need (see `THIRD-PARTY-NOTICES.md`).
 
