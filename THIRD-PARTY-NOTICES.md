@@ -32,7 +32,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## JSON for Modern C++ (nlohmann/json) 3.12.0
 
-The JSON settings implementation and the logger with JSON configuration compile code from `3rdparty/nlohmann/json.hpp`. Packages containing those binaries include the MIT notices in `licenses/nlohmann/MIT.txt`. The header uses integer sequence templates from Google Abseil for C++11. Their copyright notice and the Apache License 2.0 are in `licenses/nlohmann/Abseil.txt` and `licenses/nlohmann/Apache-2.0.txt`. The header itself is not installed. Consumers of header-only JSON facilities supply their own copy.
+The JSON settings implementation and the logger with JSON configuration compile code from `3rdparty/library/nlohmann/json.hpp`. Packages containing those binaries include the MIT notices in `licenses/nlohmann/MIT.txt`. The header uses integer sequence templates from Google Abseil for C++11. Their copyright notice and the Apache License 2.0 are in `licenses/nlohmann/Abseil.txt` and `licenses/nlohmann/Apache-2.0.txt`. The header itself is not installed. Consumers of header-only JSON facilities supply their own copy.
 
 ## HTML documentation
 
@@ -40,23 +40,23 @@ When Doxygen's JavaScript assets are installed, `licenses/doxygen/JavaScript.txt
 
 ## GoogleTest 1.12.1 and 1.18.0
 
-Vendored sources in `3rdparty/googletest-1.12.1/` and `3rdparty/googletest-1.18.0/` (BSD 3-Clause, Copyright 2008, Google Inc.); the license text is in the `LICENSE` file of each directory. They build LumexLib's own tests only and are never installed.
+Vendored sources in `3rdparty/tests/googletest-1.12.1/` and `3rdparty/tests/googletest-1.18.0/` (BSD 3-Clause, Copyright 2008, Google Inc.); the license text is in the `LICENSE` file of each directory. They build LumexLib's own tests only and are never installed.
 
 ## Relacy Race Detector
 
-Vendored headers in `3rdparty/relacy/relacy/` (BSD-style license, Copyright (c) 2008-2013, Dmitry S. Vyukov; the license text is in `3rdparty/relacy/LICENSE`, the source and commit in `3rdparty/relacy/README.lumex.md`). They are used only by the memory-order models of the split-count atomic smart pointers (`-DLUMEX_BUILD_RELACY=ON`, off by default) and are never installed or packaged.
+Vendored headers in `3rdparty/tests/relacy/relacy/` (BSD-style license, Copyright (c) 2008-2013, Dmitry S. Vyukov; the license text is in `3rdparty/tests/relacy/LICENSE`, the source and commit in `3rdparty/tests/relacy/README.lumex.md`). They are used only by the memory-order models of the split-count atomic smart pointers (`-DLUMEX_BUILD_RELACY=ON`, off by default) and are never installed or packaged.
 
 ## Asio 1.36.0 (standalone)
 
-Vendored headers in `3rdparty/asio/include/` (Boost Software License 1.0, Copyright (c) 2003-2025 Christopher M. Kohlhoff; the license text is in `3rdparty/asio/LICENSE_1_0.txt`, the archive and its SHA-256 in `3rdparty/asio/VENDORED.md`). The headers are unmodified. They are the I/O layer of the transport module. The version and the configuration macros (`ASIO_STANDALONE`, `ASIO_NO_DEPRECATED`) are fixed, because another library in the same process may carry its own copy of Asio.
+Vendored headers in `3rdparty/library/asio/include/` (Boost Software License 1.0, Copyright (c) 2003-2025 Christopher M. Kohlhoff; the license text is in `3rdparty/library/asio/LICENSE_1_0.txt`, the archive and its SHA-256 in `3rdparty/library/asio/VENDORED.md`). The headers are unmodified. They are the I/O layer of the transport module. The version and the configuration macros (`ASIO_STANDALONE`, `ASIO_NO_DEPRECATED`) are fixed, because another library in the same process may carry its own copy of Asio.
 
 ## Boost.Context 1.88.0
 
-Vendored in `3rdparty/boost_context/` (Boost Software License 1.0, Copyright Oliver Kowalke and the Boost contributors; the license text is in `3rdparty/boost_context/LICENSE_1_0.txt`, the archive, its SHA-256 and the closure list in `3rdparty/boost_context/VENDORED.md` and `CLOSURE.txt`). It is the include closure of the `fiber` headers plus `libs/context/src/fiber.cpp` and the platform's `stack_traits.cpp`, unmodified. It is built only with the backends that need no assembly (Windows fibers, ucontext) and serves `asio::spawn`. No other Boost library is used.
+Vendored in `3rdparty/library/boost_context/` (Boost Software License 1.0, Copyright Oliver Kowalke and the Boost contributors; the license text is in `3rdparty/library/boost_context/LICENSE_1_0.txt`, the archive, its SHA-256 and the closure list in `3rdparty/library/boost_context/VENDORED.md` and `CLOSURE.txt`). It is the include closure of the `fiber` headers plus `libs/context/src/fiber.cpp` and the platform's `stack_traits.cpp`, unmodified. It is built only with the backends that need no assembly (Windows fibers, ucontext) and serves `asio::spawn`. No other Boost library is used.
 
 ## hidapi 0.16.0
 
-Vendored sources in `3rdparty/hidapi/` (Copyright (c) 2009-2023 Alan Ott, Signal 11 Software, and the hidapi contributors). hidapi is offered under three licenses (`3rdparty/hidapi/LICENSE.txt`); LumexLib uses it under the BSD-style license in `3rdparty/hidapi/LICENSE-bsd.txt`. The archive and its SHA-256 are in `3rdparty/hidapi/VENDORED.md`. The sources are unmodified. They are the HID backend of the transport module.
+Vendored sources in `3rdparty/library/hidapi/` (Copyright (c) 2009-2023 Alan Ott, Signal 11 Software, and the hidapi contributors). hidapi is offered under three licenses (`3rdparty/library/hidapi/LICENSE.txt`); LumexLib uses it under the BSD-style license in `3rdparty/library/hidapi/LICENSE-bsd.txt`. The archive and its SHA-256 are in `3rdparty/library/hidapi/VENDORED.md`. The sources are unmodified. They are the HID backend of the transport module.
 
 ## Hazard pointers (Folly, libc++ pull request 218218, libcds)
 
