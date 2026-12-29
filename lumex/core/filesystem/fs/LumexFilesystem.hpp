@@ -1869,7 +1869,9 @@ public:
    * strict: no stray or truncated sequence, no overlong form, no surrogate and
    * nothing above U+10FFFF. Unlike `to_wide_string` and `path::wstring ()` it
    * does not skip what it cannot decode, because the skipped name is the name
-   * of another file.
+   * of another file. Long absolute drive and UNC paths use the extended
+   * Windows syntax, including the space reserved for an 8.3 name when
+   * creating a directory. Relative paths keep their ordinary syntax.
    * @param path_arg The path.
    * @return `ok(wide)` for a valid path (an empty path gives an empty string),
    * `err(ERROR_INVALID_NAME)` for another.

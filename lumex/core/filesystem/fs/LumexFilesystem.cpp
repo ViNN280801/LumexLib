@@ -1606,10 +1606,9 @@ directory_iterator::directory_iterator (path const &path_arg)
   m_impl->base = path_arg;
 #if defined(LUMEX_OS_WINDOWS)
   std::string pattern = path_arg.string ();
-  if (!pattern.empty () && pattern.back () != '/')
-    pattern += "/*";
-  else
-    pattern += "*";
+  if (!pattern.empty () && pattern.back () != '/' && pattern.back () != '\\')
+    pattern += '\\';
+  pattern += '*';
   filesystem_result<std::wstring> const wide
       = lumex_filesystem::to_wide_path (path (pattern));
   if (wide.success ())
@@ -2357,6 +2356,68 @@ is_valid_utf8 (std::string const &text) LUMEX_NOEXCEPT
 {
   return lumex::core::utility::utf8_file_name::is_valid (text);
 }
+
+// CreateDirectoryW reserves space for an 8.3 name. A parent directory can
+// therefore reach the legacy limit before a file below it reaches MAX_PATH.
+static std::wstring
+windows_path (std::wstring name)
+{
+  if (name.size () < MAX_PATH - 12)
+    return name;
+  bool const drive = ((name[0] >= L'A' && name[0] <= L'Z')
+                      || (name[0] >= L'a' && name[0] <= L'z'))
+                     && name[1] == L':'
+                     && (name[2] == L'\\' || name[2] == L'/');
+  if (!drive && (name.find_first_not_of (L"\\/", 0) != 2))
+    return name;
+
+  std::replace (name.begin (), name.end (), L'/', L'\\');
+  if (name.compare (0, 4, L"\\\\?\\") == 0
+      || name.compare (0, 4, L"\\\\.\\") == 0)
+    return name;
+
+  std::size_t root = 3;
+  if (!drive)
+    {
+      std::size_t const server = name.find (L'\\', 2);
+      if (server == std::wstring::npos)
+        return name;
+      std::size_t const share = name.find (L'\\', server + 1);
+      if (share == std::wstring::npos || share == server + 1)
+        return name;
+      root = share + 1;
+    }
+
+  // Extended paths bypass Win32 normalization. Resolve ordinary separators
+  // and dot components before adding the prefix, staying within the drive
+  // or UNC share. A caller-supplied device path above keeps its own syntax.
+  std::wstring result = drive ? L"\\\\?\\" + name.substr (0, root)
+                              : L"\\\\?\\UNC\\" + name.substr (2, root - 2);
+  std::size_t const boundary = result.size ();
+  for (std::size_t begin = root; begin < name.size ();)
+    {
+      std::size_t const end = name.find (L'\\', begin);
+      std::size_t const count
+          = end == std::wstring::npos ? name.size () - begin : end - begin;
+      if (name.compare (begin, count, L"..") == 0)
+        {
+          if (result.size () > boundary)
+            result.resize ((std::max)(boundary, result.rfind (L'\\')));
+        }
+      else if (count != 0 && name.compare (begin, count, L".") != 0)
+        {
+          if (result.size () > boundary)
+            result += L'\\';
+          result.append (name, begin, count);
+        }
+      if (end == std::wstring::npos)
+        break;
+      begin = end + 1;
+    }
+  if (name.back () == L'\\' && result.back () != L'\\')
+    result += L'\\';
+  return result;
+}
 } // namespace detail
 
 LUMEX_PUBLIC_API
@@ -2366,8 +2427,8 @@ lumex_filesystem::to_wide_path (path const &path_arg)
   if (!detail::is_valid_utf8 (path_arg.native ()))
     return filesystem_result<std::wstring>::err (
         static_cast<int> (ERROR_INVALID_NAME), std::wstring ());
-  return filesystem_result<std::wstring>::ok (
-      lumex_filesystem::to_wide_string (path_arg.native ()));
+  return filesystem_result<std::wstring>::ok (detail::windows_path (
+      lumex_filesystem::to_wide_string (path_arg.native ())));
 }
 #endif
 
@@ -2598,7 +2659,6 @@ open_stream_impl (Stream &stream, path const &path_arg,
                   std::ios_base::openmode mode)
 {
 #if defined(LUMEX_OS_WINDOWS)
-  // One check here; the conversion of the name is in `utf8_file_name::open`.
   if (!detail::is_valid_utf8 (path_arg.native ()))
     {
       stream.setstate (std::ios_base::failbit);
@@ -2625,8 +2685,21 @@ open_stream_impl (Stream &stream, path const &path_arg,
   try
     {
       errno = 0;
+#if defined(LUMEX_OS_WINDOWS)
+      std::wstring const name = detail::windows_path (
+          lumex_filesystem::to_wide_string (path_arg.native ()));
+#if LUMEX_UTF8_FILE_NAME_WIDE_OPEN
+      stream.open (name.c_str (), mode);
+#else
+      // The code page check above permits only names that the narrow CRT
+      // can represent. Keep the same extended path as the wide overload.
+      stream.open (lumex_filesystem::from_wide_string (name).c_str (), mode);
+#endif
+      if (stream.is_open ())
+#else
       if (lumex::core::utility::utf8_file_name::open (
               stream, path_arg.native (), mode))
+#endif
         return filesystem_result<void>::ok ();
       return filesystem_result<void>::err (errno != 0 ? errno : EIO);
     }
