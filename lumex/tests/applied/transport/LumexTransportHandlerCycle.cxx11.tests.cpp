@@ -1,24 +1,13 @@
-// A pending operation whose handler keeps its owner alive (the "capture
-// self" idiom: the handler holds the owner, the owner holds the transport,
-// the transport's implementation holds the handler in a member, as the mocks
-// and the open of TCP do) is a reference cycle: once the owner is released
-// and the runner stopped, it leaks. It must not do more than leak: the
-// destructors of the runner and of the io_context of the handler's executor
-// return. Regression of the review of WP12b (H1..H4, H6, H7): outstanding
-// work kept on the handler's executor made the destructor of that
-// io_context wait forever. H0 and H5 (no executor of the handler's own) are
-// the controls. Each scenario runs on a thread of its own and fails when it
-// does not end within 5 s (its thread is then left behind); CTest runs each
-// test in a process of its own with a timeout. Every scenario waits until its
-// operation reached the implementation before it lets go.
+// A pending mock operation or TCP open can form a reference cycle. The
+// implementation holds the handler, the handler captures the client, and
+// the client owns the transport. Each scenario lets the implementation
+// take the handler before releasing the last external client reference.
 //
-// The destructors must also break the cycle: the io_context shutdown asks the
-// implementations that keep a handler in a member to destroy it uncalled (an
-// execution_context service of the transport), so the owner the handler
-// captured is destroyed with it. A scenario hands back a probe: the owner
-// seen through a weak pointer, and how often the handler ran. After the
-// scenario the owner must be gone and the handler must not have run
-// (LeakSanitizer sees the same: the leak of the cycle).
+// Shutdown must destroy the handler uncalled and release the client.
+// Outstanding work on the handler's executor used to block context
+// destruction. H0 and H5 use the default executor as controls. A watchdog
+// gives both destructors five seconds to return. On timeout it detaches
+// the worker. CTest runs each case in a separate process.
 
 #include <atomic>
 #include <chrono>
@@ -243,21 +232,20 @@ mock_open_cycle (binding how)
   return probe;
 }
 
-// A pending TCP open (a connect to a non-routable address of TEST-NET-1)
-// whose handler keeps its owner: the handler waits in the pending open of
-// the implementation.
+// Only this thread drives the stream's context. Run the posted open once
+// so TCP stores the handler and starts the lookup. Even a ready result
+// needs another turn of the context before it can reach the stream.
 cycle_probe
 tcp_open_cycle (binding how)
 {
   cycle_probe probe;
-  std::unique_ptr<asio::io_context> other (new asio::io_context);
-  std::unique_ptr<tr::stream::io_runner> runner (
-      new tr::stream::io_runner (1));
+  asio::io_context other;
+  std::unique_ptr<asio::io_context> context (new asio::io_context);
   tr::net::tcp_options_t options;
-  options.host = "192.0.2.1";
+  options.host = "127.0.0.1";
   options.port = 9;
   tcp_client made
-      = { tr::net::make_tcp_stream (runner->get_executor (), options) };
+      = { tr::net::make_tcp_stream (context->get_executor (), options) };
   std::shared_ptr<tcp_client> client
       = std::make_shared<tcp_client> (std::move (made));
   probe.owner = client;
@@ -269,18 +257,18 @@ tcp_open_cycle (binding how)
       client->stream.async_open (keep_owner);
     else if (how == binding::runner_strand)
       client->stream.async_open (asio::bind_executor (
-          asio::make_strand (runner->get_executor ()), keep_owner));
+          asio::make_strand (context->get_executor ()), keep_owner));
     else
       client->stream.async_open (
-          asio::bind_executor (other->get_executor (), keep_owner));
-    reach_the_device (client->stream.impl ());
+          asio::bind_executor (other.get_executor (), keep_owner));
   }
-  std::this_thread::sleep_for (std::chrono::milliseconds (200));
+  bool const started = context->poll_one () == 1 && !context->stopped ();
   client.reset ();
-  runner->stop ();
-  runner.reset ();
-  other.reset ();
-  probe.reached = true;
+  bool const held = !probe.owner.expired () && probe.calls->load () == 0;
+  context->stop ();
+  context.reset ();
+  // The stream's shutdown must release the owner while other is still alive.
+  probe.reached = started && held && probe.owner.expired ();
   return probe;
 }
 

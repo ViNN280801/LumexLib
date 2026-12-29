@@ -98,6 +98,16 @@ Expect three passing checks. The two consumer builds exercise completion tokens 
 - Completion handlers never run inside the initiating call. Handlers keep the implementation alive. Destroying a byte stream, even in its handler, starts a close and returns immediately.
 - Destruction of the context discards queued handlers and the pending handlers held by implementations. This breaks ownership cycles involving a handler capturing its owner's `shared_ptr`. Keep every destination executor alive until the originating context has drained or been destroyed.
 
+If a handler on another context holds the last reference to a client, drain that completion while the stream's context is still alive. Releasing the client can post a close back to the stream.
+
+To check shutdown and cancellation during a pending TCP open, build `LumexTransportCxx11Tests` and `LumexTransportNetCxx11Tests` with transport testing enabled. Run these four cases from the source checkout.
+
+```sh
+cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.](LumexTransportHandlerCycle[.]H[567]_.*|net[.]LumexTcpStreamTest[.]GivenAnOpenInProgress_WhenClosed_ThenItEndsCancelledAtOnce)[.]cxx11$'
+```
+
+The tests start a lookup for `127.0.0.1` and pause the stream's context before it processes the result. No listener or external route is needed. Shutdown must release the client without invoking its handler. An explicit `close ()` must deliver `cancelled` exactly once, even after the context processes the late lookup result.
+
 ## Synchronous calls
 
 ```cpp

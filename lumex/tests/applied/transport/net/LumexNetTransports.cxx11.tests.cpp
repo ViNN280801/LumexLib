@@ -5,9 +5,8 @@
 // receive, a datagram cut to max_datagram_size, and a report ID UDP rejects.
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <future>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <system_error>
@@ -230,28 +229,41 @@ TEST (LumexTcpStreamTest,
 TEST (LumexTcpStreamTest,
       GivenAnOpenInProgress_WhenClosed_ThenItEndsCancelledAtOnce)
 {
-  tr::stream::io_runner runner;
-  tcp_options_t options;
-  options.host = KSILENT_HOST;
-  options.port = 5000;
-  tr::stream::byte_stream stream
-      = tr::net::make_tcp_stream (runner.get_executor (), options);
-  std::shared_ptr<std::promise<std::error_code>> const done
-      = std::make_shared<std::promise<std::error_code>> ();
-  std::future<std::error_code> result = done->get_future ();
-  stream.async_open ([done] (std::error_code error)
-                       { done->set_value (error); });
-  std::this_thread::sleep_for (std::chrono::milliseconds (50));
+  int calls = 0;
+  std::error_code result;
+  std::size_t closes = 0;
+  asio::io_context context;
+  tr::stream::byte_stream stream = tr::net::make_tcp_stream (
+      context.get_executor (), loopback_tcp (5000));
+  stream.async_open ([&] (std::error_code error)
+                       {
+                         ++calls;
+                         result = error;
+                         closes = stream.impl ()->connection_epoch ();
+                       });
+
+  // Run only the posted open. The resolver worker queues its result on
+  // this context, so close takes the strand before even a ready result
+  // can dispatch to it.
+  ASSERT_EQ (context.poll_one (), 1U);
+  ASSERT_FALSE (context.stopped ());
+  ASSERT_EQ (calls, 0);
   clock_type::time_point const closed_at = clock_type::now ();
   stream.close ();
-  ASSERT_EQ (result.wait_for (std::chrono::seconds (5)),
-             std::future_status::ready);
+  clock_type::time_point const limit = closed_at + std::chrono::seconds (5);
+  while (calls == 0)
+    {
+      ASSERT_NE (context.run_one_until (limit), 0U);
+    }
   EXPECT_LT (elapsed_ms (closed_at), 200);
-  std::error_code const error = result.get ();
-  // A host without a route may refuse before the close.
-  if (error != std::errc::network_unreachable
-      && error != std::errc::host_unreachable)
-    EXPECT_TRUE (error == transport_errc::cancelled) << error.message ();
+  EXPECT_EQ (closes, 1U);
+  EXPECT_TRUE (result == transport_errc::cancelled) << result.message ();
+  EXPECT_FALSE (stream.is_open ());
+
+  // Drain the abandoned lookup. It must not complete the open a second time.
+  context.run_until (limit);
+  EXPECT_TRUE (context.stopped ());
+  EXPECT_EQ (calls, 1);
   EXPECT_FALSE (stream.is_open ());
 }
 
