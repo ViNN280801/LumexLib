@@ -52,7 +52,6 @@
 #include <mutex>
 #include <stdexcept>
 #include <system_error>
-#include <utility>
 
 #include "lumex/applied/transport/stream/LumexStreamTypes.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
@@ -140,10 +139,9 @@ public:
     std::lock_guard<std::mutex> guard (mutex_);
     if (!source_)
       return {};
-    auto op = source_->start (kind, buffer, report_id);
     if (!sync)
-      return op;
-    *sync = std::move (op);
+      return source_->start (kind, buffer, report_id);
+    *sync = source_->start (kind, buffer, report_id);
     return {};
   }
 

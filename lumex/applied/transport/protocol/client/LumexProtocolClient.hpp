@@ -1662,7 +1662,10 @@ template <typename Owner> struct identify_check_t
         && reader_ok_t<row_type, !std::is_void<row_type>::value>::value;
 };
 
-#if __cplusplus < 201703L
+// Clang makes static constexpr members inline with the Microsoft ABI.
+#if __cplusplus < 201703L                                                     \
+    && !(defined(__clang__) && defined(_WIN32) && defined(_MSC_VER)           \
+         && !defined(__MINGW32__))
 template <typename Owner>
 LUMEX_CONSTEXPR bool const identify_check_t<Owner>::value;
 #endif
@@ -1869,7 +1872,9 @@ template <typename Row, typename Own> struct layer_row_name_t
   static LUMEX_CONSTEXPR bool const value = true;
 };
 
-#if __cplusplus < 201703L
+#if __cplusplus < 201703L                                                     \
+    && !(defined(__clang__) && defined(_WIN32) && defined(_MSC_VER)           \
+         && !defined(__MINGW32__))
 template <typename Row, typename Own>
 LUMEX_CONSTEXPR bool const client_row_name_t<Row, Own>::value;
 template <typename Row, typename Own>

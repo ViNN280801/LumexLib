@@ -131,7 +131,10 @@ template <typename Tag> struct steady_flag
   static LUMEX_CONSTEXPR bool const is_steady = true;
 };
 
-#if !defined(__cpp_inline_variables)
+// Clang makes static constexpr members inline with the Microsoft ABI.
+#if !defined(__cpp_inline_variables)                                          \
+    && !(defined(__clang__) && defined(_WIN32) && defined(_MSC_VER)           \
+         && !defined(__MINGW32__))
 template <typename Tag> LUMEX_CONSTEXPR bool const steady_flag<Tag>::is_steady;
 #endif
 } // namespace detail
