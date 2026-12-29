@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <future>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -347,9 +348,18 @@ TEST (LumexDeviceSimulatorLifetime,
       Simulator_ConfiguredFromAnotherThreadWhileServing)
 {
   raw_bench_t bench;
+  bytes_t const wire = framed (info_request ());
+  bench.write (wire);
+  bench.advance (ms (10));
+  ASSERT_GE (bench.device->statistics ().requests, 1u);
+
+  // The first complete round falls between served requests. The worker
+  // keeps configuring the device while the remaining requests run.
+  std::promise<void> configured;
+  std::future<void> first_round = configured.get_future ();
   std::atomic<bool> stop (false);
   std::thread configurer (
-      [&bench, &stop] ()
+      [&bench, &stop, &configured] ()
         {
           int round = 0;
           while (!stop.load ())
@@ -361,10 +371,12 @@ TEST (LumexDeviceSimulatorLifetime,
               bench.device->start_stream<lab::LEVEL_t> (ms (100 + round % 5));
               bench.device->set_behavior (tr::testing::behavior::perfect ());
               ++round;
+              if (round == 1)
+                configured.set_value ();
             }
         });
-  bytes_t const wire = framed (info_request ());
-  for (int i = 0; i < 200; ++i)
+  auto const status = first_round.wait_for (std::chrono::seconds (5));
+  for (int i = 1; i < 200; ++i)
     {
       bench.write (wire);
       bench.advance (ms (10));
@@ -373,6 +385,7 @@ TEST (LumexDeviceSimulatorLifetime,
   configurer.join ();
   // What the other thread started is run to its end before the bench goes.
   drain (bench.context);
+  EXPECT_EQ (status, std::future_status::ready);
   EXPECT_GE (bench.device->statistics ().requests, 200u);
 }
 
@@ -380,10 +393,21 @@ TEST (LumexDeviceSimulatorLifetime,
       Simulator_NakConfiguredFromAnotherThreadWhileServing)
 {
   raw_bench_t bench;
+  bytes_t const stop_wire = framed (bytes ({ 0x22 }));
+  bytes_t const move_wire = framed (bytes ({ 0x21, 0x01 }));
+  bytes_t const both_wire = framed (bytes ({ 0x52, 0x05 }));
+  bench.write (stop_wire);
+  bench.write (move_wire);
+  bench.write (both_wire);
+  bench.advance (ms (10));
+  ASSERT_GE (bench.device->statistics ().requests, 3u);
+
+  std::promise<void> configured;
+  std::future<void> first_round = configured.get_future ();
   std::atomic<bool> stop (false);
   std::atomic<int> rounds (0);
   std::thread configurer (
-      [&bench, &stop, &rounds] ()
+      [&bench, &stop, &rounds, &configured] ()
         {
           int round = 0;
           while (!stop.load ())
@@ -402,12 +426,12 @@ TEST (LumexDeviceSimulatorLifetime,
                 bench.device->reset_nak<lab::STOP_t> ();
               ++round;
               rounds.store (round);
+              if (round == 1)
+                configured.set_value ();
             }
         });
-  bytes_t const stop_wire = framed (bytes ({ 0x22 }));
-  bytes_t const move_wire = framed (bytes ({ 0x21, 0x01 }));
-  bytes_t const both_wire = framed (bytes ({ 0x52, 0x05 }));
-  for (int i = 0; i < 300; ++i)
+  auto const status = first_round.wait_for (std::chrono::seconds (5));
+  for (int i = 1; i < 300; ++i)
     {
       bench.write (stop_wire);
       bench.write (move_wire);
@@ -417,6 +441,7 @@ TEST (LumexDeviceSimulatorLifetime,
   stop.store (true);
   configurer.join ();
   drain (bench.context);
+  EXPECT_EQ (status, std::future_status::ready);
   EXPECT_GE (bench.device->statistics ().requests, 900u);
   EXPECT_GT (rounds.load (), 0);
   // Every reply is a whole frame of its row: the acknowledgement or a NAK
