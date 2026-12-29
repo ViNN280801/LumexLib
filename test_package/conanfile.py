@@ -33,7 +33,8 @@ class LumexLibTestConan(ConanFile):
             if name not in ("asio", "boost_context", "hidapi"):
                 raise ConanException("unexpected vendored dependency: " + name)
         hidapi = os.path.join(vendor, "hidapi")
-        if os.path.isdir(hidapi) and not os.path.isfile(os.path.join(hidapi, "hidapi.h")):
+        if ((self.settings.os == "Windows" or os.path.isdir(hidapi))
+                and not os.path.isfile(os.path.join(hidapi, "hidapi.h"))):
             raise ConanException("the package has no hidapi.h in " + hidapi)
 
         # The package carries the sources of the examples and the helper they
