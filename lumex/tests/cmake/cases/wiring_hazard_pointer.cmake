@@ -169,3 +169,16 @@ _require_text("cmake/LumexModules.cmake" "LumexCore_hazard_pointer")
 # The credit paragraph for the designs the engine follows (ideas only).
 _require_text("THIRD-PARTY-NOTICES.md" "Hazard pointers")
 _require_text("THIRD-PARTY-NOTICES.md" "No source text of these projects is copied")
+
+# The Folly comparison owns its build. Keep the ordinary benchmark at
+# C++17 and keep external dependencies off the library's target graph.
+set(_bench "benchmarks/hazard_pointer")
+_require_text("${_bench}/CMakeLists.txt" "CXX_STANDARD 17")
+_forbid_text("${_bench}/CMakeLists.txt" "add_subdirectory(folly")
+_forbid_text("CMakeLists.txt" "add_subdirectory(benchmarks/hazard_pointer/folly")
+set(_comparison "${_bench}/folly/CMakeLists.txt")
+_require_text("${_comparison}" "folly_synchronization_hazptr")
+_require_text("${_comparison}" "LumexHazardPointerDomain.cpp")
+_require_text("${_comparison}" "CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON")
+_require_text("${_comparison}" "LumexHazardPointerFollyBenchmark --check")
+_forbid_text("${_comparison}" "lumex::hazard_pointer")
