@@ -47,7 +47,7 @@ file(MAKE_DIRECTORY "${_work}")
 # the tail of its output when it fails (or, with EXPECT_FAIL, when it does not,
 # or the output does not match). The output is in _out.
 function(_run what)
-    cmake_parse_arguments(ARG "" "EXPECT_FAIL" "" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "EXPECT_FAIL" "")
     execute_process(
         COMMAND ${ARG_UNPARSED_ARGUMENTS}
         RESULT_VARIABLE _rc
@@ -173,7 +173,8 @@ else()
     endif()
 endif()
 
-set(_common ${_generator} ${_compiler} "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}"
+# Keep the escaped separators of a multi-directory CMAKE_BUILD_RPATH.
+set(_common ${_generator} "${_compiler}" "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}"
     -DLUMEX_GENERATE_FROM=package "-DLumexLib_DIR=${_package}")
 set(_source "${CMAKE_CURRENT_LIST_DIR}/../protocol_generate")
 
@@ -206,9 +207,21 @@ function(_run_consumer dir)
         "${_work}/${dir}/protocol_generate_consumer.exe"
         "${_work}/${dir}/*/protocol_generate_consumer.exe")
     list(GET _exe 0 _exe)
-    _run("the consumer of ${dir}" "${CMAKE_COMMAND}" -E env "${_loader}" "${_exe}")
-    if(NOT _out MATCHES "the table of gauge.protocol.json works")
-        message(FATAL_ERROR "the consumer of ${dir} said:\n${_out}")
+    if(WIN32 AND dir STREQUAL "checked")
+        # Exercise spaces and a final backslash even on a minimal host PATH.
+        file(MAKE_DIRECTORY "${_work}/path with spaces")
+        string(APPEND _loader ";${_work}/path with spaces\\")
+    endif()
+    # A Windows PATH can end in a backslash and cannot safely pass through
+    # a CMake list. Pass the entire assignment as one quoted argument.
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env "${_loader}" "${_exe}"
+        RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _out
+        ERROR_VARIABLE _out
+    )
+    if(NOT _rc STREQUAL "0" OR NOT _out MATCHES "the table of gauge.protocol.json works")
+        message(FATAL_ERROR "the consumer of ${dir} failed (${_rc}):\n${_out}")
     endif()
 endfunction()
 
