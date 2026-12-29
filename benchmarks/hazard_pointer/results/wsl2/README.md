@@ -1,6 +1,6 @@
 # Hazard pointer comparison on WSL2, 2026-12-29
 
-Folly completed more reads per second in every reader configuration. LumexLib completed more allocations and retirements per second in the single-producer stream. Folly had shorter p99.9 and p99.99 retirement times, while its longest observed call took more time. Both engines reached the same peak number of retained nodes.
+Folly completed more reads per second in every reader configuration. LumexLib completed more allocations and retirements per second in the single-producer stream. Folly had lower medians for p99.9 and p99.99 retirement times across ten runs, while its longest observed call took more time. Both engines reached the same peak number of retained nodes.
 
 The [raw CSV](folly.csv) contains 320 measurements, ten pairs for each of 16 workloads. The [generated tables](folly.md) give medians across runs and quartiles in brackets. See the [workloads and build instructions](../../folly/README.md). **The zero p50 values in the latency table reflect the guest clock's limited precision.**
 
