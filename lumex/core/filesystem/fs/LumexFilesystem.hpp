@@ -1758,10 +1758,11 @@ public:
    * @details Creates the parent directory when it does not exist, writes
    * `content` to the target path + `KTEMPORARY_FILE_SUFFIX` in the same
    * directory, closes it, and renames it over the target with `rename`
-   * (which replaces an existing file on Windows too). If opening, writing,
-   * closing or renaming fails, the temporary file is removed when this call
-   * created it, the target keeps its previous content (or stays absent),
-   * and the call returns the error.
+   * (which replaces an existing file on Windows too). The temporary file
+   * on Windows uses a wide name even with a narrow-only stream library.
+   * If opening, writing, closing or renaming fails, the temporary file is
+   * removed when this call created it. The target keeps its previous
+   * content (or stays absent) and the call returns the error.
    * @note The renamed file is a new file: it gets the default permissions of
    * a new file, and a symbolic link at the target is replaced by a regular
    * file instead of being followed. An existing directory or a file that
@@ -1773,8 +1774,10 @@ public:
    * @param mode Whether the temporary file is opened in text or binary mode.
    * @return A `filesystem_result<void>`: `ok()` if the target holds `content`,
    * `err(error_code)` otherwise (`errno` of the failed step, `EINVAL` for an
-   * empty path, `EIO` when the step set no `errno`; `ERROR_INVALID_NAME` on
-   * Windows for a path that is not valid UTF-8). Does not throw.
+   * empty path, `EIO` when the step set no `errno`, `ERROR_INVALID_NAME` on
+   * Windows for a path that is not valid UTF-8). An embedded NUL in the
+   * name returns `ERROR_INVALID_NAME` on Windows or `EINVAL` on POSIX
+   * before opening any file. Does not throw.
    */
   static filesystem_result<void>
   replace_file_content (path const &path_arg, std::string const &content,

@@ -42,6 +42,7 @@
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <cstdio>
 #include <fstream>
 #include <ios>
 #include <iostream>
@@ -841,43 +842,31 @@ lumex_filesystem::create_directory (path const &path_arg)
 
 namespace detail
 {
-// The name to open a file stream with. The path is UTF-8; on Windows a narrow
-// name goes through the ANSI code page, so the stream gets the UTF-16 name
-// wherever the standard library takes one (an extension of the MSVC STL used
-// by cl.exe and clang-cl, of libstdc++ of GCC 9 and later with _wfopen on
-// MinGW, and of libc++ with _LIBCPP_HAS_OPEN_WITH_WCHAR;
-// LUMEX_UTF8_FILE_NAME_WIDE_OPEN). Elsewhere the narrow name stays: it is
-// right on POSIX, and the only choice on another Windows library, where the C
-// runtime reads it in the ANSI code page: a name with a byte of 0x80 or more
-// is then refused (`narrow_name_is_faithful`) unless the process code page is
-// UTF-8. On Windows a path that is not valid UTF-8 gives an empty name, which
-// no stream opens (the name of the skipped bytes would be the name of another
-// file); the callers that report an error check the path before.
-#if LUMEX_UTF8_FILE_NAME_WIDE_OPEN
-static std::wstring
-stream_name (path const &path_arg)
+// Probe the requested access without creating or truncating the file.
+// Some MinGW standard libraries export only narrow stream opens. The
+// Windows file API accepts a UTF-16 name independently of the runtime.
+static bool
+can_open_existing (path const &file, std::ios_base::openmode mode)
 {
-  filesystem_result<std::wstring> const wide
-      = lumex_filesystem::to_wide_path (path_arg);
-  return wide.success () ? wide.value () : std::wstring ();
-}
-#elif defined(LUMEX_OS_WINDOWS)
-static std::string
-stream_name (path const &path_arg)
-{
-  return lumex_filesystem::to_wide_path (path_arg).success ()
-                 && ::lumex::core::utility::utf8_file_name::
-                     narrow_name_is_faithful (path_arg.string ())
-             ? path_arg.string ()
-             : std::string ();
-}
+#if defined(LUMEX_OS_WINDOWS)
+  auto const name = lumex_filesystem::to_wide_path (file);
+  if (!name.success ())
+    return false;
+  DWORD access = GENERIC_READ;
+  if ((mode & std::ios_base::out) != std::ios_base::openmode ())
+    access |= GENERIC_WRITE;
+  HANDLE const handle = CreateFileW (
+      name.value ().c_str (), access, FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE)
+    return false;
+  return CloseHandle (handle) != FALSE;
 #else
-static std::string
-stream_name (path const &path_arg)
-{
-  return path_arg.string ();
-}
+  std::fstream stream (file.c_str (), mode);
+  return stream.is_open () && stream.good ();
 #endif
+}
+
 } // namespace detail
 
 #if defined(LUMEX_OS_WINDOWS)
@@ -2104,6 +2093,16 @@ lumex_filesystem::replace_file_content (path const &path_arg,
   if (path_arg.empty ())
     return filesystem_result<void>::err (EINVAL);
 
+  // An embedded NUL would hide the temporary suffix from the native open
+  // and truncate the original file before the rename.
+  if (path_arg.native ().find ('\0') != std::string::npos)
+#if defined(LUMEX_OS_WINDOWS)
+    return filesystem_result<void>::err (
+        static_cast<int> (ERROR_INVALID_NAME));
+#else
+    return filesystem_result<void>::err (EINVAL);
+#endif
+
   // The error of the step that failed: its `errno`, or `EIO` when it set none
   // (a stream may fail without one).
   auto const last_error = [] () { return errno != 0 ? errno : EIO; };
@@ -2112,24 +2111,47 @@ lumex_filesystem::replace_file_content (path const &path_arg,
   std::string temporary;
   try
     {
+      temporary = path_arg.string () + KTEMPORARY_FILE_SUFFIX;
 #if defined(LUMEX_OS_WINDOWS)
-      // The temporary file has the name of the path and an ASCII suffix, so
-      // one check covers both.
-      filesystem_result<std::wstring> const wide = to_wide_path (path_arg);
+      // Validate the target before creating any directory. The ASCII suffix
+      // preserves UTF-8 validity and can take the name past the path limit.
+      auto const wide = to_wide_path (path (temporary));
       if (!wide.success ())
         return filesystem_result<void>::err (wide.error_code ());
-      // The narrow stream of a library without a wide open reads the name in
-      // the ANSI code page: refused with the code of an invalid name.
-      if (!lumex::core::utility::utf8_file_name::narrow_name_is_faithful (
-              path_arg.string ()))
-        return filesystem_result<void>::err (
-            static_cast<int> (ERROR_INVALID_NAME));
 #endif
       path const parent = path_arg.parent_path ();
       if (!parent.empty () && !exists (parent))
         create_directories (parent);
 
-      temporary = path_arg.string () + KTEMPORARY_FILE_SUFFIX;
+#if defined(LUMEX_OS_WINDOWS)
+      // The CRT handles text translation even when the standard library
+      // cannot open a stream by its wide name (MinGW before GCC 9).
+      wchar_t const *const flags = mode == write_mode::binary ? L"wb" : L"wt";
+      errno = 0;
+#if defined(_MSC_VER)
+      std::FILE *out = nullptr;
+      int const opened = _wfopen_s (&out, wide.value ().c_str (), flags);
+      if (opened != 0)
+        return filesystem_result<void>::err (opened);
+#else
+      std::FILE *const out = _wfopen (wide.value ().c_str (), flags);
+#endif
+      if (out == nullptr)
+        return filesystem_result<void>::err (last_error ());
+      created = true;
+
+      errno = 0;
+      std::size_t const written
+          = std::fwrite (content.data (), 1, content.size (), out);
+      int error = written != content.size () || std::ferror (out) != 0
+                      ? last_error ()
+                      : 0;
+      // A buffered write may first report failure at close. Always close,
+      // preserving the first error if both operations fail.
+      errno = 0;
+      if (std::fclose (out) != 0 && error == 0)
+        error = last_error ();
+#else
       std::ios_base::openmode const open_mode
           = mode == write_mode::binary
                 ? std::ios_base::out | std::ios_base::trunc
@@ -2137,8 +2159,7 @@ lumex_filesystem::replace_file_content (path const &path_arg,
                 : std::ios_base::out | std::ios_base::trunc;
 
       errno = 0;
-      std::ofstream out (detail::stream_name (path (temporary)).c_str (),
-                         open_mode);
+      std::ofstream out (temporary.c_str (), open_mode);
       if (!out.is_open ())
         return filesystem_result<void>::err (last_error ());
       created = true;
@@ -2146,9 +2167,10 @@ lumex_filesystem::replace_file_content (path const &path_arg,
       out.write (content.data (),
                  static_cast<std::streamsize> (content.size ()));
       out.close ();
-      if (!out.good ())
+      int const error = out.good () ? 0 : last_error ();
+#endif
+      if (error != 0)
         {
-          int const error = last_error ();
           lumex_filesystem::remove (path (temporary));
           return filesystem_result<void>::err (error);
         }
@@ -2574,8 +2596,7 @@ lumex_filesystem::is_readable (path const &path_arg)
                     << "\" does not have read permissions, returning false\n";
           return false;
         }
-      std::ifstream ifs (detail::stream_name (path_arg).c_str ());
-      if (!ifs.is_open () || ifs.fail ())
+      if (!detail::can_open_existing (path_arg, std::ios_base::in))
         {
           std::cerr << "Warning (" << LUMEX_FUNC_NAME << "): \"" << path_arg
                     << "\" cannot be opened, returning false\n";
@@ -2626,9 +2647,8 @@ lumex_filesystem::is_writable (path const &path_arg)
                     << "\" does not have write permissions, returning false\n";
           return false;
         }
-      std::ofstream ofs (detail::stream_name (path_arg).c_str (),
-                         std::ios::in | std::ios::out);
-      if (!ofs.is_open () || ofs.fail ())
+      if (!detail::can_open_existing (path_arg,
+                                      std::ios_base::in | std::ios_base::out))
         {
           std::cerr << "Warning (" << LUMEX_FUNC_NAME << "): \"" << path_arg
                     << "\" cannot be opened, returning false\n";
@@ -2751,8 +2771,7 @@ LUMEX_PUBLIC_API
 bool
 is_file_exists (std::string const &path_arg)
 {
-  std::ifstream ifs (detail::stream_name (path (path_arg)).c_str ());
-  return ifs.good ();
+  return detail::can_open_existing (path (path_arg), std::ios_base::in);
 }
 
 LUMEX_PUBLIC_API
