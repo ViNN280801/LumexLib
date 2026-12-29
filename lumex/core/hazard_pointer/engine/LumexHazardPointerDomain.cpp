@@ -66,6 +66,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -150,7 +151,8 @@ static LUMEX_CONSTEXPR std::size_t kMaxBlock = 512;
 // slots if that is more; or when kPassPeriodSeconds went by (checked on every
 // kClockSample-th retire so the clock is not read each time).
 static LUMEX_CONSTEXPR std::size_t kMinThreshold = 1000;
-static LUMEX_CONSTEXPR long kPassPeriodSeconds = 2;
+static LUMEX_CONSTEXPR unsigned long kPassPeriodSeconds = 2;
+static LUMEX_CONSTEXPR unsigned long kSecondsMask = LONG_MAX;
 static LUMEX_CONSTEXPR unsigned long kClockSample = 64;
 
 #if defined(LUMEX_HAZARD_POINTER_UNDER_TSAN)
@@ -233,9 +235,8 @@ struct domain_t
   std::atomic<std::size_t> passes{ 0 };
   // Includes reservations made before publication on a retired list.
   std::atomic<std::size_t> pending{ 0 };
-  // When the next pass is due by the clock, in seconds of the steady clock; 0
-  // before the first sample.
-  std::atomic<long> due_seconds{ 0 };
+  // Low bits of the last accepted clock sample, or -1 before the first.
+  std::atomic<long> last_seconds{ -1 };
   // Bit zero marks a cleanup attempt. The other bits count automatic passes.
   std::atomic<std::size_t> activity{ 0 };
   std::atomic<int> cleanup_lock{ 0 };
@@ -264,6 +265,7 @@ thread_local pass_t *t_pass = nullptr;
 #if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
 std::atomic<test_handler_t> g_test_handler{ nullptr };
 std::atomic<bool> g_test_linear_scan{ false };
+std::atomic<test_clock_t> g_test_clock{ nullptr };
 #endif
 
 // ---------------------------------------------------------------------------
@@ -963,26 +965,40 @@ run_automatic_pass () LUMEX_NOEXCEPT
   g_domain.activity.fetch_sub (2, std::memory_order_release);
 }
 
-// True when the pass period has passed; the first sample only arms the clock.
-bool
-period_over () LUMEX_NOEXCEPT
+unsigned long
+clock_seconds () LUMEX_NOEXCEPT
 {
-  long const now = static_cast<long> (
+#if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
+  test_clock_t const read_clock
+      = g_test_clock.load (std::memory_order_acquire);
+  if (read_clock != nullptr)
+    return read_clock ();
+#endif
+  return static_cast<unsigned long> (
       std::chrono::duration_cast<std::chrono::seconds> (
           std::chrono::steady_clock::now ().time_since_epoch ())
           .count ());
-  long due = g_domain.due_seconds.load (std::memory_order_relaxed);
-  if (now < due)
-    {
-      return false;
-    }
-  bool const armed = due != 0;
-  if (!g_domain.due_seconds.compare_exchange_strong (
-          due, now + kPassPeriodSeconds, std::memory_order_relaxed))
-    {
-      return false;
-    }
-  return armed;
+}
+
+// The first sample arms the timer. Use unsigned elapsed time modulo
+// LONG_MAX + 1 so every saved value fits in long, even across rollover
+// or with a negative clock epoch. Only an idle gap spanning a full cycle
+// (at least 68 years) can look like less than two seconds.
+bool
+period_over () LUMEX_NOEXCEPT
+{
+  // Read the comparison value first. A delayed sample must not replace
+  // a newer timestamp installed by a concurrent thread.
+  long last = g_domain.last_seconds.load (std::memory_order_relaxed);
+  unsigned long const now = clock_seconds () & kSecondsMask;
+  bool const armed = last >= 0;
+  if (armed
+      && ((now - static_cast<unsigned long> (last)) & kSecondsMask)
+             < kPassPeriodSeconds)
+    return false;
+  return g_domain.last_seconds.compare_exchange_strong (
+             last, static_cast<long> (now), std::memory_order_relaxed)
+         && armed;
 }
 } // namespace
 
@@ -1171,6 +1187,13 @@ void
 set_test_linear_scan (bool enabled) LUMEX_NOEXCEPT
 {
   g_test_linear_scan.store (enabled, std::memory_order_relaxed);
+}
+
+void
+set_test_clock (test_clock_t read_clock) LUMEX_NOEXCEPT
+{
+  g_domain.last_seconds.store (-1, std::memory_order_relaxed);
+  g_test_clock.store (read_clock, std::memory_order_release);
 }
 #endif
 } // namespace engine

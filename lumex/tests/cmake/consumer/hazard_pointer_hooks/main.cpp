@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -423,6 +424,70 @@ pass_threshold ()
 {
   std::size_t const doubled = 2 * engine::statistics ().records;
   return doubled < 1000 ? 1000 : doubled;
+}
+
+// Each group of 64 advances the periodic check once, far below the
+// threshold. Point zero stalls only the test clock, after sampling.
+void
+check_period_across_rollover ()
+{
+  hp::clean_up ();
+  static std::atomic<unsigned long> seconds{ 0 };
+  engine::set_test_clock (
+      []
+        {
+          auto const now = seconds.load ();
+          handler (0);
+          return now;
+        });
+  std::atomic<int> deleted (0);
+  auto const retire_group = [&]
+    {
+      for (int i = 0; i < 64; ++i)
+        (new node (deleted))->retire ();
+    };
+  auto const sample = [&] (unsigned long now, bool due)
+    {
+      seconds.store (now);
+      auto const before = engine::statistics ().passes;
+      retire_group ();
+      CHECK (engine::statistics ().passes - before == (due ? 1u : 0u));
+    };
+  sample (LONG_MAX - 1UL, false);
+  sample (LONG_MAX, false);
+  sample (LONG_MAX + 1UL, true);
+  sample (LONG_MAX + 1UL, false);
+  sample (LONG_MAX + 2UL, false);
+  sample (LONG_MAX + 3UL, true);
+  // A long pause, then samples at -2, -1 and 0 relative to the epoch.
+  sample (static_cast<unsigned long> (-2), true);
+  sample (static_cast<unsigned long> (-1), false);
+  sample (0, true);
+  sample (1, false);
+  sample (123456, true);
+
+  arm (0);
+  seconds.store (123457);
+  std::thread delayed (
+      [&]
+        {
+          t_stalls = true;
+          retire_group ();
+        });
+  auto const deadline
+      = std::chrono::steady_clock::now () + std::chrono::seconds (30);
+  while (!g_arrived.load () && std::chrono::steady_clock::now () < deadline)
+    std::this_thread::yield ();
+  CHECK (g_arrived.load ());
+  sample (123458, true);
+  release ();
+  delayed.join ();
+  // The late sample must not roll the accepted time back to 123457.
+  sample (123459, false);
+  sample (123460, true);
+  engine::set_test_clock (nullptr);
+  hp::clean_up ();
+  CHECK (deleted.load () == 15 * 64);
 }
 
 struct parked_node_t : hp::hazard_pointer_obj_base<parked_node_t>
@@ -1194,6 +1259,7 @@ main ()
   check_a_reader_after_the_targeted_scan_fails_validation ();
   check_a_recycled_slot_is_read_by_the_pass ();
   check_clean_up_waits_for_a_running_pass ();
+  check_period_across_rollover ();
   check_a_parked_deleter_bounds_the_backlog (false);
   check_a_parked_deleter_bounds_the_backlog (true);
   CHECK (pass_threshold () == 1000);

@@ -225,6 +225,11 @@ set_test_handler (test_handler_t handler) LUMEX_NOEXCEPT;
  */
 LUMEX_HAZARD_POINTER_API void
 set_test_linear_scan (bool enabled) LUMEX_NOEXCEPT;
+
+/// Replaces the seconds source and resets the timer between tests.
+/// Pass null to restore the steady clock.
+using test_clock_t = unsigned long (*) ();
+void set_test_clock (test_clock_t read_clock) LUMEX_NOEXCEPT;
 #endif
 /**
  * @brief Marks a node as not retired.
