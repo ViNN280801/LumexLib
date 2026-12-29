@@ -771,11 +771,15 @@ To check a repeated reply and concurrent configuration without hardware, use a R
 
 ```powershell
 cmake --build build --config Release --parallel --target LumexTransportMatrixCxx11Tests LumexTransportTestingSimulatorCxx11Tests LumexTransportTestingSimulatorCxx20Tests
-cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.]matrix[.](threads[.]device_j[.]a[.]stream[.]repeating|LumexTransportMatrix[.]ThreadedDriver_DrainsRepliesBeforeTimeout)[.]cxx11$'
+cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.]matrix[.](threads[.]device_j[.]a[.]stream[.]repeating|LumexTransportMatrix[.]ThreadedDriver_(DrainsRepliesBeforeTimeout|StopsBetweenFractionalExpiries|SaturatesAtClockMaximum))[.]cxx11$'
 cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.]testing[.]simulator[.]LumexDeviceSimulatorLifetime[.]Simulator_(Nak)?ConfiguredFromAnotherThreadWhileServing[.]cxx(11|20)$'
 ```
 
-Expect two matrix checks and four simulator checks to pass. The threaded driver waits for all four polls to finish and repeats until a whole pass handles nothing. A delayed handler can then post its reply before the virtual timeout. The repeated reply should complete the query once and count the duplicate as dropped. If the query needs a retry, compare `clock.now ()` with the request deadline and inspect the changes in `retries`, `timeouts`, `reconnects`, `late_replies` and `unexpected_replies`. The five-second limit on the cell measures elapsed real time, including shutdown.
+Expect four matrix checks and four simulator checks to pass. The threaded driver waits for all four polls to finish and repeats until a whole pass handles nothing. A delayed handler can then post its reply before the virtual timeout. The repeated reply should complete the query once and count the duplicate as dropped. If the query needs a retry, compare `clock.now ()` with the request deadline and inspect the changes in `retries`, `timeouts`, `reconnects`, `late_replies` and `unexpected_replies`. The five-second limit on the cell measures elapsed real time, including shutdown.
+
+For timers due after 500 and 1250 microseconds, a 1 ms budget leaves the second timer pending. The virtual clock stops exactly at the deadline, even if the last step takes less than a millisecond. A budget that would overflow stops at `timing::time_point_t::max ()`. At that time, check `clock.pending ()` to distinguish a due timer from an empty queue. Both give the same `clock.next_expiry ()`.
+
+The simulator tests change settings on another thread in batches of up to ten rounds. Each batch starts after a request has been served. The threads meet after the first round, then further changes can race with incoming requests. The test fails if either thread waits more than five seconds for the other. If the configuration test stalls, check for a stream of timer cancellations that keeps `poll ()` busy. In the refusal test, expect 900 complete replies, including 299 MOVE refusals. Only the first MOVE precedes `refuse_with`. Calling `reset_nak` restores the default refusal payload and leaves the refusal in effect.
 
 Run the [Quick and Stress matrix](../../examples/transport/matrix.md) for the smaller two-device checks on streams and datagrams. Use the separate endurance run for long-lived resource measurements.
 
