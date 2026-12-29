@@ -9,6 +9,7 @@
 namespace lumex_tests
 {
 bool const *ping_flag_in_other_translation_unit ();
+lumex::core::protocol::dsl::confirm_t const *confirm_in_peer ();
 }
 
 namespace
@@ -55,6 +56,14 @@ TEST (LumexProtocolNameTraitLinkage, EachRowAndOwnerHasItsOwnAddress)
   EXPECT_NE (address, &other_owner_t::value);
   EXPECT_NE (address, &other_flag_t::value);
   EXPECT_EQ (address, lumex_tests::ping_flag_in_other_translation_unit ());
+}
+
+TEST (LumexProtocolScenarioLinkage, ConfirmationHasOneAddress)
+{
+  using words_t
+      = lumex::core::protocol::dsl::scenario_words_t<tables::widget_v1>;
+  auto const *volatile address = &words_t::confirm;
+  EXPECT_EQ (address, lumex_tests::confirm_in_peer ());
 }
 
 TEST (LumexProtocolNameTraitLinkage, PreservesTheProbeInsideATemplate)
