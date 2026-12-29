@@ -59,10 +59,10 @@
 // hook works.
 //
 // Retired nodes sit in kShards lists, pushed by compare-exchange. A pass
-// detaches a batch, scans the slots outside the pool, reclaims the unprotected nodes
-// and puts the protected rest back. Other threads can take their own batches
-// even if a deleter stops here. Nested retirements stay in the current pass.
-// There are no background threads.
+// detaches a batch, scans the slots outside the pool, reclaims the unprotected
+// nodes and puts the protected rest back. Other threads can take their own
+// batches even if a deleter stops here. Nested retirements stay in the current
+// pass. There are no background threads.
 
 #include <atomic>
 #include <chrono>
@@ -379,7 +379,8 @@ take_from_new_block ()
 #if __cplusplus < 202002L
       // Initialize the inherited slot before publishing its block.
       // Since C++20 the default constructor already sets it to null.
-      std::atomic_init (&records[i].value, static_cast<void const *> (nullptr));
+      std::atomic_init (&records[i].value,
+                        static_cast<void const *> (nullptr));
 #endif
       records[i].next_free = i + 1 < count ? &records[i + 1] : nullptr;
       records[i].group = &block->masks[i / kMaskWidth];

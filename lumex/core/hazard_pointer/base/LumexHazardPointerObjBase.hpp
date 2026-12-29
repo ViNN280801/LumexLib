@@ -248,8 +248,7 @@ template <class T>
 using probe_result_t
     = decltype (detail::protectable_probe<T> (std::declval<T *> ()));
 
-template <class T, bool = probe_result_t<T>::value>
-struct protectable_base
+template <class T, bool = probe_result_t<T>::value> struct protectable_base
 {
   using type = void;
 };
@@ -262,7 +261,8 @@ template <class T> struct protectable_base<T, true>
 };
 
 template <class T>
-struct protectable_impl : std::integral_constant<bool, probe_result_t<T>::value>
+struct protectable_impl
+    : std::integral_constant<bool, probe_result_t<T>::value>
 {
   using base_type = typename protectable_base<T>::type;
 };

@@ -467,7 +467,7 @@ struct parked_parent_t : hp::hazard_pointer_obj_base<parked_parent_t>
     inside.store (true);
     child->retire ();
     for (std::size_t i = 0; i < count; ++i)
-      (new node (deleted))->retire ();
+      (new ::node (deleted))->retire ();
     hp::clean_up ();
     inside.store (false);
   }
@@ -605,8 +605,8 @@ struct forest_t : hp::hazard_pointer_obj_base<forest_t>
         }
       state.inside = true;
       ++state.parents;
-      auto *a = new node (state.leaves);
-      auto *b = new node (state.leaves);
+      auto *a = new ::node (state.leaves);
+      auto *b = new ::node (state.leaves);
       if (state.parents == 1)
         {
           state.first.reset_protection (a);
@@ -631,7 +631,7 @@ struct forest_t : hp::hazard_pointer_obj_base<forest_t>
   ~forest_t ()
   {
     // A single callback fills the pass without sampling the timer.
-    auto *held = new node (state.roots);
+    auto *held = new ::node (state.roots);
     state.root.reset_protection (held);
     held->retire ();
     for (std::size_t i = 1; i < state.width; ++i)
@@ -688,14 +688,14 @@ struct immediate_child_t : hp::hazard_pointer_obj_base<immediate_child_t>
   {
     auto const width = pass_threshold ();
     for (std::size_t i = 0; i < width; ++i)
-      (new node (deleted))->retire ();
+      (new ::node (deleted))->retire ();
     hp::clean_up ();
     CHECK (deleted.load () == 0);
     if (parent)
       {
         CHECK ((new immediate_child_t (deleted, false))->reclaim_or_retire ());
         CHECK (static_cast<std::size_t> (deleted.load ()) == width);
-        (new node (deleted))->retire ();
+        (new ::node (deleted))->retire ();
       }
   }
 };
@@ -707,7 +707,8 @@ check_immediate_child_has_its_own_list ()
   std::atomic<int> deleted (0);
   (new immediate_child_t (deleted, true))->retire ();
   hp::clean_up ();
-  CHECK (static_cast<std::size_t> (deleted.load ()) == 2 * pass_threshold () + 1);
+  CHECK (static_cast<std::size_t> (deleted.load ())
+         == 2 * pass_threshold () + 1);
 }
 
 // Grow the slot pool after the pass chose its initial limit and fill the
@@ -729,7 +730,7 @@ struct protected_burst_t : hp::hazard_pointer_obj_base<protected_burst_t>
     for (std::size_t i = 0; i < count; ++i)
       {
         holders.push_back (hp::make_hazard_pointer ());
-        auto *child = new node (deleted);
+        auto *child = new ::node (deleted);
         holders.back ().reset_protection (child);
         child->retire ();
       }
