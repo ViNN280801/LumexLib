@@ -307,7 +307,7 @@ private:
     LUMEX_HAZARD_POINTER_DEBUG_ASSERT (slot_ != nullptr);
     T *old = ptr;
     announce (candidate_key (old));
-    engine::reader_fence ();
+    engine::reader_fence (slot_);
     LUMEX_HAZARD_POINTER_TEST_POINT (reader_announced);
     ptr = load ();
     if (old != ptr)

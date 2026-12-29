@@ -173,11 +173,12 @@ check_fence_comes_before_the_reload ()
   bool const ok = holder.try_protect (ptr, source);
   t_records = false;
   CHECK (ok);
-  CHECK (t_events.size () == 2);
-  if (t_events.size () == 2)
+  CHECK (t_events.size () == 3);
+  if (t_events.size () == 3)
     {
       CHECK (t_events[0] == engine::reader_fenced);
-      CHECK (t_events[1] == engine::reader_announced);
+      CHECK (t_events[1] == engine::reader_linked);
+      CHECK (t_events[2] == engine::reader_announced);
     }
   holder.reset_protection ();
   node *old = source.exchange (nullptr);
@@ -555,13 +556,13 @@ check_a_pop_that_lost_to_a_push_releases_what_it_read ()
 
 // Take every existing record, then obtain the first two slots of a fresh
 // block. The first bypasses the pool and the other is popped. Transfer both
-// holders before announcing anything. The relaxed store and load of ready
-// synchronize the reader and scanner through their surrounding SC fences.
-// This checks protection and hook order only. It cannot detect a missing
-// fence. The hooks check block_fenced before pool_popping, without checking
-// when the chain became visible to poppers.
+// holders before announcing anything. In the direct case the relaxed
+// accesses to ready synchronize through the surrounding SC fences. In the
+// handoff case a third thread removes both pointers and passes them to the
+// scanner by release/acquire alone. This checks results and hook order.
+// The memory-order argument still needs a proof.
 void
-check_moved_holders_protect_in_all_scans ()
+check_moved_holders_protect_in_all_scans (bool handoff)
 {
   std::vector<hp::hazard_pointer> busy;
   std::size_t const existing = engine::statistics ().records;
@@ -575,17 +576,40 @@ check_moved_holders_protect_in_all_scans ()
   std::atomic<node *> b (new node (deleted));
   std::atomic<bool> ready (false);
   std::atomic<bool> done (false);
+  std::atomic<bool> removed (false);
+  node *first_removed = nullptr;
+  node *second_removed = nullptr;
+  auto const unlink_both = [&]
+    {
+      while (!ready.load (std::memory_order_relaxed))
+        std::this_thread::yield ();
+      first_removed = a.exchange (nullptr, std::memory_order_release);
+      second_removed = b.exchange (nullptr, std::memory_order_release);
+    };
   bool validated = false;
   bool protected_all = false;
+  std::thread remover;
+  if (handoff)
+    {
+      remover = std::thread (
+          [&]
+            {
+              unlink_both ();
+              removed.store (true, std::memory_order_release);
+            });
+    }
   std::thread scanner (
       [&]
         {
-          while (!ready.load (std::memory_order_relaxed))
-            std::this_thread::yield ();
-          node *const first = a.exchange (nullptr, std::memory_order_release);
-          node *const second = b.exchange (nullptr, std::memory_order_release);
-          bool const freed_first = first->reclaim_or_retire ();
-          bool const freed_second = second->reclaim_or_retire ();
+          if (handoff)
+            {
+              while (!removed.load (std::memory_order_acquire))
+                std::this_thread::yield ();
+            }
+          else
+            unlink_both ();
+          bool const freed_first = first_removed->reclaim_or_retire ();
+          bool const freed_second = second_removed->reclaim_or_retire ();
           hp::clean_up (); // small batch
           for (int i = 0; i < 16; ++i)
             (new node (extras))->retire ();
@@ -623,6 +647,8 @@ check_moved_holders_protect_in_all_scans ()
             std::this_thread::yield ();
         },
       std::move (direct), std::move (popped));
+  if (remover.joinable ())
+    remover.join ();
   reader.join ();
   scanner.join ();
   CHECK (fenced);
@@ -821,7 +847,8 @@ main ()
   check_clean_up_waits_for_a_running_pass ();
   check_thread_exit_evicts_the_cache ();
   check_a_pop_that_lost_to_a_push_releases_what_it_read ();
-  check_moved_holders_protect_in_all_scans ();
+  check_moved_holders_protect_in_all_scans (false);
+  check_moved_holders_protect_in_all_scans (true);
   check_record_alignment ();
   check_linear_scan_agrees ();
 #if !defined(HOOKS_UNDER_TSAN)

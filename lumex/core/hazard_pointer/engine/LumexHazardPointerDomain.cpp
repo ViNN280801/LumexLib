@@ -183,6 +183,7 @@ struct alignas (kLine) record_t : slot_t
   record_t *next_free;
   mask_t *group;
   std::uint32_t bit;
+  std::atomic<unsigned> handshake{ 0 };
 };
 
 static_assert (sizeof (record_t) == kLine, "one slot per cache line");
@@ -340,10 +341,8 @@ pop_pool () LUMEX_NOEXCEPT
               std::memory_order_acq_rel, std::memory_order_acquire))
         {
           g_domain.pooled.fetch_sub (1, std::memory_order_relaxed);
-          top->group->bits.fetch_or (top->bit, std::memory_order_relaxed);
-          // The holder may move to another thread before it announces.
-          // Before C++20 the mask update must be sequenced before an SC
-          // fence on this thread, even when it happens before validation.
+          top->group->bits.fetch_or (top->bit, std::memory_order_acq_rel);
+          // Keep the checkout fence for callers using the original reader.
           std::atomic_thread_fence (std::memory_order_seq_cst);
           LUMEX_HAZARD_POINTER_TEST_POINT (checkout_fenced);
           return top;
@@ -391,8 +390,8 @@ take_from_new_block ()
   // Order both the block link and the first bit before handing out any
   // record. Another thread can pop a slot before push_chain returns.
   std::atomic_thread_fence (std::memory_order_seq_cst);
+  g_domain.records.fetch_add (count, std::memory_order_acq_rel);
   LUMEX_HAZARD_POINTER_TEST_POINT (block_fenced);
-  g_domain.records.fetch_add (count, std::memory_order_relaxed);
   if (count > 1)
     {
       push_chain (&records[1], &records[count - 1], count - 1);
@@ -694,28 +693,38 @@ private:
   std::size_t mask_;
 };
 
-// A successful validation places the reader's fence before our scan
-// fence. Block publication and checkout are each followed on the same
-// thread by an SC fence that happens before the reader's fence. This
-// orders all three fences before the scan even if the holder moved.
-// A scan can then miss the bit only if the reader has returned the slot.
-// For a set bit the slot itself still decides whether the object is held.
+// Keep the SC fence for old readers. Each acquire-release RMW below
+// synchronizes with the corresponding publication, checkout or announcement
+// in modification order, even if another thread removed the source pointer.
+// If the scanner wins any of these races, that removal happens before the
+// validating load. Otherwise the scan has to see the reader or a later use.
+block_t *
+begin_scan () LUMEX_NOEXCEPT
+{
+  std::atomic_thread_fence (std::memory_order_seq_cst);
+  LUMEX_HAZARD_POINTER_TEST_POINT (pass_fenced);
+  g_domain.records.fetch_add (0, std::memory_order_acq_rel);
+  return g_domain.blocks.load (std::memory_order_acquire);
+}
+
 // The caller issues an acquire fence after reading the masks and slots.
 template <class Visitor>
 bool
-visit_slots (block_t const *blocks, Visitor visit) LUMEX_NOEXCEPT
+visit_slots (block_t *blocks, Visitor visit) LUMEX_NOEXCEPT
 {
-  for (block_t const *block = blocks; block != nullptr; block = block->next)
+  for (block_t *block = blocks; block != nullptr; block = block->next)
     {
       for (std::size_t first = 0; first < block->count; first += kMaskWidth)
         {
-          std::uint32_t bits
-              = block->masks[first / kMaskWidth].bits.load (kSlotRead);
+          std::uint32_t bits = block->masks[first / kMaskWidth].bits.fetch_or (
+              0, std::memory_order_acq_rel);
           for (std::size_t i = first; bits != 0; ++i, bits >>= 1)
             {
               if ((bits & 1u) != 0)
                 {
-                  void const *held = block->records[i].value.load (kSlotRead);
+                  record_t &record = block->records[i];
+                  record.handshake.exchange (0, std::memory_order_acq_rel);
+                  void const *held = record.value.load (kSlotRead);
                   LUMEX_HAZARD_POINTER_TEST_POINT (slot_read);
                   if (held != nullptr
                       && visit (reinterpret_cast<std::uintptr_t> (held)))
@@ -730,7 +739,7 @@ visit_slots (block_t const *blocks, Visitor visit) LUMEX_NOEXCEPT
 }
 
 bool
-slots_hold (block_t const *blocks, std::uintptr_t value) LUMEX_NOEXCEPT
+slots_hold (block_t *blocks, std::uintptr_t value) LUMEX_NOEXCEPT
 {
   return visit_slots (blocks,
                       [value] (std::uintptr_t held) { return held == value; });
@@ -750,13 +759,7 @@ void
 sweep (node_t *batch, std::size_t taken, node_t *&residue,
        std::size_t &residue_count) LUMEX_NOEXCEPT
 {
-  // The pass's side of the fence: pairs with the fence of every reader
-  // (reader_fence). Either a reader's announcement is visible below, or the
-  // reader's validation sees the removal that preceded the retirement.
-  std::atomic_thread_fence (std::memory_order_seq_cst);
-  LUMEX_HAZARD_POINTER_TEST_POINT (pass_fenced);
-
-  block_t const *blocks = g_domain.blocks.load (std::memory_order_acquire);
+  block_t *blocks = begin_scan ();
   address_set_t set;
   bool use_set = taken > 8;
 #if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
@@ -889,6 +892,15 @@ period_over () LUMEX_NOEXCEPT
 }
 } // namespace
 
+void
+reader_fence (slot_t *slot) LUMEX_NOEXCEPT
+{
+  reader_fence ();
+  static_cast<record_t *> (slot)->handshake.exchange (
+      0, std::memory_order_acq_rel);
+  LUMEX_HAZARD_POINTER_TEST_POINT (reader_linked);
+}
+
 slot_t *
 acquire_slot ()
 {
@@ -973,13 +985,7 @@ reclaim_or_retire (node_t *node) LUMEX_NOEXCEPT
   LUMEX_ASSERT (node->reclaim != nullptr);
   // An object is retired at most once: a fresh node points at itself.
   LUMEX_ASSERT (node->next == node);
-  // The removal that preceded this call, then the scan: the pass's side of
-  // the protocol (see sweep) applied to this one address. Either a reader's
-  // announcement is visible below, or the reader's validation sees the
-  // removal and does not use the object.
-  std::atomic_thread_fence (std::memory_order_seq_cst);
-  LUMEX_HAZARD_POINTER_TEST_POINT (pass_fenced);
-  block_t const *blocks = g_domain.blocks.load (std::memory_order_acquire);
+  block_t *blocks = begin_scan ();
   bool const held
       = slots_hold (blocks, reinterpret_cast<std::uintptr_t> (node));
   finish_scan ();

@@ -34,6 +34,7 @@ _require_text("lumex/LumexExport.hpp"
     "#elif defined(LumexCore_hazard_pointer_EXPORTS)\n#define LUMEX_HAZARD_POINTER_API __attribute__ ((visibility (\"default\")))")
 set(_engine "lumex/core/hazard_pointer/engine/LumexHazardPointerEngine.hpp")
 foreach(_function
+        "LUMEX_HAZARD_POINTER_API void reader_fence (slot_t *slot) LUMEX_NOEXCEPT;"
         "LUMEX_HAZARD_POINTER_API slot_t *acquire_slot ();"
         "LUMEX_HAZARD_POINTER_API void acquire_slots (slot_t **out, std::size_t count);"
         "LUMEX_HAZARD_POINTER_API void release_slot (slot_t *slot) LUMEX_NOEXCEPT;"
@@ -94,10 +95,10 @@ function(_exports out_var source)
     set(${out_var} "${_all}" PARENT_SCOPE)
 endfunction()
 
-# The library: exactly the seven engine functions.
+# The library: exactly the eight engine functions.
 _exports(_library lumex/core/hazard_pointer/engine/LumexHazardPointerDomain.cpp
          -DLumexCore_hazard_pointer_EXPORTS)
-set(_expected acquire_slot acquire_slots release_slot retire_node reclaim_or_retire clean_up statistics)
+set(_expected acquire_slot acquire_slots release_slot retire_node reclaim_or_retire clean_up statistics reader_fence)
 foreach(_function IN LISTS _expected)
     set(_found FALSE)
     foreach(_directive IN LISTS _library)

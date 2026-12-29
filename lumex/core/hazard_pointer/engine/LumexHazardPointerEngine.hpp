@@ -45,10 +45,9 @@
  * @details One process-wide domain owns every hazard slot and every retired
  * node. A slot (`slot_t`) is a single atomic word that one thread writes and
  * every thread may read; a node (`node_t`) is the two-word record that a
- * retired object carries until its deleter runs. The reader side
- * (`hazard_pointer::try_protect`) is header-only and touches a slot with plain
- * atomic stores and one fence. Everything else is compiled: the slot pool,
- * the per-thread slot cache, the retired lists and the reclamation pass. Only
+ * retired object carries until its deleter runs. The compiled engine owns
+ * the slot pool, the per-thread slot cache, the reader fence, the retired
+ * lists and the reclamation pass. Only
  * the free functions below are exported from the library, with signatures that
  * do not depend on the C++ standard.
  *
@@ -57,14 +56,10 @@
  * fence, and re-reads the source: if the source still holds the same pointer,
  * the node cannot be reclaimed. A reclamation pass takes the retired nodes,
  * issues a sequentially consistent fence, scans the active slots and reclaims
- * the nodes that no slot names. The two fences are totally ordered, so either
- * the pass sees the announcement or the reader sees the removal that preceded
- * the retirement ([atomics.fences]).
- *
- * `reader_fence ()` is the only place that chooses the reader's fence. It is a
- * plain `seq_cst` thread fence today; an asymmetric variant (a compiler
- * barrier on the reader, a process-wide barrier in the pass) can replace both
- * fences later without touching any other code.
+ * the nodes that no slot names. Each potential omission of a slot is
+ * ordered by an acquire-release operation shared with the scanner. This
+ * covers a removal handed to the retiring thread by another thread even
+ * under the pre-C++20 fence rules. See the protocol in the module README.
  *
  * `LUMEX_HAZARD_POINTER_DEBUG_ASSERT` checks the preconditions of the
  * reader's operations (a hazard pointer that owns no slot is not used). It is
@@ -188,6 +183,8 @@ enum test_point_id_t
   cache_evicting = 5,
   /// The reader's fence is about to be issued.
   reader_fenced = 6,
+  /// The reader has synchronized on the private record before validation.
+  reader_linked = 12,
   /// A pop of the pool of free slots holds the pool's lock and is about to
   /// read the link of the slot on top.
   pool_popping = 7,
@@ -230,11 +227,8 @@ init_node (node_t &node) LUMEX_NOEXCEPT
 }
 
 /**
- * @brief The fence between a reader's announcement and its re-read of the
- * source.
- * @details Sequentially consistent today. This is the single place that
- * decides the reader's side of the protocol; the pass's matching fence is in
- * the engine source.
+ * @brief The original fence for legacy callers of the low-level engine.
+ * @note Use the overload taking a slot for cross-thread removal.
  */
 inline void
 reader_fence () LUMEX_NOEXCEPT
@@ -242,6 +236,13 @@ reader_fence () LUMEX_NOEXCEPT
   LUMEX_HAZARD_POINTER_TEST_POINT (reader_fenced);
   std::atomic_thread_fence (std::memory_order_seq_cst);
 }
+
+/**
+ * @brief Orders a reader's announcement against a concurrent scan before
+ * the reader validates its source.
+ * @param[in] slot The reader's slot acquired from this engine.
+ */
+LUMEX_HAZARD_POINTER_API void reader_fence (slot_t *slot) LUMEX_NOEXCEPT;
 
 /**
  * @brief Takes a hazard slot for the calling thread.
