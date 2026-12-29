@@ -2,6 +2,8 @@
 
 This optional comparison uses the two engines in one C++20 executable. It compiles the LumexLib domain from source because the regular library pins that file to C++11. The [ordinary C++17 benchmark](../README.md) and LumexLib builds have no dependency on Folly.
 
+The [WSL2 sample](../results/wsl2/README.md) includes all measured pairs, the generated tables and an explanation of the clock and CPU limits. The guest timer could not resolve the median `retire()` latency of either engine.
+
 ## Build and verify
 
 Use a LumexLib source checkout with CMakeRoutines and a separate [Folly checkout](https://github.com/facebook/folly/tree/d8fed0f8e4d1bd3cece5463c25773e70e0cbd43d). The latter must provide the CMake target `folly_synchronization_hazptr`. Folly stays external. Supply its dependencies locally, including fmt, glog and libevent. Use `CMAKE_PREFIX_PATH` for a nonstandard prefix. The comparison disables FetchContent downloads and the fallback OpenSSL build.

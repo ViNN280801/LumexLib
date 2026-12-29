@@ -1,6 +1,6 @@
 # Hazard pointer benchmarks
 
-The [separate C++20 comparison with Folly](folly/README.md) measures read throughput with and without a writer, retirement latency, retained node bytes and final cleanup. It requires a local Folly checkout.
+The [separate C++20 comparison with Folly](folly/README.md) measures read throughput with and without a writer, retirement latency, retained node bytes and final cleanup. See the [WSL2 results and measurement limits](results/wsl2/README.md). Repeating the measurements requires a local Folly checkout.
 
 The C++17 results below predate the compiled reader fence, the acquire-release operations during validation and scanning, and concurrent reclamation passes. Remeasure the current engine before using these figures for capacity planning.
 
