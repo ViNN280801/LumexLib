@@ -74,7 +74,7 @@ TEST (LumexTransportMatrix, ThreadedDriver_DrainsRepliesBeforeTimeout)
   auto const start = clock.now ();
   auto timer = clock.source ().make_timer (executor);
   timer.async_wait_for (mx::ms (10), [&timed_out] (std::error_code error)
-                         { timed_out.store (!error); });
+                          { timed_out.store (!error); });
 
   // Require four handlers in flight. One is descheduled while handling a
   // reply and posts its completion after the other workers have gone idle.
@@ -86,7 +86,8 @@ TEST (LumexTransportMatrix, ThreadedDriver_DrainsRepliesBeforeTimeout)
                     ++arrived;
                     ready.notify_all ();
                     if (!ready.wait_for (lock, std::chrono::seconds (1),
-                                         [&arrived] () { return arrived == 4; }))
+                                         [&arrived] ()
+                                           { return arrived == 4; }))
                       overlapped.store (false);
                     lock.unlock ();
                     if (i == 0)

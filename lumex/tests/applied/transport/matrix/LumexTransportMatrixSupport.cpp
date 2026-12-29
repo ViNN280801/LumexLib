@@ -92,15 +92,17 @@ struct poll_team_t
           {
             std::array<std::future<std::size_t>, kcount> results;
             for (auto &result : results)
-              result = asio::post (
-                  workers_.get_executor (),
-                  std::packaged_task<std::size_t ()> (
-                      [this] () { return context_.poll_one (); }));
+              result = asio::post (workers_.get_executor (),
+                                   std::packaged_task<std::size_t ()> (
+                                       [this] ()
+                                         { return context_.poll_one (); }));
             for (auto &result : results)
               if (std::chrono::steady_clock::now () >= deadline_
-                  || result.wait_until (deadline_) != std::future_status::ready)
+                  || result.wait_until (deadline_)
+                         != std::future_status::ready)
                 {
-                  ADD_FAILURE () << "The matrix workers exceeded the cell limit";
+                  ADD_FAILURE ()
+                      << "The matrix workers exceeded the cell limit";
                   stop ();
                   return false;
                 }
