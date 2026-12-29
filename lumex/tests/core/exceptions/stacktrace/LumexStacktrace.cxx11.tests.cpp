@@ -57,31 +57,33 @@ using namespace lumex::core::exceptions::stacktrace;
 
 // --- lumex_stacktrace Tests ----------------------------------------------
 
-// Helper static functions to prevent inlining for stack trace tests
-// External linkage (not static): Release without /Zi still exports the name
-// so DbgHelp can match it. static + /O2 + ICF left only TestBody on the walk.
-// The tests search the captured trace text for these names, so they keep them.
+// DbgHelp can find these test frames in the executable's export table
+// when MinGW builds the test without a PDB.
+#if defined(__MINGW32__)
+#define LUMEX_STACKTRACE_TEST_EXPORT __declspec (dllexport)
+#else
+#define LUMEX_STACKTRACE_TEST_EXPORT
+#endif
 // NOLINTBEGIN(readability-identifier-naming)
-LUMEX_ATTRIBUTE_NOINLINE
-lumex_stacktrace
+LUMEX_STACKTRACE_TEST_EXPORT LUMEX_ATTRIBUTE_NOINLINE lumex_stacktrace
 StacktraceTest_func_a ()
 {
   return lumex_stacktrace::current (0); // Skip 0 frames from capture itself
 }
 
-LUMEX_ATTRIBUTE_NOINLINE
-lumex_stacktrace
+LUMEX_STACKTRACE_TEST_EXPORT LUMEX_ATTRIBUTE_NOINLINE lumex_stacktrace
 StacktraceTest_func_b ()
 {
   return StacktraceTest_func_a ();
 }
 
-LUMEX_ATTRIBUTE_NOINLINE
-lumex_stacktrace
+LUMEX_STACKTRACE_TEST_EXPORT LUMEX_ATTRIBUTE_NOINLINE lumex_stacktrace
 StacktraceTest_func_c ()
 {
   return StacktraceTest_func_b ();
 }
+
+#undef LUMEX_STACKTRACE_TEST_EXPORT
 
 LUMEX_ATTRIBUTE_NOINLINE
 lumex_stacktrace
