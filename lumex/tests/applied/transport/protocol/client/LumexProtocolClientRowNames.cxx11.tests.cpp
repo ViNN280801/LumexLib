@@ -103,6 +103,21 @@ TEST (LumexProtocolClientRowNames, Layer_EveryMemberNameIsTakenAndNoRowNameIs)
   SUCCEED ();
 }
 
+TEST (LumexProtocolClientRowNames, ValidationFlagsHaveStorage)
+{
+  using name = cdetail::client_row_name_t<mixer::INFO_t,
+                                          cdetail::client_names_t<mixer>>;
+  using layer = cdetail::layer_row_name_t<
+      mixer_v2::ONLY_V2_t, cdetail::client_layer_names_t<mixer, mixer_v2>>;
+  // The volatile pointers require the addresses even under optimization.
+  bool const *volatile identify = &cdetail::identify_check_t<mixer>::value;
+  bool const *volatile client_name = &name::value;
+  bool const *volatile layer_name = &layer::value;
+  EXPECT_TRUE (*identify);
+  EXPECT_TRUE (*client_name);
+  EXPECT_TRUE (*layer_name);
+}
+
 TEST (LumexProtocolClientRowNames, Client_TheInnerNamesAreFreeForRows)
 {
   // core, traits, state_ and the others were once names of private members:

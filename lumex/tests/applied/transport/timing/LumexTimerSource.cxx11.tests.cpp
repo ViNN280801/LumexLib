@@ -92,6 +92,8 @@ TEST_F (LumexTimerSourceTest,
   EXPECT_LE (before.time_since_epoch (), read.time_since_epoch ());
   EXPECT_LE (read.time_since_epoch (), after.time_since_epoch ());
   EXPECT_TRUE (timing::timer_clock::is_steady);
+  bool const *volatile flag = &timing::timer_clock::is_steady;
+  EXPECT_TRUE (*flag);
   EXPECT_TRUE (timing::timer_source () == source_);
   EXPECT_TRUE (timing::timer_source (nullptr) == source_);
   EXPECT_TRUE (timing::steady_timer_source () == source_);
