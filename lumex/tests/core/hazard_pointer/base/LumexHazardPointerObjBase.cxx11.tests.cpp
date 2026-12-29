@@ -27,6 +27,25 @@ struct good : hp::hazard_pointer_obj_base<good>
 {
 };
 
+namespace associated
+{
+template <class U> std::false_type protectable_probe (U *);
+
+struct named_probe_t : hp::hazard_pointer_obj_base<named_probe_t>
+{
+};
+} // namespace associated
+
+struct named_friend_t : hp::hazard_pointer_obj_base<named_friend_t>
+{
+  friend void base_of_probe (named_friend_t *) = delete;
+};
+
+struct unrelated_t
+{
+  template <class U> friend std::true_type protectable_probe (U *);
+};
+
 struct stateless_deleter
 {
   void
@@ -302,6 +321,27 @@ TEST (LumexHazardPointerObjBaseTest,
       !is_hazard_protectable<hp::hazard_pointer_obj_base<good>>::value,
       "the base alone is not the object");
   SUCCEED ();
+}
+
+TEST (LumexHazardPointerObjBaseTest, AssociatedFunctionsDoNotSelectTheBase)
+{
+  static_assert (is_hazard_protectable<associated::named_probe_t>::value,
+                 "the associated namespace cannot reject a public base");
+  static_assert (is_hazard_protectable<named_friend_t>::value,
+                 "even deleted friends are ignored");
+  static_assert (!is_hazard_protectable<unrelated_t>::value,
+                 "a friend cannot make an unrelated type protectable");
+  auto holder = hp::make_hazard_pointer ();
+  auto *first = new associated::named_probe_t;
+  std::atomic<associated::named_probe_t *> source (first);
+  EXPECT_EQ (holder.protect (source), first);
+  source.store (nullptr);
+  EXPECT_FALSE (first->reclaim_or_retire ());
+  auto *second = new named_friend_t;
+  holder.reset_protection (second);
+  second->retire ();
+  holder.reset_protection ();
+  hp::clean_up ();
 }
 
 TEST (

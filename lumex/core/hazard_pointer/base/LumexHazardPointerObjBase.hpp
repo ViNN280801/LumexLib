@@ -242,8 +242,13 @@ template <class T> std::false_type protectable_probe (...);
 template <class U, class D>
 base_pair<U, D> base_of_probe (hazard_pointer_obj_base<U, D> const volatile *);
 
-template <class T,
-          bool = decltype (protectable_probe<T> (std::declval<T *> ()))::value>
+// Qualify both probes. A function associated with T must not participate
+// in the overload set used to discover its hazard pointer base.
+template <class T>
+using probe_result_t
+    = decltype (detail::protectable_probe<T> (std::declval<T *> ()));
+
+template <class T, bool = probe_result_t<T>::value>
 struct protectable_base
 {
   using type = void;
@@ -251,15 +256,13 @@ struct protectable_base
 
 template <class T> struct protectable_base<T, true>
 {
-  using pair_type = decltype (base_of_probe (std::declval<T *> ()));
+  using pair_type = decltype (detail::base_of_probe (std::declval<T *> ()));
   using type = hazard_pointer_obj_base<typename pair_type::object_type,
                                        typename pair_type::deleter_type>;
 };
 
 template <class T>
-struct protectable_impl
-    : std::integral_constant<bool, decltype (protectable_probe<T> (
-                                       std::declval<T *> ()))::value>
+struct protectable_impl : std::integral_constant<bool, probe_result_t<T>::value>
 {
   using base_type = typename protectable_base<T>::type;
 };
