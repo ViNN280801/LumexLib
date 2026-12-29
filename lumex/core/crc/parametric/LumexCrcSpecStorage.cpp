@@ -192,7 +192,18 @@ namespace parametric
   LUMEX_CRC_SPEC_STORAGE_API decltype (Spec::kCatalogCheck)                   \
       Spec::kCatalogCheck;
 
+// clang-cl can diagnose the definitions as redundant in C++14. Callers
+// that take a constant's address still need its out-of-line storage.
+#if defined(__clang__) && defined(_MSC_VER)
+#pragma clang diagnostic push
+#if __has_warning("-Wdeprecated-redundant-constexpr-static-def")
+#pragma clang diagnostic ignored "-Wdeprecated-redundant-constexpr-static-def"
+#endif
+#endif
 LUMEX_CRC_SPEC_LIST (LUMEX_CRC_DEFINE_SPEC_STORAGE)
+#if defined(__clang__) && defined(_MSC_VER)
+#pragma clang diagnostic pop
+#endif
 
 #undef LUMEX_CRC_DEFINE_SPEC_STORAGE
 #undef LUMEX_CRC_SPEC_STORAGE_API
