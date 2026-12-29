@@ -8,6 +8,7 @@
 // converter under test; the children are copies of this binary started from
 // a Cyrillic folder (LumexTestCyrillicCopy.hpp). The tests are about Windows
 // only; on other systems the file is empty.
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,6 +19,7 @@
 #include "lumex/core/utility/dump/LumexCoreDumpGenerator.hpp"
 #include "lumex/core/utility/os/LumexCheckOS.hpp"
 #include "lumex/tests/support/LumexTestCyrillicCopy.hpp"
+#include "lumex/tests/support/LumexTestUtf8Files.hpp"
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wglobal-constructors"
@@ -108,9 +110,7 @@ count_dumps (std::string const &directory)
 std::string
 make_parent (std::string const &suffix)
 {
-  std::string const parent
-      = copy::self_directory () + "/" + files::cyrillic (suffix);
-  copy::remove_tree (parent);
+  std::string const parent = copy::test_directory (suffix);
   return files::make_directory (parent) ? parent : std::string ();
 }
 } // namespace
@@ -125,6 +125,56 @@ TEST (LumexCoreDumpNonAsciiTest,
   path[6] = L'\uFFFD';
   EXPECT_EQ (slot<narrow_path_tag>::value (path),
              "C:\\odd\xEF\xBF\xBD\\app.exe");
+}
+
+TEST (LumexCoreDumpNonAsciiTest, ChildRefusesAnUnnameableExecutable)
+{
+  if (!copy::is_child ())
+    GTEST_SKIP () << "runs only as the child of the test below";
+  using lumex::core::utility::dump::dump_configuration;
+  ASSERT_NE (copy::self_path ().find (static_cast<wchar_t> (0xD800)),
+             std::wstring::npos);
+
+  std::string const initial = core_dump_generator::get_dump_directory ();
+  EXPECT_THROW (
+      core_dump_generator::initialize ("", DumpType::MINI_DUMP_NORMAL, false),
+      std::runtime_error);
+  EXPECT_FALSE (core_dump_generator::is_initialized ());
+  EXPECT_EQ (core_dump_generator::get_dump_directory (), initial);
+  EXPECT_THROW (core_dump_generator::initialize (dump_configuration{}, false),
+                std::runtime_error);
+  EXPECT_FALSE (core_dump_generator::is_initialized ());
+  EXPECT_TRUE (core_dump_generator::get_dump_directory ().empty ());
+  EXPECT_THROW (core_dump_generator::generate_dump (), std::runtime_error);
+  EXPECT_TRUE (files::write_file ("refusal.checked", "done"));
+}
+
+TEST (LumexCoreDumpNonAsciiTest, UnnameableExecutableNeverUsesWorkingDirectory)
+{
+  if (copy::is_child ())
+    GTEST_SKIP () << "the child runs the test above";
+  std::string directory;
+  ASSERT_TRUE (copy::make_copy ("_dump_refusal", directory, "app.exe"));
+  std::wstring const wide = files::wide (directory);
+  std::wstring exe = wide + L"\\app";
+  exe.push_back (static_cast<wchar_t> (0xD800));
+  exe += L".exe";
+  bool const renamed
+      = MoveFileW ((wide + L"\\app.exe").c_str (), exe.c_str ()) != 0;
+  int const code = renamed
+                       ? copy::run_wide (exe, wide,
+                                         "LumexCoreDumpNonAsciiTest."
+                                         "ChildRefusesAnUnnameableExecutable")
+                       : -1;
+  bool const checked = files::exists (directory + "/refusal.checked");
+  bool const created = files::exists (directory + "/dumps");
+  std::size_t const dumps = count_dumps (directory);
+  copy::remove_tree (directory);
+  ASSERT_TRUE (renamed);
+  EXPECT_EQ (code, 0);
+  EXPECT_TRUE (checked);
+  EXPECT_FALSE (created);
+  EXPECT_EQ (dumps, 0u);
 }
 
 TEST (LumexCoreDumpNonAsciiTest,

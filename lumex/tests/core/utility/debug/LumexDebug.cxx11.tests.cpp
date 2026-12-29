@@ -20,6 +20,7 @@
 #include "lumex/core/utility/debug/LumexDebug.hpp"
 #include "lumex/tests/support/LumexPerfSkip.hpp"
 #include "lumex/tests/support/LumexTestCyrillicCopy.hpp"
+#include "lumex/tests/support/LumexTestUtf8Files.hpp"
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wglobal-constructors"
@@ -482,7 +483,14 @@ TEST (LumexDebugTest, ChildInCyrillicDirectory)
   std::wstring const directory
       = lumex::core::utility::debug::Detail::get_exe_directory ();
   std::wstring const self = lumex_test::cyrillic_copy::self_path ();
-  EXPECT_EQ (directory, self.substr (0, self.find_last_of (L"\\/") + 1));
+  ASSERT_EQ (directory, self.substr (0, self.find_last_of (L"\\/") + 1));
+  std::wstring cwd (32768, L'\0');
+  DWORD const length
+      = GetCurrentDirectoryW (static_cast<DWORD> (cwd.size ()), &cwd[0]);
+  ASSERT_GT (length, 0u);
+  ASSERT_LT (length, cwd.size ());
+  cwd.resize (length);
+  ASSERT_NE (cwd + L"\\", directory);
   // Not vacuous: the first letter of the directory name is a Cyrillic one.
   EXPECT_NE (directory.find (L'\u041F'), std::wstring::npos);
 
@@ -495,8 +503,14 @@ TEST (LumexDebugTest, ChildInCyrillicDirectory)
   std::wstring search_path (32768, L'\0');
   ASSERT_TRUE (SymGetSearchPathW (GetCurrentProcess (), &search_path[0],
                                   static_cast<DWORD> (search_path.size ())));
-  EXPECT_NE (search_path.find (directory.substr (0, directory.size () - 1)),
-             std::wstring::npos);
+  search_path.resize (
+      std::char_traits<wchar_t>::length (search_path.c_str ()));
+  search_path = L";" + search_path + L";";
+  EXPECT_TRUE (
+      search_path.find (L";" + directory + L";") != std::wstring::npos
+      || search_path.find (L";" + directory.substr (0, directory.size () - 1)
+                           + L";")
+             != std::wstring::npos);
 }
 
 TEST (
@@ -507,10 +521,13 @@ TEST (
   if (copy::is_child ())
     GTEST_SKIP () << "the child runs the test above";
   std::string directory;
-  ASSERT_TRUE (copy::make_copy ("_debug", directory));
+  ASSERT_TRUE (copy::make_copy ("_debug", directory, "debug.exe"));
 
-  int const code
-      = copy::run (directory, "LumexDebugTest.ChildInCyrillicDirectory");
+  // A default search of the working directory must not satisfy this check.
+  namespace files = lumex_test::utf8_files;
+  int const code = copy::run_wide (files::wide (directory) + L"\\debug.exe",
+                                   files::wide (copy::self_directory ()),
+                                   "LumexDebugTest.ChildInCyrillicDirectory");
 
   copy::remove_tree (directory);
   EXPECT_EQ (code, 0);

@@ -167,13 +167,20 @@ remove_tree (std::string const &directory)
   remove_tree_wide (utf8_files::wide (directory));
 }
 
+/// Parallel suites of different standards share the executable directory.
+inline std::string
+test_directory (std::string const &suffix)
+{
+  return self_directory () + "\\" + utf8_files::cyrillic (suffix) + "_"
+         + std::to_string (GetCurrentProcessId ());
+}
+
 /**
  * @brief Copies the running executable and every DLL beside it into a new
- * directory `<executable directory>/<Cyrillic><suffix>`.
+ * process-specific directory with a Cyrillic name.
  * @param suffix Added to the Cyrillic name, so tests of one binary do not
  * share a directory.
- * @param directory Receives the directory (UTF-8); a leftover of an earlier
- * run is removed first.
+ * @param directory Receives the directory (UTF-8).
  * @param exe_name The file name (UTF-8) of the copied executable; empty keeps
  * the name of the running one.
  * @return true when every file was copied.
@@ -182,8 +189,7 @@ inline bool
 make_copy (std::string const &suffix, std::string &directory,
            std::string const &exe_name = std::string ())
 {
-  directory = self_directory () + "/" + utf8_files::cyrillic (suffix);
-  remove_tree (directory);
+  directory = test_directory (suffix);
   if (!utf8_files::make_directory (directory))
     return false;
   std::wstring const self = self_path ();
@@ -206,17 +212,53 @@ make_copy (std::string const &suffix, std::string &directory,
       while (FindNextFileW (find, &data) != 0);
       FindClose (find);
     }
+  if (!ok)
+    remove_tree (directory);
   return ok;
 }
 
-/**
- * @brief Runs the copy made by `make_copy` with `--gtest_filter=<filter>` and
- * the child variable set, in the copy's directory, and waits for it.
- * @param arguments More command-line arguments of the child (UTF-8).
- * @param exe_name The name given to `make_copy`; empty for the default.
- * @return the exit code of the child (0 when its tests passed), -1 when it
- * could not be started.
- */
+/// Use the exact file name even if it has no UTF-8 representation.
+inline int
+run_wide (std::wstring const &exe, std::wstring const &working_directory,
+          std::string const &filter,
+          std::string const &arguments = std::string ())
+{
+  std::wstring command
+      = L"\"" + exe + L"\" --gtest_filter=" + utf8_files::wide (filter);
+  if (!arguments.empty ())
+    command += L" " + utf8_files::wide (arguments);
+  if (!SetEnvironmentVariableW (child_variable (), L"1"))
+    return -1;
+  STARTUPINFOW startup;
+  ZeroMemory (&startup, sizeof (startup));
+  startup.cb = sizeof (startup);
+  PROCESS_INFORMATION process;
+  ZeroMemory (&process, sizeof (process));
+  BOOL const started = CreateProcessW (
+      exe.c_str (), &command[0], nullptr, nullptr, TRUE, 0, nullptr,
+      working_directory.c_str (), &startup, &process);
+  SetEnvironmentVariableW (child_variable (), nullptr);
+  if (started == 0)
+    return -1;
+  CloseHandle (process.hThread);
+  if (WaitForSingleObject (process.hProcess, 120000) != WAIT_OBJECT_0)
+    {
+      // Termination is asynchronous. Allow the child to release its files
+      // even if it exited between the failed wait and TerminateProcess.
+      TerminateProcess (process.hProcess, 1);
+      DWORD const stopped = WaitForSingleObject (process.hProcess, 5000);
+      CloseHandle (process.hProcess);
+      return stopped == WAIT_OBJECT_0 ? -2 : -3;
+    }
+  DWORD code = 0;
+  BOOL const success = GetExitCodeProcess (process.hProcess, &code);
+  CloseHandle (process.hProcess);
+  return success ? static_cast<int> (code) : -1;
+}
+
+/// Run the selected test of the copy in its own directory. Return the exit
+/// code of the child, -1 on launch or exit code failure, -2 on timeout or
+/// wait failure, or -3 if the child could not be confirmed stopped.
 inline int
 run (std::string const &directory, std::string const &filter,
      std::string const &arguments = std::string (),
@@ -228,28 +270,7 @@ run (std::string const &directory, std::string const &filter,
       = wide_directory + L"\\"
         + (exe_name.empty () ? self.substr (self.find_last_of (L"\\/") + 1)
                              : utf8_files::wide (exe_name));
-  std::wstring command
-      = L"\"" + exe + L"\" --gtest_filter=" + utf8_files::wide (filter);
-  if (!arguments.empty ())
-    command += L" " + utf8_files::wide (arguments);
-  SetEnvironmentVariableW (child_variable (), L"1");
-  STARTUPINFOW startup;
-  ZeroMemory (&startup, sizeof (startup));
-  startup.cb = sizeof (startup);
-  PROCESS_INFORMATION process;
-  ZeroMemory (&process, sizeof (process));
-  BOOL const started
-      = CreateProcessW (exe.c_str (), &command[0], nullptr, nullptr, TRUE, 0,
-                        nullptr, wide_directory.c_str (), &startup, &process);
-  SetEnvironmentVariableW (child_variable (), nullptr);
-  if (started == 0)
-    return -1;
-  WaitForSingleObject (process.hProcess, 120000);
-  DWORD code = static_cast<DWORD> (-1);
-  GetExitCodeProcess (process.hProcess, &code);
-  CloseHandle (process.hProcess);
-  CloseHandle (process.hThread);
-  return static_cast<int> (code);
+  return run_wide (exe, wide_directory, filter, arguments);
 }
 
 /// Makes the file `path` (UTF-16, so a name that is not valid Unicode can be
@@ -264,12 +285,16 @@ make_sparse_file_wide (std::wstring const &path, long long size)
   if (file == INVALID_HANDLE_VALUE)
     return false;
   DWORD returned = 0;
-  DeviceIoControl (file, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &returned,
-                   nullptr);
+  // Never extend a multi-gigabyte fixture unless the volume accepted sparse
+  // allocation.
+  bool const sparse = DeviceIoControl (file, FSCTL_SET_SPARSE, nullptr, 0,
+                                       nullptr, 0, &returned, nullptr)
+                      != 0;
   LARGE_INTEGER position;
   position.QuadPart = size;
-  bool const ok = SetFilePointerEx (file, position, nullptr, FILE_BEGIN) != 0
-                  && SetEndOfFile (file) != 0;
+  bool const ok
+      = sparse && SetFilePointerEx (file, position, nullptr, FILE_BEGIN) != 0
+        && SetEndOfFile (file) != 0;
   CloseHandle (file);
   return ok;
 }

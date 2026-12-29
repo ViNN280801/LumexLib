@@ -16,6 +16,7 @@
 #include "lumex/applied/logger/LumexLogger"
 #include "lumex/tests/support/LumexTestCyrillicCopy.hpp"
 #include "lumex/tests/support/LumexTestNarrowSkip.hpp"
+#include "lumex/tests/support/LumexTestUtf8Files.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -31,6 +32,14 @@ namespace trigger = lumex_test::logger_trigger;
 
 namespace
 {
+std::wstring
+unnameable_log (std::string const &directory)
+{
+  std::wstring path = files::wide (directory) + L"\\Logger_logs\\odd";
+  path.push_back (static_cast<wchar_t> (0xD800));
+  return path + L".log";
+}
+
 // The purge sorts the listing by creation time, rounded to seconds.
 bool
 set_creation_year (std::wstring const &name, WORD year)
@@ -70,17 +79,18 @@ TEST (LumexLoggerCyrillicExeTest, ChildLogsFromACyrillicDirectory)
   // If the oldest name is repaired to U+FFFD, the purge deletes a
   // different, newer file. The big file alone suffices to meet the limit.
   std::string const logs = copy::self_directory () + "/Logger_logs/";
-  std::wstring odd = files::wide (logs + "odd");
-  odd.push_back (static_cast<wchar_t> (0xD800));
-  odd += L".log";
+  std::wstring const odd = unnameable_log (copy::self_directory ());
   std::string const big = logs + files::cyrillic ("_big.log");
   std::string const decoy = logs + "odd\xEF\xBF\xBD.log";
+  std::string const shortened = logs + "odd.log";
   ASSERT_TRUE (copy::make_sparse_file_wide (odd, 1024));
   ASSERT_TRUE (copy::make_sparse_file (big, 3LL * 1024 * 1024 * 1024));
   ASSERT_TRUE (files::write_file (decoy, "keep"));
+  ASSERT_TRUE (files::write_file (shortened, "keep too"));
   ASSERT_TRUE (set_creation_year (odd, 2001));
   ASSERT_TRUE (set_creation_year (files::wide (big), 2002));
   ASSERT_TRUE (set_creation_year (files::wide (decoy), 2003));
+  ASSERT_TRUE (set_creation_year (files::wide (shortened), 2004));
   logger.log (LogLevel::LEVEL_ERROR, "cyrillic-exe-second-marker");
   logger.flush ();
 }
@@ -107,7 +117,8 @@ TEST (LumexLoggerCyrillicExeTest,
   std::string text;
   for (std::size_t i = 0; i < names.size (); ++i)
     {
-      if (names[i] == files::cyrillic ("_big.log"))
+      if (names[i] == files::cyrillic ("_big.log")
+          || names[i] == "odd\xEF\xBF\xBD.log" || names[i] == "odd.log")
         continue;
       std::string content;
       if (files::read_file (logs + "/" + names[i], content))
@@ -115,6 +126,11 @@ TEST (LumexLoggerCyrillicExeTest,
     }
   std::string decoy;
   files::read_file (logs + "/odd\xEF\xBF\xBD.log", decoy);
+  std::string shortened;
+  files::read_file (logs + "/odd.log", shortened);
+  bool const odd_left
+      = GetFileAttributesW (unnameable_log (directory).c_str ())
+        != INVALID_FILE_ATTRIBUTES;
   bool const big_left
       = files::exists (logs + "/" + files::cyrillic ("_big.log"));
   copy::remove_tree (directory);
@@ -123,8 +139,11 @@ TEST (LumexLoggerCyrillicExeTest,
   // The directory is made by CreateDirectoryW and the log is opened in it.
   EXPECT_FALSE (names.empty ()) << "no Logger_logs directory or no log in it";
   EXPECT_NE (text.find ("cyrillic-exe-first-marker"), std::string::npos);
+  EXPECT_NE (text.find ("cyrillic-exe-second-marker"), std::string::npos);
   // The old file is found (directory size, free space), counted and removed.
   EXPECT_EQ (decoy, "keep");
+  EXPECT_EQ (shortened, "keep too");
+  EXPECT_TRUE (odd_left);
   EXPECT_FALSE (big_left) << "the old log was not purged";
 }
 
@@ -143,9 +162,7 @@ TEST (LumexLoggerCyrillicExeTest, ChildLogsBesideAnUnnameableFile)
   LumexLogger &logger = LumexLogger::get_instance ();
   ASSERT_TRUE (logger.is_logging_enabled ());
   logger.log (LogLevel::LEVEL_ERROR, "unnameable-first-marker");
-  std::wstring odd
-      = files::wide (copy::self_directory ()) + L"\\Logger_logs\\odd";
-  odd.push_back (static_cast<wchar_t> (0xD800));
+  std::wstring const odd = unnameable_log (copy::self_directory ());
   ASSERT_TRUE (copy::make_sparse_file_wide (odd, 3LL * 1024 * 1024 * 1024));
   ASSERT_TRUE (copy::make_sparse_file (
       copy::self_directory () + "/Logger_logs/" + files::cyrillic ("_old.log"),
@@ -174,9 +191,13 @@ TEST (
 
   bool const old_left = files::exists (directory + "/Logger_logs/"
                                        + files::cyrillic ("_old.log"));
+  bool const odd_left
+      = GetFileAttributesW (unnameable_log (directory).c_str ())
+        != INVALID_FILE_ATTRIBUTES;
   copy::remove_tree (directory);
 
   EXPECT_EQ (code, 0);
+  EXPECT_TRUE (odd_left);
   EXPECT_FALSE (old_left)
       << "the odd file was not counted: the size limit and the purge are off";
 }
@@ -188,9 +209,7 @@ TEST (
 TEST (LumexLoggerCyrillicExeTest,
       GivenCyrillicDirectory_WhenTriggerHelpersWriteReadAndRemove_ThenTheyWork)
 {
-  std::string const directory
-      = copy::self_directory () + "/" + files::cyrillic ("_helpers");
-  copy::remove_tree (directory);
+  std::string const directory = copy::test_directory ("_helpers");
   ASSERT_TRUE (files::make_directory (directory));
   std::string const nested = directory + "/" + files::cyrillic ("_nested");
   std::string const file = nested + "/" + files::cyrillic (".cfg");
