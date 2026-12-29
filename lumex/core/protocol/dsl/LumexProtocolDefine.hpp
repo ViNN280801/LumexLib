@@ -114,8 +114,12 @@ public:
       = sizeof (Row::template lumex_name_test<both_t> (nullptr)) == 1;
 };
 
+// Clang makes static constexpr members inline with the Microsoft ABI.
+#if !(defined(__clang__) && defined(_WIN32) && defined(_MSC_VER)              \
+      && !defined(__MINGW32__))
 template <typename Owner, typename Probe, typename Row>
 LUMEX_CONSTEXPR bool const name_free_value_t<Owner, Probe, Row>::value;
+#endif
 #endif
 } // namespace detail
 } // namespace dsl

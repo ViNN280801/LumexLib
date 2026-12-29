@@ -451,7 +451,10 @@ private:
   }
 };
 
-#if !defined(__cpp_inline_variables)
+// Clang makes static constexpr members inline with the Microsoft ABI.
+#if !defined(__cpp_inline_variables)                                          \
+    && !(defined(__clang__) && defined(_WIN32) && defined(_MSC_VER)           \
+         && !defined(__MINGW32__))
 template <typename P> LUMEX_CONSTEXPR confirm_t scenario_words_t<P>::confirm;
 #endif
 
