@@ -82,7 +82,14 @@
 
 #define LUMEX_PROTOCOL_PP_EXPAND(x) x
 #define LUMEX_PROTOCOL_PP_CAT(a, b) LUMEX_PROTOCOL_PP_CAT_I (a, b)
+#if LUMEX_PROTOCOL_PP_TRADITIONAL
+// Rescan the pasted token before FIRST splits the paren probe's result.
+// Otherwise the traditional preprocessor keeps the name with the zero.
+#define LUMEX_PROTOCOL_PP_CAT_I(a, b) LUMEX_PROTOCOL_PP_CAT_II (a##b)
+#define LUMEX_PROTOCOL_PP_CAT_II(x) x
+#else
 #define LUMEX_PROTOCOL_PP_CAT_I(a, b) a##b
+#endif
 #define LUMEX_PROTOCOL_PP_STRINGIZE(x) LUMEX_PROTOCOL_PP_STRINGIZE_I (x)
 #define LUMEX_PROTOCOL_PP_STRINGIZE_I(x) #x
 
