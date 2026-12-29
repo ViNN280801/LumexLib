@@ -18,6 +18,7 @@
 #include "lumex/core/filesystem/LumexFilesystem"
 #include "lumex/core/utility/os/LumexCheckOS.hpp"
 #include "lumex/core/utility/process/LumexProcess.hpp"
+#include "lumex/core/utility/util/LumexUtf8FileName.hpp"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -499,6 +500,93 @@ TEST_F (LumexFilesystemTest, Filesystem_CreateDirectory_AlreadyExists)
   EXPECT_TRUE (result.success ());
   EXPECT_FALSE (result.value ()); // Directory already existed
 }
+
+#if defined(_WIN32)
+TEST (LumexFilesystemWindowsPathTest,
+      GivenLongAbsoluteNames_WhenConverted_ThenUseExtendedSyntax)
+{
+  std::string const leaf
+      = std::string (125, 'a') + "/" + std::string (135, 'b');
+  std::wstring const suffix
+      = std::wstring (125, L'a') + L"\\" + std::wstring (135, L'b');
+  auto const drive
+      = lumex_filesystem::to_wide_path (path ("C:/d//.././" + leaf));
+  auto const unc
+      = lumex_filesystem::to_wide_path (path ("//host/share/../" + leaf));
+  ASSERT_TRUE (drive.success ());
+  ASSERT_TRUE (unc.success ());
+  EXPECT_EQ (drive.value (), L"\\\\?\\C:\\" + suffix);
+  EXPECT_EQ (unc.value (), L"\\\\?\\UNC\\host\\share\\" + suffix);
+
+  // Directory creation reserves room for an 8.3 entry.
+  path const directory ("C:\\" + std::string (MAX_PATH - 12 - 3, 'x'));
+  EXPECT_EQ (lumex_filesystem::to_wide_path (directory).value (),
+             L"\\\\?\\" + directory.wstring ());
+}
+
+TEST (LumexFilesystemWindowsPathTest,
+      GivenShortRelativeOrDeviceNames_WhenConverted_ThenKeepTheirSyntax)
+{
+  std::string const leaf (MAX_PATH, 'x');
+  std::string const names[]
+      = { "C:/a/../b",           "dir/" + leaf,
+          "D:" + leaf,           "\\" + leaf,
+          "\\\\?\\C:\\" + leaf,  "\\\\?\\UNC\\host\\share\\" + leaf,
+          "\\\\.\\pipe\\" + leaf };
+  for (auto const &name : names)
+    {
+      auto const wide = lumex_filesystem::to_wide_path (path (name));
+      ASSERT_TRUE (wide.success ());
+      EXPECT_EQ (wide.value (), lumex_filesystem::to_wide_string (name));
+    }
+}
+
+TEST_F (LumexFilesystemTest,
+        GivenLongAbsolutePath_WhenFilesAreManaged_ThenTheyRoundTrip)
+{
+  path const source = test_dir / "source.txt";
+  create_test_file (source, "abc");
+  test_dir = lumex_filesystem::absolute (test_dir);
+  path const deep = test_dir / std::string (140, 'a') / std::string (130, 'b');
+  ASSERT_GT (deep.wstring ().size (), static_cast<std::size_t> (MAX_PATH));
+  auto const created = lumex_filesystem::create_directories (deep);
+  ASSERT_TRUE (created.success ()) << created.error_code ();
+  ASSERT_TRUE (lumex_filesystem::is_directory (deep));
+  path const file = deep / "file.txt";
+  ASSERT_TRUE (lumex_filesystem::copy_file (source, file).success ());
+  EXPECT_TRUE (lumex_filesystem::is_regular_file (file));
+  EXPECT_EQ (lumex_filesystem::directory_contents (deep).size (), 1U);
+  // Exercise the narrow-only CRT as well. A non-ASCII working directory
+  // may still be unrepresentable in the process code page.
+  std::ifstream input;
+  path const mixed (deep.string () + "/./file.txt");
+  auto const opened = lumex_filesystem::open_stream (input, mixed);
+  if (lumex::core::utility::utf8_file_name::narrow_name_is_faithful (
+          mixed.native ()))
+    {
+      ASSERT_TRUE (opened.success ()) << opened.error_code ();
+      std::string text;
+      input >> text;
+      EXPECT_EQ (text, "abc");
+      input.close ();
+    }
+  else
+    {
+      EXPECT_FALSE (opened.success ());
+      EXPECT_EQ (opened.error_code (), static_cast<int> (ERROR_INVALID_NAME));
+      EXPECT_TRUE (input.fail ());
+      EXPECT_FALSE (input.is_open ());
+    }
+  path const target = deep / "renamed.txt";
+  ASSERT_TRUE (lumex_filesystem::rename (file, target).success ());
+  EXPECT_FALSE (lumex_filesystem::exists (file));
+  EXPECT_TRUE (lumex_filesystem::exists (target));
+  auto const removed = lumex_filesystem::remove_all (deep);
+  ASSERT_TRUE (removed.success ()) << removed.error_code ();
+  EXPECT_EQ (removed.value (), 2U);
+  EXPECT_FALSE (lumex_filesystem::exists (deep));
+}
+#endif
 
 TEST_F (LumexFilesystemTest, Filesystem_CreateDirectories_Recursive)
 {

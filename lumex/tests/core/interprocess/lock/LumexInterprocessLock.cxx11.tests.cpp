@@ -386,6 +386,29 @@ TEST_F (LumexInterprocessLockTest,
              std::string (privet_utf8));
 }
 
+#if defined(_WIN32)
+TEST_F (LumexInterprocessLockTest,
+        GivenLongAbsolutePath_WhenLocked_ThenThePayloadAndExclusionSurvive)
+{
+  m_base = lumex_filesystem::absolute (m_base);
+  path const file = m_base / std::string (140, 'x') / std::string (130, 'y')
+                    / "device.lock";
+  ASSERT_GT (file.wstring ().size (), static_cast<std::size_t> (MAX_PATH));
+  {
+    auto first = lk::interprocess_lock::try_acquire (file, "ready");
+    ASSERT_TRUE (first.has_value ()) << first.error ().system_code;
+    auto const second = lk::interprocess_lock::try_acquire (file);
+    ASSERT_FALSE (second.has_value ());
+    EXPECT_EQ (second.error ().kind, lk::lock_error::busy);
+    auto const payload = lk::interprocess_lock::read_payload (file);
+    ASSERT_TRUE (payload.has_value ());
+    EXPECT_EQ (payload.value (), "ready");
+  }
+  auto again = lk::interprocess_lock::try_acquire (file);
+  EXPECT_TRUE (again.has_value ());
+}
+#endif
+
 TEST_F (LumexInterprocessLockTest,
         GivenMissingFile_WhenReadPayload_ThenIoErrorWithTheSystemCode)
 {
