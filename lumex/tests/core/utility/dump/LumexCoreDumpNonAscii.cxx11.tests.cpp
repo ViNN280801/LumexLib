@@ -9,10 +9,12 @@
 // a Cyrillic folder (LumexTestCyrillicCopy.hpp). The tests are about Windows
 // only; on other systems the file is empty.
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
 #include "lumex/core/utility/dump/LumexCoreDumpGenerator.hpp"
 #include "lumex/core/utility/os/LumexCheckOS.hpp"
 #include "lumex/tests/support/LumexTestCyrillicCopy.hpp"
@@ -50,6 +52,14 @@ template <typename Tag, typename Tag::type Member> struct reveal
 
 template <typename Tag, typename Tag::type Member>
 reveal<Tag, Member> const reveal<Tag, Member>::instance;
+
+struct windows_exception_handler_tag_t
+{
+  using type = LONG (WINAPI *) (EXCEPTION_POINTERS *);
+};
+
+template struct reveal<windows_exception_handler_tag_t,
+                       &core_dump_generator::_windows_exception_handler>;
 
 struct narrow_path_tag
 {
@@ -195,6 +205,21 @@ TEST (LumexCoreDumpNonAsciiTest, ChildWritesDumpNextToExecutable)
   if (!copy::is_child ())
     GTEST_SKIP () << "runs only as the child of the test below";
   core_dump_generator::initialize ("", DumpType::MINI_DUMP_NORMAL, false);
+  {
+    lumex::core::utility::debug::detail::dbghelp_lock const callback;
+    ASSERT_TRUE (callback);
+    EXPECT_FALSE (core_dump_generator::generate_dump ("recursive dump"));
+    LONG result = EXCEPTION_CONTINUE_SEARCH;
+    std::thread fault (
+        [&result] ()
+          {
+            EXCEPTION_POINTERS info{};
+            result = slot<windows_exception_handler_tag_t>::value (&info);
+          });
+    fault.join ();
+    EXPECT_EQ (result, EXCEPTION_EXECUTE_HANDLER);
+    EXPECT_EQ (count_dumps (copy::self_directory () + "/dumps"), 0U);
+  }
   EXPECT_TRUE (core_dump_generator::generate_dump ("non-ASCII directory"));
   EXPECT_EQ (core_dump_generator::get_dump_directory (),
              copy::self_directory () + "/dumps");

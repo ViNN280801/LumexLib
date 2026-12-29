@@ -448,6 +448,13 @@ TEST (LumexDebugTest,
 #endif
 
 #if defined(_WIN32)
+// A second translation unit uses the public header independently.
+std::string
+capture_from_other_unit ()
+{
+  return lumex::core::utility::debug::capture_stack_trace (0, 2);
+}
+
 // --- Non-ASCII executable directory (Windows) ----------------------------
 // GetModuleFileNameA returns the ANSI code page text of the path, so the PDB
 // search path of a program in a Cyrillic folder was a string of '?'. The

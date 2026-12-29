@@ -14,6 +14,8 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <mutex>
 #include <sstream>
@@ -32,6 +34,9 @@
 #include <windows.h>
 // clang-format off
 #include <tlhelp32.h>
+#if defined(_MSC_VER)
+#include <dbghelp.h>
+#endif
 // clang-format on
 #elif defined(__linux__)
 #include <sys/syscall.h>
@@ -42,6 +47,10 @@
 
 #include "LumexLoggerTriggerFile.hpp"
 #include "lumex/applied/logger/LumexLogger"
+#if defined(_WIN32) && defined(_MSC_VER)
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
+#include "lumex/tests/support/LumexTestCyrillicCopy.hpp"
+#endif
 #include "lumex/tests/support/LumexTestNarrowSkip.hpp"
 #include "lumex/tests/support/LumexTestUtf8Files.hpp"
 
@@ -357,6 +366,111 @@ protected:
   LumexLogger *logger_ = nullptr;
   std::string trigger_path_;
 };
+
+#if defined(_WIN32) && defined(_MSC_VER)
+namespace
+{
+struct symbol_callback_t
+{
+  LumexLogger *logger;
+  bool active;
+  bool logged;
+};
+
+BOOL CALLBACK
+log_from_symbol_callback (HANDLE, ULONG, ULONG64, ULONG64 context)
+{
+  auto &state = *reinterpret_cast<symbol_callback_t *> (
+      static_cast<std::uintptr_t> (context));
+  if (state.active && !state.logged)
+    {
+      state.logged = true;
+      state.logger->log (LogLevel::LEVEL_ERROR, "symbol-callback-inner");
+      state.logger->flush ();
+      state.logger->log (LogLevel::LEVEL_INFO, "symbol-callback-after-flush");
+    }
+  return FALSE;
+}
+} // namespace
+
+TEST_F (LumexLoggerRereadTest, DbgHelpCallbackCanLogToTheSameLogger)
+{
+  // Use a fresh handler so the first lookup needs a deferred symbol load.
+  namespace copy = lumex_test::cyrillic_copy;
+  if (!copy::is_child ())
+    {
+      EXPECT_EQ (
+          copy::run (
+              copy::self_directory (),
+              "LumexLoggerRereadTest.DbgHelpCallbackCanLogToTheSameLogger"),
+          0);
+      return;
+    }
+
+  // Neither error auto-flushes. Only the callback's flush can publish them.
+  enable_at ("debug", "BUFFERING=true\nBUFFERING_TRIGGER=FATAL\n");
+  ASSERT_TRUE (logger_->is_buffering_enabled ());
+  HANDLE const process = GetCurrentProcess ();
+  SymSetOptions (SymGetOptions () | SYMOPT_DEFERRED_LOADS | SYMOPT_DEBUG
+                 | SYMOPT_FAIL_CRITICAL_ERRORS);
+  ASSERT_TRUE (SymInitializeW (process, L".", TRUE));
+  symbol_callback_t state{ logger_, false, false };
+  ASSERT_TRUE (SymRegisterCallback64 (process, &log_from_symbol_callback,
+                                      reinterpret_cast<ULONG64> (&state)));
+
+  // A recursive wait on log_mutex would otherwise hang the test process.
+  std::mutex mutex;
+  std::condition_variable done;
+  bool finished = false;
+  std::thread watchdog (
+      [&] ()
+        {
+          std::unique_lock<std::mutex> guard (mutex);
+          if (!done.wait_for (guard, std::chrono::seconds (30),
+                              [&finished] () { return finished; }))
+            std::_Exit (3);
+        });
+
+  state.active = true;
+  logger_->log (LogLevel::LEVEL_ERROR, "symbol-callback-outer");
+  state.active = false;
+  {
+    std::lock_guard<std::mutex> guard (mutex);
+    finished = true;
+  }
+  done.notify_one ();
+  watchdog.join ();
+  ASSERT_TRUE (SymCleanup (process));
+  ASSERT_TRUE (state.logged);
+  std::string const path = logger_->get_log_file_path ();
+  std::string const text = trigger::read_file (path);
+  std::size_t const outer = text.rfind ("symbol-callback-outer");
+  ASSERT_NE (outer, std::string::npos);
+  std::size_t const inner = text.find ("symbol-callback-inner", outer);
+  ASSERT_NE (inner, std::string::npos);
+  EXPECT_EQ (text.find ("  #0:", inner), std::string::npos);
+  EXPECT_EQ (text.find ("symbol-callback-after-flush"), std::string::npos);
+  logger_->flush ();
+  EXPECT_NE (trigger::read_file (path).find ("symbol-callback-after-flush"),
+             std::string::npos);
+}
+
+TEST_F (LumexLoggerRereadTest, DbgHelpCallbackLogsRawAddresses)
+{
+  enable_at ("debug");
+  {
+    lumex::core::utility::debug::detail::dbghelp_lock const callback;
+    ASSERT_TRUE (callback);
+    logger_->log (LogLevel::LEVEL_ERROR, "recursive-dbghelp-marker");
+  }
+  logger_->flush ();
+  std::string const text = trigger::read_file (logger_->get_log_file_path ());
+  std::size_t const record = text.rfind ("recursive-dbghelp-marker");
+  ASSERT_NE (record, std::string::npos);
+  EXPECT_NE (text.find ("  #0: [", record), std::string::npos)
+      << text.substr (record);
+}
+#endif
 
 // --- UTF-8 paths ------------------------------------------------------------
 

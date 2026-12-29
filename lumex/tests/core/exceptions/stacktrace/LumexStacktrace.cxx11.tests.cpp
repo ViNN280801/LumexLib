@@ -21,6 +21,7 @@
 
 #include "lumex/core/exceptions/LumexException"
 #include "lumex/core/utility/LumexUtility"
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
 
 #include "lumex/tests/support/LumexPerfSkip.hpp"
 
@@ -89,6 +90,26 @@ StacktraceTest_func_other ()
   return lumex_stacktrace::current (0);
 }
 // NOLINTEND(readability-identifier-naming)
+
+#if defined(_WIN32)
+TEST (LumexStacktraceTest, DbgHelpCallbackCannotReenterThroughStacktrace)
+{
+  {
+    lumex::core::utility::debug::detail::dbghelp_lock const callback;
+    ASSERT_TRUE (callback);
+    EXPECT_TRUE (lumex_stacktrace::current (0).empty ());
+  }
+
+  auto const captured = lumex_stacktrace::current (0);
+  ASSERT_FALSE (captured.empty ());
+  {
+    lumex::core::utility::debug::detail::dbghelp_lock const callback;
+    ASSERT_TRUE (callback);
+    EXPECT_TRUE (captured[0].description ().empty ());
+  }
+  EXPECT_FALSE (captured[0].description ().empty ());
+}
+#endif
 
 // API Contract Verifier: Stacktrace capture depth
 TEST (LumexStacktraceTest, Stacktrace_Current_CapturesCorrectDepth)
