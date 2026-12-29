@@ -143,6 +143,21 @@ private:
   engine::node_t lumex_hazard_pointer_retire_node_;
 };
 
+static_assert (std::is_standard_layout<node_base>::value,
+               "The retire node must share the address of its base");
+
+#if defined(_MSC_VER) && defined(__clang__)
+// Only the compile-time size query in node_key names this array. A local
+// static array would consume sizeof (T) bytes in unoptimized builds.
+template <class T> struct node_layout_t
+{
+  alignas (T) static unsigned char storage[sizeof (T)];
+};
+
+template <class T>
+alignas (T) unsigned char node_layout_t<T>::storage[sizeof (T)];
+#endif
+
 template <class D> struct is_final_class
 {
 #if defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER)
@@ -286,10 +301,12 @@ public:
     static_assert (is_hazard_protectable<T>::value,
                    "T must have exactly one public, non-virtual base "
                    "hazard_pointer_obj_base<T, D>");
-    LUMEX_ASSERT (node_key (static_cast<T *> (this)) == this->node ());
+    // An empty deleter is a base too and can declare its own node ().
+    engine::node_t *const record = detail::node_base::node ();
+    LUMEX_ASSERT (node_key (static_cast<T *> (this)) == record);
     this->get_deleter () = std::move (d);
-    this->node ()->reclaim = &hazard_pointer_obj_base::reclaim_node;
-    engine::retire_node (this->node ());
+    record->reclaim = &hazard_pointer_obj_base::reclaim_node;
+    engine::retire_node (record);
   }
 
   /**
@@ -313,10 +330,11 @@ public:
     static_assert (is_hazard_protectable<T>::value,
                    "T must have exactly one public, non-virtual base "
                    "hazard_pointer_obj_base<T, D>");
-    LUMEX_ASSERT (node_key (static_cast<T *> (this)) == this->node ());
+    engine::node_t *const record = detail::node_base::node ();
+    LUMEX_ASSERT (node_key (static_cast<T *> (this)) == record);
     this->get_deleter () = std::move (d);
-    this->node ()->reclaim = &hazard_pointer_obj_base::reclaim_node;
-    return engine::reclaim_or_retire (this->node ());
+    record->reclaim = &hazard_pointer_obj_base::reclaim_node;
+    return engine::reclaim_or_retire (record);
   }
 
 protected:
@@ -340,21 +358,26 @@ private:
     static_assert (sizeof (std::uintptr_t) == sizeof (void *),
                    "Hazard slots require flat pointer-sized addresses");
 #if defined(_MSC_VER)
-    // Microsoft data member pointers can include a virtual-base adjustment
-    // even if the hazard base itself is non-virtual. Ask the compiler for
-    // the complete offset and reject a field hidden by the derived type.
-    static_assert (
-        std::is_same<decltype (&T::lumex_hazard_pointer_retire_node_),
-                     engine::node_t detail::node_base::*>::value,
-        "The protected type hides the hazard pointer retire node");
+    // A Microsoft member pointer can encode an offset relative to another
+    // base that supplies the virtual-base pointer. Ask the compiler for the
+    // offset from the complete object, without looking up a name in T.
 #if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Winvalid-offsetof"
-#endif
-    LUMEX_CONSTEXPR std::size_t offset
-        = offsetof (T, lumex_hazard_pointer_retire_node_);
-#if defined(__clang__)
-#pragma clang diagnostic pop
+    // Clang rejects qualified member names in offsetof. Mode zero measures
+    // the bytes from the base to the end of the complete storage. The
+    // builtin never evaluates the casts or constructs a T.
+    using layout_type = detail::node_layout_t<T>;
+    LUMEX_CONSTEXPR std::size_t remaining = __builtin_object_size (
+        static_cast<detail::node_base *> (
+            static_cast<hazard_pointer_obj_base *> (
+                static_cast<T *> (static_cast<void *> (&layout_type::storage)))),
+        0);
+    static_assert (remaining <= sizeof (T),
+                   "The compiler must determine the retire node offset");
+    LUMEX_CONSTEXPR std::size_t offset = sizeof (T) - remaining;
+#else
+    LUMEX_CONSTEXPR std::size_t offset = __builtin_offsetof (
+        T, ::lumex::core::hazard_pointer::detail::node_base::
+               lumex_hazard_pointer_retire_node_);
 #endif
     static_assert (offset <= sizeof (T) - sizeof (engine::node_t),
                    "The retire node must fit in the protected object");
