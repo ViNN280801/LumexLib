@@ -25,11 +25,13 @@
 
 #include "lumex/applied/transport/datagram/LumexMessageTransport.hpp"
 #include "lumex/applied/transport/detail/LumexAsio.hpp"
+#include "lumex/applied/transport/detail/LumexHandlerKeeper.hpp"
 #include "lumex/applied/transport/net/LumexNetTransports.hpp"
 #include "lumex/applied/transport/stream/LumexByteStream.hpp"
 #include "lumex/applied/transport/stream/LumexIoRunner.hpp"
 #include "lumex/applied/transport/testing/LumexMockDatagram.hpp"
 #include "lumex/applied/transport/testing/LumexMockStream.hpp"
+#include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 namespace
 {
@@ -232,6 +234,39 @@ mock_open_cycle (binding how)
   return probe;
 }
 
+// A completion already queued on the strand would also release its client
+// when the context dies. Check before Asio discards the strand's queue.
+class tcp_open_observer final : public tr::detail::handler_keeper
+{
+public:
+  explicit tcp_open_observer (std::weak_ptr<void> const &client)
+      : owner_ (client)
+  {
+  }
+
+  ~tcp_open_observer () override = default;
+  tcp_open_observer (tcp_open_observer const &) = delete;
+  tcp_open_observer &operator= (tcp_open_observer const &) = delete;
+  tcp_open_observer (tcp_open_observer &&) = delete;
+  tcp_open_observer &operator= (tcp_open_observer &&) = delete;
+
+  void
+  drop_kept_handlers () LUMEX_NOEXCEPT override
+  {
+    released_ = owner_.expired ();
+  }
+
+  bool
+  released () const
+  {
+    return released_;
+  }
+
+private:
+  std::weak_ptr<void> owner_;
+  bool released_ = false;
+};
+
 // Only this thread drives the stream's context. Run the posted open once
 // so TCP stores the handler and starts the lookup. Even a ready result
 // needs another turn of the context before it can reach the stream.
@@ -249,6 +284,11 @@ tcp_open_cycle (binding how)
   std::shared_ptr<tcp_client> client
       = std::make_shared<tcp_client> (std::move (made));
   probe.owner = client;
+  // Keepers run newest first. Enlist after strand creation but before
+  // async_open enlists TCP, so the observer runs just after TCP drops
+  // its pending handler.
+  auto const observer = std::make_shared<tcp_open_observer> (probe.owner);
+  tr::detail::enlist_keeper_with (*context, observer);
   {
     std::shared_ptr<std::atomic<int>> const calls = probe.calls;
     std::function<void (std::error_code)> const keep_owner
@@ -267,8 +307,7 @@ tcp_open_cycle (binding how)
   bool const held = !probe.owner.expired () && probe.calls->load () == 0;
   context->stop ();
   context.reset ();
-  // The stream's shutdown must release the owner while other is still alive.
-  probe.reached = started && held && probe.owner.expired ();
+  probe.reached = started && held && observer->released ();
   return probe;
 }
 
