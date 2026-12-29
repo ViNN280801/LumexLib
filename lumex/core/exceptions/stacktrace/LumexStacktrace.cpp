@@ -41,6 +41,7 @@
 #include "lumex/LumexExport.hpp"
 
 #include "LumexStacktrace.hpp"
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/util/LumexUtf8FileName.hpp"
 
@@ -82,31 +83,6 @@ namespace stacktrace
 namespace detail
 {
 #if defined(LUMEX_OS_WINDOWS)
-// Static member definition
-bool dbg_help_initializer::s_initialized = false;
-
-// Static mutex definition
-std::mutex g_dbghelp_mutex;
-
-// dbg_help_initializer implementation
-dbg_help_initializer::dbg_help_initializer ()
-{
-  std::lock_guard<std::mutex> lock (g_dbghelp_mutex);
-  if (!s_initialized)
-    {
-      HANDLE process = GetCurrentProcess ();
-      SymSetOptions (SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
-      if (SymInitialize (process, nullptr, TRUE) == TRUE)
-        s_initialized = true;
-    }
-}
-
-bool
-dbg_help_initializer::is_initialized () const LUMEX_NOEXCEPT
-{
-  return s_initialized;
-}
-
 // Template specialization for capture_stacktrace
 template <>
 LUMEX_PUBLIC_API lumex_basic_stacktrace<std::allocator<lumex_stacktrace_entry>>
@@ -114,10 +90,8 @@ capture_stacktrace<std::allocator<lumex_stacktrace_entry>> (
     std::size_t skip, std::size_t max_depth,
     std::allocator<lumex_stacktrace_entry> const &alloc) LUMEX_NOEXCEPT
 {
-  // Ensure DbgHelp is initialized
-  static dbg_help_initializer dbghelp_init;
-
-  if (!dbghelp_init.is_initialized ())
+  utility::debug::detail::dbghelp_lock const lock;
+  if (!lock.ensure_symbols ())
     return lumex_basic_stacktrace<std::allocator<lumex_stacktrace_entry>> (
         alloc);
 
@@ -151,7 +125,9 @@ resolve_symbol_info (void *address, std::string &function_name,
   if (address == nullptr)
     return false;
 
-  std::lock_guard<std::mutex> lock (g_dbghelp_mutex);
+  utility::debug::detail::dbghelp_lock const lock;
+  if (!lock.ensure_symbols ())
+    return false;
 
   HANDLE process = GetCurrentProcess ();
 

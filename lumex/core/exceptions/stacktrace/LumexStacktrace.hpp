@@ -88,7 +88,6 @@
 #include <cstring>    // std::strlen, std::strrchr
 #include <functional> // std::hash
 #include <memory>     // std::unique_ptr
-#include <mutex>      // std::mutex
 #include <sstream>    // std::istringstream
 #include <string>     // std::string, std::to_string
 #include <vector>     // std::vector
@@ -156,78 +155,6 @@ LUMEX_CONSTEXPR std::size_t kHashGoldenRatio
                    ///< provide good distribution.
 
 #if defined(LUMEX_OS_WINDOWS)
-/// @brief Global mutex for synchronizing access to DbgHelp API functions.
-/// @details DbgHelp library is not thread-safe, so all calls to its functions
-///          must be protected by this mutex. It is extern because its
-///          definition is in `LumexStacktrace.cpp`.
-extern std::mutex
-    g_dbghelp_mutex; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-
-/**
- * @brief Helper class for RAII-style initialization and deinitialization of
- * DbgHelp.
- * @details This class ensures that `SymInitialize` is called once when the
- * first `dbg_help_initializer` object is created, and symbol options are set.
- * It uses a static flag `s_initialized` and `g_dbghelp_mutex` to ensure
- *          thread-safe, one-time initialization.
- */
-class dbg_help_initializer
-{
-private:
-  /// @brief Static flag indicating if DbgHelp has been initialized.
-  static bool s_initialized;
-
-public:
-  /**
-   * @brief Constructs a `dbg_help_initializer` object.
-   * @details Attempts to initialize DbgHelp if it hasn't been initialized yet.
-   *          This operation is thread-safe, protected by `g_dbghelp_mutex`.
-   * @note This constructor is responsible for calling `SymInitialize` and
-   * `SymSetOptions`.
-   */
-  dbg_help_initializer ();
-
-  /**
-   * @brief Default destructor for `dbg_help_initializer`.
-   * @details No explicit deinitialization of DbgHelp is performed here as
-   * `SymCleanup` is usually called at process exit or when the last DbgHelp
-   * user is done.
-   */
-  ~dbg_help_initializer () = default;
-
-  /**
-   * @brief Copy constructor for `dbg_help_initializer`.
-   * @details Performs a shallow copy of the `dbg_help_initializer` object.
-   */
-  dbg_help_initializer (dbg_help_initializer const &) = default;
-
-  /**
-   * @brief Move constructor for `dbg_help_initializer`.
-   * @details Performs a move of the `dbg_help_initializer` object.
-   */
-  dbg_help_initializer (dbg_help_initializer &&) LUMEX_NOEXCEPT = default;
-
-  /**
-   * @brief Copy assignment operator for `dbg_help_initializer`.
-   * @details Performs a copy assignment of the `dbg_help_initializer` object.
-   */
-  dbg_help_initializer &operator= (dbg_help_initializer const &) = default;
-
-  /**
-   * @brief Move assignment operator for `dbg_help_initializer`.
-   * @details Performs a move assignment of the `dbg_help_initializer` object.
-   */
-  dbg_help_initializer &operator= (dbg_help_initializer &&) LUMEX_NOEXCEPT
-      = default;
-
-  /**
-   * @brief Checks if DbgHelp has been successfully initialized.
-   * @return True if DbgHelp is initialized, false otherwise.
-   * @note This method is `noexcept` as it only reads a static boolean flag.
-   */
-  bool is_initialized () const LUMEX_NOEXCEPT;
-};
-
 /**
  * @brief Platform-specific stacktrace capture implementation for Windows.
  * @details This function captures the current call stack using
@@ -261,7 +188,7 @@ capture_stacktrace (std::size_t skip, std::size_t max_depth,
  * @param line_number Output parameter for the line number in the source file.
  * @return True if any symbol information was successfully resolved, false
  * otherwise.
- * @note This function is thread-safe due to the use of `g_dbghelp_mutex`.
+ * @note All symbol lookups use the process-wide DbgHelp lock.
  * @note Does not throw.
  */
 bool resolve_symbol_info (void *address, std::string &function_name,

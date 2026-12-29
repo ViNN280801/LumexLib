@@ -52,6 +52,8 @@
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 #if defined(LUMEX_LOGGER_CONFIG_FORMAT_JSON)
 #include <nlohmann/json.hpp>
@@ -92,6 +94,9 @@
 #include "lumex/applied/logger/config/LumexLoggerConfigFormat.hpp"
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
 #include "lumex/core/utility/compiler/LumexCheckFeatures.hpp"
+#if defined(_WIN32) && defined(_MSC_VER)
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
+#endif
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/util/LumexUtf8FileName.hpp"
 
@@ -434,27 +439,9 @@ capture_stack_trace (int skip_frames = 1, int max_frames = 16) LUMEX_NOEXCEPT
       void *stack[kMaxStackFrames];
       HANDLE process = GetCurrentProcess ();
 
-      static std::atomic_bool initialized{ false };
-      static std::once_flag init_flag;
-      static std::mutex dbghelp_mutex;
-
-      if (!initialized.load (std::memory_order_acquire))
-        {
-          std::call_once (
-              init_flag,
-              [process] ()
-                {
-                  std::lock_guard<std::mutex> lock (dbghelp_mutex);
-                  if (SymInitialize (process, nullptr, TRUE))
-                    {
-                      SymSetOptions (SYMOPT_LOAD_LINES | SYMOPT_UNDNAME
-                                     | SYMOPT_DEFERRED_LOADS);
-                      initialized.store (true, std::memory_order_release);
-                    }
-                });
-        }
-
-      if (!initialized.load (std::memory_order_acquire))
+      // Never wait for a DbgHelp callback while holding the logger mutex.
+      ::lumex::core::utility::debug::detail::dbghelp_lock const lock (0);
+      if (!lock.ensure_symbols ())
         {
           WORD frames = CaptureStackBackTrace (
               static_cast<DWORD> (skip_frames),
@@ -485,8 +472,6 @@ capture_stack_trace (int skip_frames = 1, int max_frames = 16) LUMEX_NOEXCEPT
 
       symbol_buffer->MaxNameLen = MAX_SYM_NAME;
       symbol_buffer->SizeOfStruct = sizeof (SYMBOL_INFO);
-
-      std::lock_guard<std::mutex> lock (dbghelp_mutex);
 
       for (WORD i = 0; i < frames; ++i)
         {
@@ -1189,6 +1174,50 @@ steady_now_ns () LUMEX_NOEXCEPT
  */
 thread_local bool t_checking_trigger_file = false;
 
+#if defined(_WIN32) && defined(_MSC_VER)
+// A symbol callback may log on the thread that already holds log_mutex.
+// Keep its records behind the triggering message. The queue only lives
+// through that write, and draining it never starts another symbol lookup.
+class callback_log_scope;
+thread_local callback_log_scope *t_callback_log = nullptr;
+
+class callback_log_scope
+{
+public:
+  callback_log_scope () { t_callback_log = this; }
+  ~callback_log_scope () { t_callback_log = nullptr; }
+  callback_log_scope (callback_log_scope const &) = delete;
+  callback_log_scope (callback_log_scope &&) = delete;
+  callback_log_scope &operator= (callback_log_scope const &) = delete;
+  callback_log_scope &operator= (callback_log_scope &&) = delete;
+
+  struct record_t
+  {
+    LogLevel level;
+    std::string message;
+    bool flush_after;
+  };
+
+  // Coalesce consecutive flushes without using up a record slot.
+  void
+  request_flush () LUMEX_NOEXCEPT
+  {
+    if (draining || overflow)
+      flush_last = true;
+    else if (records.empty ())
+      flush_first = true;
+    else
+      records.back ().flush_after = true;
+  }
+
+  std::vector<record_t> records;
+  bool draining = false;
+  bool overflow = false;
+  bool flush_first = false;
+  bool flush_last = false;
+};
+#endif
+
 /**
  * @brief True in the thread that runs the last round of level change
  * callbacks for one change: a set_log_level () of a callback is ignored
@@ -1549,6 +1578,10 @@ LumexLogger::_close_log_file (char const *title) LUMEX_NOEXCEPT
 void
 LumexLogger::_check_trigger_file_if_due () const LUMEX_NOEXCEPT
 {
+#if defined(_WIN32) && defined(_MSC_VER)
+  if (t_callback_log)
+    return;
+#endif
   std::int64_t const now = steady_now_ns ();
   std::int64_t due = next_trigger_check_ns.load ();
   if (now < due)
@@ -1573,6 +1606,10 @@ LumexLogger::_check_trigger_file_if_due () const LUMEX_NOEXCEPT
 void
 LumexLogger::_check_trigger_file (bool wait) LUMEX_NOEXCEPT
 {
+#if defined(_WIN32) && defined(_MSC_VER)
+  if (t_callback_log)
+    return;
+#endif
   // A level change callback of this thread runs: it holds the check.
   if (t_checking_trigger_file)
     return;
@@ -1856,8 +1893,22 @@ LumexLogger::get_log_level () const LUMEX_NOEXCEPT
 }
 
 void
-LumexLogger::log (LogLevel level, std::string const &message)
+LumexLogger::log (LogLevel requested_level,
+                  std::string const &requested_message)
 {
+#if defined(_WIN32) && defined(_MSC_VER)
+  if (t_callback_log)
+    {
+      LUMEX_CONSTEXPR std::size_t max_records = 64;
+      if (!t_callback_log->draining
+          && t_callback_log->records.size () < max_records)
+        t_callback_log->records.push_back (
+            { requested_level, requested_message, false });
+      else
+        t_callback_log->overflow = true;
+      return;
+    }
+#endif
   // Before the level filter, so a filtered call still checks
   _check_trigger_file_if_due ();
 
@@ -1874,9 +1925,13 @@ LumexLogger::log (LogLevel level, std::string const &message)
   // The trigger file may have disappeared while this thread waited
   if (!logging_enabled.load ())
     return;
-  if (static_cast<uint8_t> (level)
-      >= static_cast<uint8_t> (current_log_level.load ()))
+  auto const write
+      = [this] (LogLevel level, std::string const &message, bool allow_trace)
     {
+      if (static_cast<uint8_t> (level)
+          < static_cast<uint8_t> (current_log_level.load ()))
+        return;
+
       // The buffer-flush trigger depends only on level; the preset does not
       // affect buffering
       bool isCriticalLevel
@@ -1887,66 +1942,10 @@ LumexLogger::log (LogLevel level, std::string const &message)
                    || level == LogLevel::LEVEL_ERROR
                    || level == LogLevel::LEVEL_FATAL);
 
-      // First flush the accumulated buffer (if there is a
-      // trigger-level message)
-      if (buffering_enabled && isCriticalLevel && !log_buffer.empty ())
+      bool const trigger = buffering_enabled && isCriticalLevel;
+      if (trigger && !log_buffer.empty ())
         _flush_buffer ();
-
-      // A trigger-level message is always written after the buffer flush
-      // (the preset does NOT filter critical levels - that is the key
-      // difference from the non-critical levels below, intentionally so that
-      // WARNING/ERROR/FATAL from a component not in the preset are not dropped
-      // and always flush the buffer)
-      if (buffering_enabled && isCriticalLevel)
-        {
-          std::string fullMessage = message;
-          bool shouldShowTrace = show_stack_trace;
-          if (!shouldShowTrace
-              && (level == LogLevel::LEVEL_WARNING
-                  || level == LogLevel::LEVEL_ERROR))
-            shouldShowTrace = true;
-          if (shouldShowTrace)
-            {
-              try
-                {
-                  std::string stackTrace
-                      = capture_stack_trace (1, stack_trace_max_frames);
-                  if (!stackTrace.empty ())
-                    fullMessage += "\n" + stackTrace;
-                }
-              catch (std::exception const &exc)
-                {
-                  std::cerr << "Warning: Error during capture stacktrace: "
-                            << exc.what () << '\n';
-                }
-              catch (...)
-                {
-                  std::cerr
-                      << "Warning: Unknown error during capture stacktrace\n";
-                }
-            }
-          if (_can_write_log (fullMessage.length ()))
-            _write_log (level, fullMessage);
-          else
-            {
-              std::string warningMsg
-                  = "LOG SIZE LIMIT EXCEEDED: Cannot write log message. "
-                    "Current size: "
-                    + _format_size (
-                        use_timestamped_logs
-                            ? get_directory_size (executable_directory
-                                                  + LOGGER_FILE_SEPARATOR
-                                                  + kLogDirectoryName)
-                            : get_file_size (log_file_path))
-                    + ", Free space: "
-                    + _format_size (get_free_disk_space (log_file_path));
-              _write_log (LogLevel::LEVEL_WARNING, warningMsg);
-            }
-          return;
-        }
-
-      // Non-critical level: the preset filters buffer insert and write
-      if (!_should_log_by_preset (message))
+      if (!trigger && !_should_log_by_preset (message))
         return;
 
       std::string fullMessage = message;
@@ -1955,7 +1954,7 @@ LumexLogger::log (LogLevel level, std::string const &message)
           && (level == LogLevel::LEVEL_WARNING
               || level == LogLevel::LEVEL_ERROR))
         shouldShowTrace = true;
-      if (shouldShowTrace)
+      if (allow_trace && shouldShowTrace)
         {
           try
             {
@@ -1976,7 +1975,7 @@ LumexLogger::log (LogLevel level, std::string const &message)
             }
         }
 
-      if (buffering_enabled)
+      if (buffering_enabled && !trigger)
         {
           log_buffer.emplace_back (level, fullMessage);
           if (log_buffer.size () > buffer_size)
@@ -2003,7 +2002,27 @@ LumexLogger::log (LogLevel level, std::string const &message)
                 + _format_size (get_free_disk_space (log_file_path));
           _write_log (LogLevel::LEVEL_WARNING, warningMsg);
         }
+    };
+#if defined(_WIN32) && defined(_MSC_VER)
+  callback_log_scope callbacks;
+#endif
+  write (requested_level, requested_message, true);
+#if defined(_WIN32) && defined(_MSC_VER)
+  callbacks.draining = true;
+  if (callbacks.flush_first)
+    _flush_buffer ();
+  for (auto const &record : callbacks.records)
+    {
+      write (record.level, record.message, false);
+      if (record.flush_after)
+        _flush_buffer ();
     }
+  if (callbacks.overflow)
+    write (LogLevel::LEVEL_WARNING, "Additional recursive log records omitted",
+           false);
+  if (callbacks.flush_last)
+    _flush_buffer ();
+#endif
 }
 
 bool
@@ -2070,11 +2089,15 @@ LumexLogger::flush ()
   if (!logging_enabled.load ())
     return;
 
+#if defined(_WIN32) && defined(_MSC_VER)
+  if (t_callback_log)
+    {
+      t_callback_log->request_flush ();
+      return;
+    }
+#endif
   std::lock_guard<std::mutex> lock (log_mutex);
-  if (buffering_enabled && !log_buffer.empty ())
-    _flush_buffer ();
-  if (log_file.is_open ())
-    log_file.flush ();
+  _flush_buffer ();
 }
 
 void
@@ -3437,8 +3460,13 @@ LumexLogger::_flush_buffer ()
 {
   // Lock already held by caller
 
-  if (!log_file.is_open () || log_buffer.empty ())
+  if (!log_file.is_open ())
     return;
+  if (!buffering_enabled || log_buffer.empty ())
+    {
+      log_file.flush ();
+      return;
+    }
 
   try
     {

@@ -111,11 +111,9 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <mutex>
 #include <sstream>
 #include <string>
 
@@ -145,6 +143,7 @@
 #endif
 
 #include "lumex/core/string/utility/LumexStringify.hpp"
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/os/LumexCheckOS.hpp"
 #include "lumex/core/utility/util/LumexUtf8FileName.hpp"
@@ -178,56 +177,7 @@ format_hex (std::uintptr_t value)
 }
 
 #if defined(LUMEX_OS_WINDOWS)
-// Thread-safe DbgHelp mutex (Windows requires external synchronization)
-static inline std::mutex &
-get_dbg_help_mutex () LUMEX_NOEXCEPT
-{
-  static std::mutex mtx;
-  return mtx;
-}
-
-// Get executable directory for PDB search path.
-// NOTE: intentionally self-contained (does not use
-// lumex::core::filesystem::fs::lumex_filesystem::get_exe_path()):
-// lumex/core/filesystem publicly depends on lumex/core/utility (see its
-// CMakeLists.txt), so utility must not depend back on filesystem - that would
-// create a circular module dependency in the build graph.
-// The path is UTF-16 end to end (GetModuleFileNameW, SymInitializeW,
-// SymSetSearchPathW): the ANSI forms turn a non-ASCII directory into '?' and
-// the PDB next to the executable is not found. The buffer grows, so a path
-// longer than MAX_PATH is not cut.
-static inline std::wstring
-get_exe_directory () LUMEX_NOEXCEPT
-{
-  try
-    {
-      std::wstring path (MAX_PATH, L'\0');
-      for (;;)
-        {
-          DWORD const len = GetModuleFileNameW (
-              nullptr, &path[0], static_cast<DWORD> (path.size ()));
-          if (len == 0)
-            return {};
-          if (len < path.size ())
-            {
-              path.resize (len);
-              break;
-            }
-          // len == size: truncated (ERROR_INSUFFICIENT_BUFFER), try a larger
-          // buffer up to the 32767 characters of a Windows path.
-          if (path.size () >= 32768)
-            return {};
-          path.resize (path.size () * 2);
-        }
-      std::size_t const lastSlash = path.find_last_of (L"\\/");
-      return (lastSlash != std::wstring::npos) ? path.substr (0, lastSlash + 1)
-                                               : std::wstring{};
-    }
-  catch (...)
-    {
-      return {};
-    }
-}
+using detail::get_exe_directory;
 
 // UTF-16 to UTF-8 for the text of a stack trace (a source path or a module
 // name from the PDB). It is shown to a person, so an unpaired surrogate
@@ -248,37 +198,6 @@ wide_to_utf8 (wchar_t const *text) LUMEX_NOEXCEPT
     }
 }
 
-// Lazy initialization for SymInitialize (amortize overhead)
-static inline bool
-ensure_symbols_initialized (HANDLE process) LUMEX_NOEXCEPT
-{
-  static std::atomic_bool initialized{ false };
-  static std::once_flag init_flag;
-
-  if (initialized.load (std::memory_order_acquire))
-    return true;
-
-  std::call_once (init_flag,
-                  [process] ()
-                    {
-                      std::lock_guard<std::mutex> lock (get_dbg_help_mutex ());
-                      // SymSetOptions MUST be called BEFORE SymInitialize
-                      // (MSDN)
-                      SymSetOptions (SYMOPT_LOAD_LINES | SYMOPT_UNDNAME
-                                     | SYMOPT_DEFERRED_LOADS);
-                      std::wstring const exeDir = get_exe_directory ();
-                      wchar_t const *searchPath
-                          = exeDir.empty () ? nullptr : exeDir.c_str ();
-                      if (SymInitializeW (process, searchPath, TRUE))
-                        {
-                          if (!exeDir.empty ())
-                            SymSetSearchPathW (process, exeDir.c_str ());
-                          initialized.store (true, std::memory_order_release);
-                        }
-                    });
-
-  return initialized.load (std::memory_order_acquire);
-}
 #elif defined(__GNUC__) || defined(__clang__)
 // Demangle C++ symbols on POSIX systems
 static inline std::string
@@ -554,11 +473,12 @@ capture_stack_trace (int skip_frames = 1, int max_frames = 16) LUMEX_NOEXCEPT
 #if defined(LUMEX_OS_WINDOWS)
       // Windows: DbgHelp API for symbol information
       void *stack[kMaxStackFrames];
+      max_frames = (std::max)(0, (std::min)(max_frames, kMaxStackFrames));
 
       HANDLE process = GetCurrentProcess ();
 
-      // Thread-safe symbol initialization (lazy, once)
-      if (!Detail::ensure_symbols_initialized (process))
+      detail::dbghelp_lock const lock;
+      if (!lock.ensure_symbols ())
         {
           // Fallback: only addresses without symbols
           WORD frames = CaptureStackBackTrace (
@@ -594,9 +514,6 @@ capture_stack_trace (int skip_frames = 1, int max_frames = 16) LUMEX_NOEXCEPT
 
       symbol_buffer->MaxNameLen = MAX_SYM_NAME;
       symbol_buffer->SizeOfStruct = sizeof (SYMBOL_INFO);
-
-      // Thread-safe symbol resolution
-      std::lock_guard<std::mutex> lock (Detail::get_dbg_help_mutex ());
 
       // Refresh module list to include DLLs loaded after SymInitialize (e.g.
       // plugins loaded at runtime). Ensures SymFromAddr can resolve addresses

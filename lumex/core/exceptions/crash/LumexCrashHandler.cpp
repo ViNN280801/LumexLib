@@ -48,6 +48,7 @@
 #include "lumex/core/filesystem/LumexFilesystem"
 #include "lumex/core/time/LumexTime"
 #include "lumex/core/utility/attr/LumexAttributes.hpp"
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
 
 namespace lumex
 {
@@ -268,59 +269,69 @@ LUMEX_PUBLIC_API
 LONG WINAPI
 lumex_crash_handler::_on_windows_crash_handler (PEXCEPTION_POINTERS pExInfo)
 {
-  std::clog << "Windows crash handler called.\n";
-  std::string filename (_generate_dump_filename (KDEFAULT_MINIDUMP_PREFIX));
-  std::string errorMessage ("Critical application error. Crash dump saved to: "
-                            + filename);
-  std::clog << ("Attempting to create dump file: " + filename + "\n").c_str ();
+  std::string errorMessage;
+  {
+    utility::debug::detail::dbghelp_lock const lock (0);
+    if (!lock)
+      return EXCEPTION_CONTINUE_SEARCH;
 
-  // Convert to wide string for Windows API
-  std::wstring wfilename (filename.begin (), filename.end ());
+    std::clog << "Windows crash handler called.\n";
+    std::string filename (_generate_dump_filename (KDEFAULT_MINIDUMP_PREFIX));
+    errorMessage
+        = "Critical application error. Crash dump saved to: " + filename;
+    std::clog
+        << ("Attempting to create dump file: " + filename + "\n").c_str ();
 
-  // Open file for writing dump
-  HANDLE hFile = CreateFileW (wfilename.c_str (), GENERIC_WRITE, 0, nullptr,
-                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    auto const wfilename = filesystem::fs::lumex_filesystem::to_wide_path (
+        lumex::path (filename));
+    if (!wfilename)
+      return EXCEPTION_CONTINUE_SEARCH;
 
-  if (hFile != INVALID_HANDLE_VALUE)
-    {
-      std::clog << "Dump file created successfully.\n";
+    // Open file for writing dump
+    HANDLE hFile
+        = CreateFileW (wfilename.value ().c_str (), GENERIC_WRITE, 0, nullptr,
+                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 
-      // Write minidump
-      MINIDUMP_EXCEPTION_INFORMATION eInfo;
-      eInfo.ThreadId = GetCurrentThreadId ();
-      eInfo.ExceptionPointers = pExInfo;
-      eInfo.ClientPointers = 0;
+    if (hFile != INVALID_HANDLE_VALUE)
+      {
+        std::clog << "Dump file created successfully.\n";
 
-      BOOL success = MiniDumpWriteDump (
-          GetCurrentProcess (), GetCurrentProcessId (), hFile, MiniDumpNormal,
-          &eInfo, nullptr, nullptr);
+        // Write minidump
+        MINIDUMP_EXCEPTION_INFORMATION eInfo;
+        eInfo.ThreadId = GetCurrentThreadId ();
+        eInfo.ExceptionPointers = pExInfo;
+        eInfo.ClientPointers = 0;
 
-      if (success == TRUE)
-        {
-          std::clog << "MiniDumpWriteDump succeeded.\n";
-        }
-      else
-        {
-          DWORD error = GetLastError ();
-          errorMessage += " (Failed to write dump, error code: "
-                          + std::to_string (error) + ")";
-          std::clog << ("MiniDumpWriteDump failed. Error: "
-                        + std::to_string (error) + "\n")
-                           .c_str ();
-        }
+        BOOL success = MiniDumpWriteDump (
+            GetCurrentProcess (), GetCurrentProcessId (), hFile,
+            MiniDumpNormal, &eInfo, nullptr, nullptr);
 
-      CloseHandle (hFile);
-    }
-  else
-    {
-      DWORD error = GetLastError ();
-      errorMessage += " (Failed to create dump file, error code: "
-                      + std::to_string (error) + ")";
-      std::clog << ("CreateFileW failed. Error: " + std::to_string (error)
-                    + "\n")
-                       .c_str ();
-    }
+        if (success == TRUE)
+          {
+            std::clog << "MiniDumpWriteDump succeeded.\n";
+          }
+        else
+          {
+            DWORD error = GetLastError ();
+            errorMessage += " (Failed to write dump, error code: "
+                            + std::to_string (error) + ")";
+            std::clog << ("MiniDumpWriteDump failed. Error: "
+                          + std::to_string (error) + "\n")
+                             .c_str ();
+          }
 
+        CloseHandle (hFile);
+      }
+    else
+      {
+        DWORD error = GetLastError ();
+        errorMessage += " (Failed to create dump file, error code: "
+                        + std::to_string (error) + ")";
+        std::clog << ("CreateFileW failed. Error: " + std::to_string (error)
+                      + "\n")
+                         .c_str ();
+      }
+  }
   DWORD exceptionCode = pExInfo->ExceptionRecord->ExceptionCode;
   switch (exceptionCode)
     {

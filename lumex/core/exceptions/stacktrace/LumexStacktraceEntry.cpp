@@ -77,10 +77,12 @@ lumex_stacktrace_entry::ensure_cache_valid () const
   if (m_cache_valid || m_address == nullptr)
     return;
 
-  detail::resolve_symbol_info (m_address, m_cached_description,
-                               m_cached_source_file, m_cached_source_line);
-
-  m_cache_valid = true;
+  // A callback can observe an unavailable symbol handler. Leave that entry
+  // uncached so that a later call outside the callback can resolve it.
+  m_cache_valid = detail::resolve_symbol_info (m_address, m_cached_description,
+                                               m_cached_source_file,
+                                               m_cached_source_line)
+                  || !m_cached_description.empty ();
 }
 
 LUMEX_PUBLIC_API

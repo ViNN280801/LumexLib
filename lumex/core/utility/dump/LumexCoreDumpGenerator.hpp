@@ -191,6 +191,8 @@
 #include <unistd.h>
 #endif
 
+#include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
+
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wpadded"
@@ -1927,39 +1929,25 @@ core_dump_generator::_posix_sigwait_thread ()
 // Thread-safe time formatting
 namespace
 {
-// The POSIX monitor can log during shutdown. Its localtime_r buffer is
-// local to the call, so it needs no mutex with a separate lifetime.
-#if LUMEX_OS_IS_WINDOWS()
-std::mutex
-    s_timeMutex; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-#endif
-
+// Crash handling must not wait for another thread to release a time mutex.
+// Both platforms fill a calendar structure owned by this call.
 std::string
 format_time (char const *format)
 {
+  std::tm timeStruct{};
 #if LUMEX_OS_IS_WINDOWS()
-  std::lock_guard<std::mutex> lock (s_timeMutex);
-#endif
-  auto now = std::time (nullptr);
-
-#if defined(_MSC_VER)
-  struct tm timeInfo = {};
-  if (localtime_s (&timeInfo, &now) != 0)
-    return "unknown_time";
-  auto &timeStruct = timeInfo;
-#elif defined(__MINGW32__)
-  // localtime_r is POSIX and MinGW's headers do not declare it; the mutex
-  // above makes std::localtime safe to use here.
-  std::tm const *local = std::localtime (&now);
-  if (local == nullptr)
-    return "unknown_time";
-  struct tm timeInfo = *local;
-  auto &timeStruct = timeInfo;
+  SYSTEMTIME now{};
+  GetLocalTime (&now);
+  timeStruct.tm_year = static_cast<int> (now.wYear) - 1900;
+  timeStruct.tm_mon = static_cast<int> (now.wMonth) - 1;
+  timeStruct.tm_mday = now.wDay;
+  timeStruct.tm_hour = now.wHour;
+  timeStruct.tm_min = now.wMinute;
+  timeStruct.tm_sec = now.wSecond;
 #else
-  struct tm timeInfo = {};
-  if (localtime_r (&now, &timeInfo) == nullptr)
+  auto now = std::time (nullptr);
+  if (localtime_r (&now, &timeStruct) == nullptr)
     return "unknown_time";
-  auto &timeStruct = timeInfo;
 #endif
 
   std::ostringstream oss;
@@ -2904,6 +2892,10 @@ core_dump_generator::_windows_exception_handler (
 
   try
     {
+      debug::detail::dbghelp_lock const lock (0);
+      if (!lock)
+        return EXCEPTION_EXECUTE_HANDLER;
+
       _log_message ("Windows exception handler called", false);
 
       // Create dump directory
@@ -3218,6 +3210,10 @@ core_dump_generator::_create_windows_dump (std::string const &filename,
                 FreeSid (administratorsGroup);
             }
         }
+
+      debug::detail::dbghelp_lock const lock;
+      if (!lock)
+        return false;
 
       // Open file for writing dump with proper error handling
       HANDLE hFile
