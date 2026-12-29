@@ -459,15 +459,21 @@ check_period_across_rollover ()
   sample (LONG_MAX + 1UL, false);
   sample (LONG_MAX + 2UL, false);
   sample (LONG_MAX + 3UL, true);
-  // A long pause, then samples at -2, -1 and 0 relative to the epoch.
-  sample (static_cast<unsigned long> (-2), true);
-  sample (static_cast<unsigned long> (-1), false);
-  sample (0, true);
-  sample (1, false);
+  // One second across the epoch must not trigger an early pass.
+  sample (static_cast<unsigned long> (-1), true);
+  sample (0, false);
+  sample (1, true);
+  sample (2, false);
+  // A whole cycle after the last accepted sample is indistinguishable
+  // from the same second. The next full period still triggers a pass.
+  unsigned long const cycle = LONG_MAX + 1UL;
+  sample (cycle + 1UL, false);
+  sample (cycle + 2UL, false);
+  sample (cycle + 3UL, true);
   sample (123456, true);
 
   arm (0);
-  seconds.store (123457);
+  seconds.store (123458);
   std::thread delayed (
       [&]
         {
@@ -479,15 +485,15 @@ check_period_across_rollover ()
   while (!g_arrived.load () && std::chrono::steady_clock::now () < deadline)
     std::this_thread::yield ();
   CHECK (g_arrived.load ());
-  sample (123458, true);
+  sample (123459, true);
   release ();
   delayed.join ();
-  // The late sample must not roll the accepted time back to 123457.
-  sample (123459, false);
-  sample (123460, true);
+  // Both samples were due. The late one must lose the compare-exchange.
+  sample (123460, false);
+  sample (123461, true);
   engine::set_test_clock (nullptr);
   hp::clean_up ();
-  CHECK (deleted.load () == 15 * 64);
+  CHECK (deleted.load () == 18 * 64);
 }
 
 struct parked_node_t : hp::hazard_pointer_obj_base<parked_node_t>

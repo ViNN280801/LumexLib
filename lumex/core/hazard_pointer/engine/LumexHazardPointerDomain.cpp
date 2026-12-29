@@ -982,14 +982,14 @@ clock_seconds () LUMEX_NOEXCEPT
 
 // The first sample arms the timer. Use unsigned elapsed time modulo
 // LONG_MAX + 1 so every saved value fits in long, even across rollover
-// or with a negative clock epoch. Only an idle gap spanning a full cycle
-// (at least 68 years) can look like less than two seconds.
+// or with a negative clock epoch. A gap or a stalled sample spanning a
+// whole cycle (at least 68 years) can alias an earlier timestamp.
 bool
 period_over () LUMEX_NOEXCEPT
 {
-  // Read the comparison value first. A delayed sample must not replace
-  // a newer timestamp installed by a concurrent thread.
-  long last = g_domain.last_seconds.load (std::memory_order_relaxed);
+  // Read the comparison value first. Within one cycle a delayed sample
+  // then loses to a newer timestamp installed by another thread.
+  long last = g_domain.last_seconds.load (std::memory_order_acquire);
   unsigned long const now = clock_seconds () & kSecondsMask;
   bool const armed = last >= 0;
   if (armed
@@ -997,7 +997,8 @@ period_over () LUMEX_NOEXCEPT
              < kPassPeriodSeconds)
     return false;
   return g_domain.last_seconds.compare_exchange_strong (
-             last, static_cast<long> (now), std::memory_order_relaxed)
+             last, static_cast<long> (now), std::memory_order_release,
+             std::memory_order_relaxed)
          && armed;
 }
 } // namespace
