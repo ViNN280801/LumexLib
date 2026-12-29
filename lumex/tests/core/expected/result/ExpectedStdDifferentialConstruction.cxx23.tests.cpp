@@ -131,14 +131,13 @@ note_conversion (answers_t &answers, std::string const &name)
 {
   using Target = typename World::template ex<TargetValue, TargetError>;
   using Source = typename World::template ex<SourceValue, SourceError>;
-  note_arguments (
-      answers, name,
-      { constructor<Target, Source &> (" from &"),
-        constructor<Target, Source const &> (" from const&"),
-        constructor<Target, Source> (" from &&"),
-        constructor<Target, Source const> (" from const&&") },
-      { conversion<Target, Source const &> (" from const&"),
-        conversion<Target, Source> (" from &&") });
+  note_arguments (answers, name,
+                  { constructor<Target, Source &> (" from &"),
+                    constructor<Target, Source const &> (" from const&"),
+                    constructor<Target, Source> (" from &&"),
+                    constructor<Target, Source const> (" from const&&") },
+                  { conversion<Target, Source const &> (" from const&"),
+                    conversion<Target, Source> (" from &&") });
 }
 
 template <typename World>

@@ -220,14 +220,13 @@ template <template <typename, typename, typename> class Check,
 std::string
 compare_over (expected_members::type_list<Pairs...>)
 {
-  comparison_t const checks[] = {
-    { &Check<std_world, typename Pairs::value_type,
-             typename Pairs::error_type>::answers,
-      &Check<lumex_world, typename Pairs::value_type,
-             typename Pairs::error_type>::answers,
-      &expected_members::pair_name<typename Pairs::value_type,
-                                   typename Pairs::error_type> }...
-  };
+  comparison_t const checks[]
+      = { { &Check<std_world, typename Pairs::value_type,
+                   typename Pairs::error_type>::answers,
+            &Check<lumex_world, typename Pairs::value_type,
+                   typename Pairs::error_type>::answers,
+            &expected_members::pair_name<typename Pairs::value_type,
+                                         typename Pairs::error_type> }... };
   return compare_traits (checks);
 }
 
@@ -236,11 +235,10 @@ template <template <typename, typename, typename> class Check,
 std::string
 compare_over_void (expected_members::type_list<Errors...>)
 {
-  comparison_t const checks[] = {
-    { &Check<std_world, void, Errors>::answers,
-      &Check<lumex_world, void, Errors>::answers,
-      &expected_members::error_name<Errors> }...
-  };
+  comparison_t const checks[]
+      = { { &Check<std_world, void, Errors>::answers,
+            &Check<lumex_world, void, Errors>::answers,
+            &expected_members::error_name<Errors> }... };
   return compare_traits (checks);
 }
 } // namespace expected_differential

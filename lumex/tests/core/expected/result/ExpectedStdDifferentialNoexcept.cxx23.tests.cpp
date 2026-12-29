@@ -35,20 +35,19 @@ template <typename World, typename T, typename E> struct noexcept_traits
     note (result, "error const&& noexcept",
           noexcept (std::declval<X const &&> ().error ()));
     LUMEX_CONSTEXPR_IF (!std::is_void_v<T>)
-      {
-        note (result, "* & noexcept", noexcept (*std::declval<X &> ()));
-        note (result, "* const& noexcept",
-              noexcept (*std::declval<X const &> ()));
-        note (result, "* && noexcept", noexcept (*std::declval<X &&> ()));
-        note (result, "* const&& noexcept",
-              noexcept (*std::declval<X const &&> ()));
-        note (result, "-> noexcept",
-              noexcept (std::declval<X &> ().operator->()));
-        note (result, "-> const noexcept",
-              noexcept (std::declval<X const &> ().operator->()));
-      }
-    else
-      note (result, "* noexcept", noexcept (*std::declval<X const &> ()));
+    {
+      note (result, "* & noexcept", noexcept (*std::declval<X &> ()));
+      note (result, "* const& noexcept",
+            noexcept (*std::declval<X const &> ()));
+      note (result, "* && noexcept", noexcept (*std::declval<X &&> ()));
+      note (result, "* const&& noexcept",
+            noexcept (*std::declval<X const &&> ()));
+      note (result, "-> noexcept",
+            noexcept (std::declval<X &> ().operator->()));
+      note (result, "-> const noexcept",
+            noexcept (std::declval<X const &> ().operator->()));
+    }
+    else note (result, "* noexcept", noexcept (*std::declval<X const &> ()));
     note (result, "value() noexcept",
           noexcept (std::declval<X &> ().value ()));
     note (result, "value() const& noexcept",
@@ -68,17 +67,16 @@ template <typename World, typename T, typename E> struct modifier_noexcept
     using X = typename World::template ex<T, E>;
     answers_t result;
     LUMEX_CONSTEXPR_IF (has_member_swap<X>::value)
-      note (result, "swap noexcept",
-            noexcept (std::declval<X &> ().swap (std::declval<X &> ())));
-    else
-      note (result, "swap noexcept", false);
+    note (result, "swap noexcept",
+          noexcept (std::declval<X &> ().swap (std::declval<X &> ())));
+    else note (result, "swap noexcept", false);
     LUMEX_CONSTEXPR_IF (std::is_void_v<T>)
-      note (result, "emplace noexcept",
-            noexcept (std::declval<X &> ().emplace ()));
+    note (result, "emplace noexcept",
+          noexcept (std::declval<X &> ().emplace ()));
     else LUMEX_CONSTEXPR_IF (
         std::is_nothrow_constructible_v<std::remove_cv_t<T>, int>)
-      note (result, "emplace noexcept",
-            noexcept (std::declval<X &> ().emplace (1)));
+        note (result, "emplace noexcept",
+              noexcept (std::declval<X &> ().emplace (1)));
     return result;
   }
 };
