@@ -58,13 +58,11 @@
 // its hook uses the pool directly, so a late release from another thread-exit
 // hook works.
 //
-// Retired nodes sit in kShards lists, pushed lock-free. A pass (at most one at
-// a time) takes all of them, issues a sequentially consistent fence, reads
-// slots outside the pool into a hash set, reclaims unprotected nodes and puts
-// the protected rest back. A pass runs on the thread whose retire crosses the
-// threshold (twice the number of slots, at least 1000, or two seconds since
-// the last pass); deleters run on that thread. There are no background
-// threads.
+// Retired nodes sit in kShards lists, pushed lock-free. A pass detaches a
+// batch, scans the slots outside the pool, reclaims the unprotected nodes
+// and puts the protected rest back. Other threads can take their own batches
+// even if a deleter stops here. Nested retirements stay in the current pass.
+// There are no background threads.
 
 #include <atomic>
 #include <chrono>
@@ -151,7 +149,7 @@ static LUMEX_CONSTEXPR std::size_t kMaxBlock = 512;
 // A pass starts when this many nodes are waiting, or twice the number of
 // slots if that is more; or when kPassPeriodSeconds went by (checked on every
 // kClockSample-th retire so the clock is not read each time).
-static LUMEX_CONSTEXPR long kMinThreshold = 1000;
+static LUMEX_CONSTEXPR std::size_t kMinThreshold = 1000;
 static LUMEX_CONSTEXPR long kPassPeriodSeconds = 2;
 static LUMEX_CONSTEXPR unsigned long kClockSample = 64;
 
@@ -233,13 +231,14 @@ struct domain_t
   std::atomic<std::size_t> retired;
   std::atomic<std::size_t> reclaimed;
   std::atomic<std::size_t> passes;
-  // Nodes waiting in the retired lists (may dip below zero for a moment).
-  std::atomic<long> pending;
+  // Includes reservations made before publication on a retired list.
+  std::atomic<std::size_t> pending;
   // When the next pass is due by the clock, in seconds of the steady clock; 0
   // before the first sample.
   std::atomic<long> due_seconds;
-  // 1 while a pass runs.
-  std::atomic<int> pass_lock;
+  // Bit zero marks a cleanup attempt. The other bits count automatic passes.
+  std::atomic<std::size_t> activity;
+  std::atomic<int> cleanup_lock;
   // 0 not tried, 1 being set up, 2 ready, 3 not available.
   std::atomic<int> hook_state;
   shard_t shards[kShards];
@@ -257,7 +256,8 @@ domain_t g_domain;
 cache_t g_no_cache;
 
 thread_local cache_t *t_cache = nullptr;
-thread_local bool t_in_pass = false;
+struct pass_t;
+thread_local pass_t *t_pass = nullptr;
 
 #if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
 std::atomic<test_handler_t> g_test_handler;
@@ -620,7 +620,7 @@ take_all (node_t *&list) LUMEX_NOEXCEPT
 }
 
 // The addresses the slots hold, for the pass. Allocation failure leaves the
-// set unusable and the pass matches node by node against the slots instead.
+// set unusable and the pass matches each slot against the list instead.
 class address_set_t
 {
 public:
@@ -629,7 +629,7 @@ public:
   address_set_t &operator= (address_set_t const &) = delete;
   ~address_set_t () { std::free (table_); }
 
-  bool
+  void
   reserve (std::size_t entries) LUMEX_NOEXCEPT
   {
     std::size_t capacity = 16;
@@ -637,14 +637,17 @@ public:
       {
         capacity *= 2;
       }
-    void *const storage = std::malloc (capacity * sizeof (std::uintptr_t));
+    void *storage = nullptr;
+#if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
+    if (!g_test_linear_scan.load (std::memory_order_relaxed))
+#endif
+      storage = std::malloc (capacity * sizeof (std::uintptr_t));
     if (storage == nullptr)
       {
-        return false;
+        return;
       }
     table_ = ::new (storage) std::uintptr_t[capacity]();
     mask_ = capacity - 1;
-    return true;
   }
 
   bool
@@ -745,8 +748,7 @@ slots_hold (block_t *blocks, std::uintptr_t value) LUMEX_NOEXCEPT
                       [value] (std::uintptr_t held) { return held == value; });
 }
 
-// The acquire fence must follow the last load, including when no hash set
-// was built and each node is checked by a separate scan.
+// The acquire fence must follow the last load on every scan path.
 void
 finish_scan () LUMEX_NOEXCEPT
 {
@@ -754,21 +756,25 @@ finish_scan () LUMEX_NOEXCEPT
   std::atomic_thread_fence (std::memory_order_acquire);
 }
 
-// Reclaims or keeps the nodes of one batch; `residue` collects the kept ones.
 void
-sweep (node_t *batch, std::size_t taken, node_t *&residue,
-       std::size_t &residue_count) LUMEX_NOEXCEPT
+keep_node (node_t *&link, node_t *&held) LUMEX_NOEXCEPT
 {
+  node_t *node = link;
+  link = node->next;
+  node->next = held;
+  held = node;
+}
+
+// Read each slot at most once even without a table. Reading it again for
+// each node could let a single moving protection retain an entire batch.
+node_t *
+select_ready (node_t *&waiting, std::size_t taken) LUMEX_NOEXCEPT
+{
+  g_domain.passes.fetch_add (1, std::memory_order_relaxed);
   block_t *blocks = begin_scan ();
+  node_t *held = nullptr;
   address_set_t set;
-  bool use_set = taken > 8;
-#if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
-  if (g_test_linear_scan.load (std::memory_order_relaxed))
-    {
-      use_set = false;
-    }
-#endif
-  if (use_set)
+  if (taken > 8)
     {
       std::size_t slots = 0;
       for (block_t const *block = blocks; block != nullptr;
@@ -776,97 +782,148 @@ sweep (node_t *batch, std::size_t taken, node_t *&residue,
         {
           slots += block->count;
         }
-      if (set.reserve (slots))
+      set.reserve (slots);
+    }
+  if (set.usable ())
+    {
+      visit_slots (blocks,
+                   [&set] (std::uintptr_t key)
+                     {
+                       set.insert (key);
+                       return false;
+                     });
+      node_t **link = &waiting;
+      while (*link != nullptr)
         {
-          visit_slots (blocks,
-                       [&set] (std::uintptr_t held)
+          if (set.contains (reinterpret_cast<std::uintptr_t> (*link)))
+            keep_node (*link, held);
+          else
+            link = &(*link)->next;
+        }
+    }
+  else
+    {
+      visit_slots (blocks,
+                   [&waiting, &held] (std::uintptr_t key)
+                     {
+                       for (node_t **link = &waiting; *link != nullptr;
+                            link = &(*link)->next)
                          {
-                           set.insert (held);
-                           return false;
-                         });
-          finish_scan ();
-        }
+                           if (reinterpret_cast<std::uintptr_t> (*link) == key)
+                             {
+                               keep_node (*link, held);
+                               break;
+                             }
+                         }
+                       return waiting == nullptr;
+                     });
     }
-
-  node_t *node = batch;
-  while (node != nullptr)
-    {
-      node_t *next = node->next;
-      std::uintptr_t const address = reinterpret_cast<std::uintptr_t> (node);
-      bool const held = set.usable () ? set.contains (address)
-                                      : slots_hold (blocks, address);
-      if (!set.usable ())
-        {
-          finish_scan ();
-        }
-      if (held)
-        {
-          node->next = residue;
-          residue = node;
-          ++residue_count;
-        }
-      else
-        {
-          g_domain.reclaimed.fetch_add (1, std::memory_order_relaxed);
-          node->reclaim (node);
-        }
-      node = next;
-    }
+  finish_scan ();
+  node_t *ready = waiting;
+  waiting = held;
+  return ready;
 }
 
-// Runs passes until the retired lists are empty (a deleter may retire more),
-// then puts the protected nodes back. The caller holds pass_lock.
-void
-run_pass_locked () LUMEX_NOEXCEPT
-{
-  t_in_pass = true;
-  node_t *residue = nullptr;
-  std::size_t residue_count = 0;
-  for (;;)
-    {
-      node_t *batch = nullptr;
-      std::size_t const taken = take_all (batch);
-      if (taken == 0)
-        {
-          break;
-        }
-      g_domain.passes.fetch_add (1, std::memory_order_relaxed);
-      // Settle the count: the taken nodes are no longer waiting. Without this
-      // the next retire would start another pass at once.
-      g_domain.pending.fetch_sub (static_cast<long> (taken),
-                                  std::memory_order_relaxed);
-      sweep (batch, taken, residue, residue_count);
-    }
-  while (residue != nullptr)
-    {
-      node_t *next = residue->next;
-      push_node (residue);
-      residue = next;
-    }
-  g_domain.pending.fetch_add (static_cast<long> (residue_count),
-                              std::memory_order_relaxed);
-  t_in_pass = false;
-}
-
-bool
-try_lock_pass () LUMEX_NOEXCEPT
-{
-  return g_domain.pass_lock.exchange (1, std::memory_order_acquire) == 0;
-}
-
-void
-unlock_pass () LUMEX_NOEXCEPT
-{
-  g_domain.pass_lock.store (0, std::memory_order_release);
-}
-
-long
+std::size_t
 threshold () LUMEX_NOEXCEPT
 {
-  long const doubled = 2
-                       * static_cast<long> (
-                           g_domain.records.load (std::memory_order_relaxed));
+  std::size_t const doubled
+      = 2 * g_domain.records.load (std::memory_order_relaxed);
   return doubled < kMinThreshold ? kMinThreshold : doubled;
+}
+
+// A single pair of lists per thread, shared by every level of reentry.
+// count includes both lists. Only a scan with no ready nodes can leave a
+// count above the limit, and then each node has a distinct slot.
+struct pass_t
+{
+  node_t *waiting;
+  node_t *ready;
+  std::size_t count;
+  std::size_t limit;
+
+  void
+  scan () LUMEX_NOEXCEPT
+  {
+    ready = select_ready (waiting, count);
+  }
+
+  void
+  reclaim_one () LUMEX_NOEXCEPT
+  {
+    node_t *node = ready;
+    ready = node->next;
+    --count;
+    g_domain.reclaimed.fetch_add (1, std::memory_order_relaxed);
+    node->reclaim (node);
+  }
+
+  // A chain with one successor per callback fits the space freed just
+  // before invoking it. A branching callback may have to help reclaim.
+  void
+  retire (node_t *node) LUMEX_NOEXCEPT
+  {
+    node->next = waiting;
+    waiting = node;
+    ++count;
+    LUMEX_HAZARD_POINTER_TEST_POINT (retire_pushed);
+    if (count > limit)
+      {
+        if (ready == nullptr)
+          scan ();
+        if (ready != nullptr)
+          reclaim_one ();
+        else
+          limit = count;
+      }
+  }
+};
+
+// Detach once. Other passes can take new arrivals without waiting for this
+// thread. Only the final protected residue goes back on the shared lists.
+void
+run_pass () LUMEX_NOEXCEPT
+{
+  pass_t pass = {};
+  pass.count = take_all (pass.waiting);
+  if (pass.count == 0)
+    return;
+  g_domain.pending.fetch_sub (pass.count, std::memory_order_relaxed);
+  pass.limit = threshold ();
+  if (pass.limit < pass.count)
+    pass.limit = pass.count;
+  t_pass = &pass;
+  while (pass.count != 0)
+    {
+      pass.scan ();
+      if (pass.ready == nullptr)
+        break;
+      while (pass.ready != nullptr)
+        {
+          pass.reclaim_one ();
+        }
+    }
+  t_pass = nullptr;
+  if (pass.count != 0)
+    g_domain.pending.fetch_add (pass.count, std::memory_order_relaxed);
+  while (pass.waiting != nullptr)
+    {
+      node_t *node = pass.waiting;
+      pass.waiting = node->next;
+      push_node (node);
+    }
+}
+
+// A cleanup succeeds only if its marker survives the entire pass. An
+// automatic pass enters before detaching any nodes, cancels any overlapping
+// attempt and leaves only after publishing its residue. It never waits.
+void
+run_automatic_pass () LUMEX_NOEXCEPT
+{
+  if ((g_domain.activity.fetch_add (2, std::memory_order_acq_rel) & 1) != 0)
+    g_domain.activity.fetch_and (~std::size_t (1), std::memory_order_acq_rel);
+  run_pass ();
+  g_domain.activity.fetch_sub (2, std::memory_order_release);
 }
 
 // True when the pass period has passed; the first sample only arms the clock.
@@ -958,24 +1015,26 @@ retire_node (node_t *node) LUMEX_NOEXCEPT
   LUMEX_ASSERT (node->reclaim != nullptr);
   // An object is retired at most once: a fresh node points at itself.
   LUMEX_ASSERT (node->next == node);
-  // Keeps the removal that preceded this call ahead of the pass's fence even
-  // when the reader's fence is weakened to a compiler barrier later.
+  // Keep the retirement fence for old readers.
   std::atomic_thread_fence (std::memory_order_seq_cst);
-  push_node (node);
   g_domain.retired.fetch_add (1, std::memory_order_relaxed);
-  long const waiting
-      = g_domain.pending.fetch_add (1, std::memory_order_acq_rel) + 1;
+  if (t_pass != nullptr)
+    {
+      t_pass->retire (node);
+      return;
+    }
+  // Reserve first. Another thread can take the node as soon as it is linked.
+  std::size_t const waiting
+      = g_domain.pending.fetch_add (1, std::memory_order_relaxed) + 1;
+  push_node (node);
   LUMEX_HAZARD_POINTER_TEST_POINT (retire_pushed);
   bool due = waiting >= threshold ();
-  if (!due && (static_cast<unsigned long> (waiting) % kClockSample) == 0)
+  if (!due && (waiting % kClockSample) == 0)
     {
       due = period_over ();
     }
-  if (due && try_lock_pass ())
-    {
-      run_pass_locked ();
-      unlock_pass ();
-    }
+  if (due)
+    run_automatic_pass ();
 }
 
 bool
@@ -1005,17 +1064,31 @@ reclaim_or_retire (node_t *node) LUMEX_NOEXCEPT
 void
 clean_up () LUMEX_NOEXCEPT
 {
-  if (t_in_pass)
+  if (t_pass != nullptr)
     {
       return;
     }
   unsigned spins = 0;
-  while (!try_lock_pass ())
+  while (g_domain.cleanup_lock.exchange (1, std::memory_order_acquire) != 0)
+    backoff (spins);
+  for (;;)
     {
-      backoff (spins);
+      std::size_t expected = 0;
+      if (!g_domain.activity.compare_exchange_strong (
+              expected, 1, std::memory_order_acq_rel))
+        {
+          if (spins == 0)
+            LUMEX_HAZARD_POINTER_TEST_POINT (cleanup_waiting);
+          backoff (spins);
+          continue;
+        }
+      run_pass ();
+      expected = 1;
+      if (g_domain.activity.compare_exchange_strong (
+              expected, 0, std::memory_order_acq_rel))
+        break;
     }
-  run_pass_locked ();
-  unlock_pass ();
+  g_domain.cleanup_lock.store (0, std::memory_order_release);
 }
 
 statistics_t

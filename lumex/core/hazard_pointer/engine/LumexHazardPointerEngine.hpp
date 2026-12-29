@@ -185,6 +185,8 @@ enum test_point_id_t
   reader_fenced = 6,
   /// The reader has synchronized on the private record before validation.
   reader_linked = 12,
+  /// A cleanup attempt found an automatic pass in progress.
+  cleanup_waiting = 13,
   /// A pop of the pool of free slots holds the pool's lock and is about to
   /// read the link of the slot on top.
   pool_popping = 7,
