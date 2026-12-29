@@ -1141,6 +1141,72 @@ TEST_F (LumexFilesystemTest, Filesystem_GetExePath_ReturnsValidPath)
       lumex::core::filesystem::fs::lumex_filesystem::exists (exe_path));
 }
 
+#if defined(_WIN32)
+TEST_F (LumexFilesystemTest,
+        GivenDeepExecutable_WhenGetExePath_ThenTheWholeNameIsReturned)
+{
+  // Use the system directly to set up the test, including on hosts that
+  // enforce MAX_PATH for ordinary drive paths.
+  std::wstring self (32768, L'\0');
+  DWORD const length = GetModuleFileNameW (nullptr, &self[0],
+                                           static_cast<DWORD> (self.size ()));
+  ASSERT_GT (length, 0U);
+  ASSERT_LT (length, self.size ());
+  self.resize (length);
+  std::wstring base = lumex_filesystem::canonical (test_dir).wstring ();
+  ASSERT_FALSE (base.empty ());
+  if (base.compare (0, 4, L"\\\\?\\") != 0)
+    base = base.compare (0, 2, L"\\\\") == 0
+               ? L"\\\\?\\UNC\\" + base.substr (2)
+               : L"\\\\?\\" + base;
+  std::wstring const copy = base + L"\\" + std::wstring (200, L'x')
+                            + L"_\u043f\u0443\u0442\u044c.exe";
+  ASSERT_GT (copy.size (), static_cast<std::size_t> (MAX_PATH));
+  std::wstring command
+      = L"probe.exe --gtest_filter=LumexFilesystemExeTest."
+        L"DISABLED_CheckDeepExecutable --gtest_also_run_disabled_tests";
+  // Keep adjacent DLLs accessible in a shared build.
+  std::wstring const directory = self.substr (0, self.find_last_of (L"\\/"));
+  STARTUPINFOW startup = {};
+  startup.cb = sizeof (startup);
+  PROCESS_INFORMATION process = {};
+  ASSERT_NE (CopyFileW (self.c_str (), copy.c_str (), TRUE), FALSE)
+      << GetLastError ();
+  BOOL const started = CreateProcessW (
+      copy.c_str (), &command[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+      nullptr, directory.c_str (), &startup, &process);
+  EXPECT_NE (started, FALSE) << GetLastError ();
+  if (started)
+    {
+      CloseHandle (process.hThread);
+      DWORD const wait = WaitForSingleObject (process.hProcess, 30000);
+      EXPECT_EQ (wait, WAIT_OBJECT_0);
+      if (wait != WAIT_OBJECT_0)
+        {
+          TerminateProcess (process.hProcess, 1);
+          WaitForSingleObject (process.hProcess, 5000);
+        }
+      DWORD result = 1;
+      EXPECT_NE (GetExitCodeProcess (process.hProcess, &result), FALSE);
+      EXPECT_EQ (result, 0U);
+      CloseHandle (process.hProcess);
+    }
+  EXPECT_NE (DeleteFileW (copy.c_str ()), FALSE) << GetLastError ();
+}
+
+// Only the copied binary runs this case. Compare every UTF-16 code unit.
+TEST (LumexFilesystemExeTest, DISABLED_CheckDeepExecutable)
+{
+  std::wstring expected (32768, L'\0');
+  DWORD const length = GetModuleFileNameW (
+      nullptr, &expected[0], static_cast<DWORD> (expected.size ()));
+  ASSERT_GT (length, static_cast<DWORD> (MAX_PATH));
+  ASSERT_LT (length, expected.size ());
+  expected.resize (length);
+  EXPECT_EQ (lumex_filesystem::get_exe_path ().wstring (), expected);
+}
+#endif
+
 TEST_F (LumexFilesystemTest, Filesystem_IsReadable_ReturnsCorrectStatus)
 {
   create_test_file (test_dir
