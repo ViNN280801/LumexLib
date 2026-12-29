@@ -107,6 +107,59 @@ TEST (LumexTransportMatrix, ThreadedDriver_DrainsRepliesBeforeTimeout)
   EXPECT_EQ (clock.now (), start);
 }
 
+TEST (LumexTransportMatrix, ThreadedDriver_StopsBetweenFractionalExpiries)
+{
+  using us = std::chrono::microseconds;
+  std::atomic<bool> first (false);
+  std::atomic<bool> second (false);
+  mx::driver_t driver (true);
+  mx::tr::testing::virtual_clock clock;
+  auto const start = clock.now ();
+  auto early = clock.source ().make_timer (driver.executor ());
+  auto late = clock.source ().make_timer (driver.executor ());
+  early.async_wait_until (start + us (500), [&first] (std::error_code error)
+                            { first.store (!error); });
+  late.async_wait_until (start + us (1250), [&second] (std::error_code error)
+                           { second.store (!error); });
+  auto const done = [&second] () { return second.load (); };
+
+  // Rounding the remaining 500 microseconds up would fire both waits.
+  EXPECT_FALSE (driver.run_until (clock, done, mx::ms (1)));
+  EXPECT_TRUE (first.load ());
+  EXPECT_FALSE (second.load ());
+  EXPECT_EQ (clock.now (), start + mx::ms (1));
+  EXPECT_EQ (clock.pending (), 1u);
+  EXPECT_EQ (clock.next_expiry (), start + us (1250));
+  EXPECT_TRUE (driver.run_until (clock, done, mx::ms (1)));
+  EXPECT_EQ (clock.now (), start + us (1250));
+  EXPECT_EQ (clock.pending (), 0u);
+}
+
+TEST (LumexTransportMatrix, ThreadedDriver_SaturatesAtClockMaximum)
+{
+  std::atomic<bool> fired (false);
+  mx::driver_t driver (true);
+  auto const end = mx::tr::timing::time_point_t::max ();
+  auto const start = end - std::chrono::microseconds (500);
+  mx::tr::testing::virtual_clock clock (start);
+  auto const never = [] () { return false; };
+  EXPECT_FALSE (driver.run_until (clock, never, mx::ms (-1)));
+  EXPECT_EQ (clock.now (), start);
+  EXPECT_FALSE (driver.run_until (clock, never, mx::ms (1)));
+  EXPECT_EQ (clock.now (), end);
+  EXPECT_EQ (clock.pending (), 0u);
+
+  // At the maximum, a due wait and an empty queue have the same next_expiry.
+  auto timer = clock.source ().make_timer (driver.executor ());
+  timer.async_wait_until (end, [&fired] (std::error_code error)
+                            { fired.store (!error); });
+  EXPECT_TRUE (driver.run_until (
+      clock, [&fired] () { return fired.load (); }, mx::ms (0)));
+  EXPECT_EQ (clock.pending (), 0u);
+  EXPECT_FALSE (driver.run_until (clock, never, mx::ms (0)));
+  EXPECT_EQ (clock.now (), end);
+}
+
 TEST (LumexTransportMatrix, Matrix_EveryCellIsNamedByLettersOnce)
 {
   std::vector<std::string> names = mx::registered_cells ();
