@@ -69,6 +69,16 @@ TEST (LumexLoggerNaming, GetInstanceReturnsTheSameSingletonAcrossCalls)
   EXPECT_EQ (std::addressof (first), std::addressof (second));
 }
 
+TEST (LumexLoggerConfigTest, DefaultConstantsHaveAddressableStorage)
+{
+  // Force a reference to the library definitions even in optimized builds.
+  auto *volatile buffer = std::addressof (logger_config_t::kBufferSize);
+  auto *volatile frames
+      = std::addressof (logger_config_t::kMaxStackTraceFrames);
+  EXPECT_EQ (*buffer, 100u);
+  EXPECT_EQ (*frames, 16);
+}
+
 // --- LogLevel --------------------------------------------------------------
 
 TEST (LogLevelTest, LevelsAreOrderedFromTraceToFatal)
