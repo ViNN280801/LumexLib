@@ -235,12 +235,13 @@ TEST (LumexTcpStreamTest,
   asio::io_context context;
   tr::stream::byte_stream stream = tr::net::make_tcp_stream (
       context.get_executor (), loopback_tcp (5000));
-  stream.async_open ([&] (std::error_code error)
-                       {
-                         ++calls;
-                         result = error;
-                         closes = stream.impl ()->connection_epoch ();
-                       });
+  stream.async_open (
+      [&] (std::error_code error)
+        {
+          ++calls;
+          result = error;
+          closes = stream.impl ()->connection_epoch ();
+        });
 
   // Run only the posted open. The resolver worker queues its result on
   // this context, so close takes the strand before even a ready result
