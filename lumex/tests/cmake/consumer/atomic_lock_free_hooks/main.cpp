@@ -13,6 +13,7 @@
 // noexcept operation calls std::terminate.
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -237,9 +238,13 @@ namespace
 {
 using atom_t = sp::atomic_shared_ptr_lock_free<int>;
 
+std::atomic<bool> g_pool_wait (false);
+
 void
 hazard_handler (int id)
 {
+  if (id == engine::pool_waiting)
+    g_pool_wait.store (true);
   stall_here (id);
 }
 
@@ -247,6 +252,63 @@ std::shared_ptr<int>
 value (int v)
 {
   return std::make_shared<int> (v);
+}
+
+bool
+observed (std::atomic<bool> const &event)
+{
+  auto const deadline
+      = std::chrono::steady_clock::now () + std::chrono::seconds (30);
+  while (!event.load () && std::chrono::steady_clock::now () < deadline)
+    std::this_thread::yield ();
+  return event.load ();
+}
+
+// Warming a fresh thread leaves one cached record. The snapshot takes
+// that record, so a load in the visitor must reach the pool again.
+void
+check_nested_load_can_wait_for_a_pool_pop ()
+{
+  atom_t atom (value (11));
+  std::atomic<bool> warm (false);
+  std::atomic<bool> start (false);
+  std::atomic<bool> inside (false);
+  std::atomic<bool> returned (false);
+  int result = 0;
+  std::thread reader (
+      [&]
+        {
+          result = *atom.load ();
+          warm.store (true);
+          while (!start.load ())
+            std::this_thread::yield ();
+          result += atom.snapshot (
+              [&] (std::shared_ptr<int> const &outer)
+                {
+                  inside.store (true);
+                  return *outer + *atom.load ();
+                });
+          returned.store (true);
+        });
+  CHECK (observed (warm));
+  arm (engine::pool_popping);
+  std::thread popper (
+      []
+        {
+          t_stalls = true;
+          hp::hazard_pointer const held = hp::make_hazard_pointer ();
+        });
+  CHECK (observed (g_arrived));
+  g_pool_wait.store (false);
+  start.store (true);
+  CHECK (observed (g_pool_wait));
+  CHECK (inside.load ());
+  CHECK (!returned.load ());
+  release ();
+  reader.join ();
+  popper.join ();
+  CHECK (returned.load ());
+  CHECK (result == 33);
 }
 
 // A compare-exchange found the value equivalent and is about to swap. Other
@@ -389,6 +451,7 @@ main ()
   check_cas_does_not_succeed_on_a_recycled_box ();
   check_a_load_copies_from_a_live_box ();
   check_a_stalled_announcement_keeps_the_box ();
+  check_nested_load_can_wait_for_a_pool_pop ();
   check_immediate_policy_destroys_inside_the_call ();
   if (g_failures != 0)
     {

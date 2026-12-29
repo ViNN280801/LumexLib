@@ -115,6 +115,60 @@ struct burst_t : hp::hazard_pointer_obj_base<burst_t>
   }
 };
 
+// Retain the storage until after cleanup. A repeated invocation can then
+// be counted without relying on a double free to reveal the error.
+struct tree_node_t;
+
+struct depth_t
+{
+  std::size_t depth = 0;
+  std::size_t peak = 0;
+};
+
+struct visit_tree_t
+{
+  depth_t *trace;
+
+  void operator() (tree_node_t *node) const;
+};
+
+struct tree_node_t : hp::hazard_pointer_obj_base<tree_node_t, visit_tree_t>
+{
+  std::size_t calls = 0;
+  tree_node_t *children = nullptr;
+  std::size_t count = 0;
+};
+
+void
+visit_tree_t::operator() (tree_node_t *node) const
+{
+  if (++node->calls != 1)
+    return;
+  if (++trace->depth > trace->peak)
+    trace->peak = trace->depth;
+  // Stop expanding at the first unexpected nesting, even on a tiny stack.
+  if (trace->depth == 1)
+    for (std::size_t i = 0; i < node->count; ++i)
+      node->children[i].retire (*this);
+  --trace->depth;
+}
+
+void
+check_tree (std::vector<tree_node_t> &tree)
+{
+  depth_t trace;
+  auto const before = engine::statistics ();
+  tree.front ().retire (visit_tree_t{ &trace });
+  hp::clean_up ();
+  auto const after = engine::statistics ();
+  EXPECT_EQ (trace.peak, 1u);
+  EXPECT_EQ (trace.depth, 0u);
+  EXPECT_EQ (after.retired - before.retired, tree.size ());
+  EXPECT_EQ (after.reclaimed - before.reclaimed, tree.size ());
+  for (auto const &node : tree)
+    ASSERT_EQ (node.calls, 1u);
+}
+
 #if defined(__linux__)
 // A bare retire node for tests that drive the engine directly.
 struct fake_node
@@ -485,6 +539,36 @@ TEST (LumexHazardPointerEngineTest, NestedRetirementsStayBoundedInsideDeleter)
   hp::clean_up ();
   EXPECT_LE (peak, limit);
   EXPECT_EQ (static_cast<std::size_t> (counters.deleted.load ()), 4 * limit);
+}
+
+TEST (LumexHazardPointerEngineTest, WideTwoLevelTreeRunsParentsIteratively)
+{
+  hp::clean_up ();
+  std::size_t const doubled = 2 * engine::statistics ().records;
+  std::size_t const parents = doubled < 1000 ? 1000 : doubled;
+  std::vector<tree_node_t> tree (1 + 3 * parents);
+  // Seed the whole batch from one callback. The periodic timer cannot
+  // split the parents into smaller batches while they are being retired.
+  tree.front ().children = &tree[1];
+  tree.front ().count = parents;
+  for (std::size_t i = 0; i < parents; ++i)
+    {
+      tree[1 + i].children = &tree[1 + parents + 2 * i];
+      tree[1 + i].count = 2;
+    }
+  check_tree (tree);
+}
+
+TEST (LumexHazardPointerEngineTest, LongChainRunsIteratively)
+{
+  hp::clean_up ();
+  std::vector<tree_node_t> tree (50000);
+  for (std::size_t i = 1; i < tree.size (); ++i)
+    {
+      tree[i - 1].children = &tree[i];
+      tree[i - 1].count = 1;
+    }
+  check_tree (tree);
 }
 
 // --- addresses that differ only above bit 31

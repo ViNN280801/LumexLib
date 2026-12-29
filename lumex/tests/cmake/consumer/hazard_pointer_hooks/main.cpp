@@ -449,10 +449,34 @@ struct parked_node_t : hp::hazard_pointer_obj_base<parked_node_t>
   }
 };
 
+struct parked_parent_t : hp::hazard_pointer_obj_base<parked_parent_t>
+{
+  parked_node_t *child;
+  std::size_t count;
+  std::atomic<bool> &inside;
+  std::atomic<int> &deleted;
+
+  parked_parent_t (parked_node_t *first, std::size_t size,
+                   std::atomic<bool> &active, std::atomic<int> &children)
+      : child (first), count (size), inside (active), deleted (children)
+  {
+  }
+
+  ~parked_parent_t ()
+  {
+    inside.store (true);
+    child->retire ();
+    for (std::size_t i = 0; i < count; ++i)
+      (new node (deleted))->retire ();
+    hp::clean_up ();
+    inside.store (false);
+  }
+};
+
 // Suspend a threshold-triggered deleter. A concurrent cleanup must wait
 // for it, but a stream of retire calls must keep reclaiming independently.
 void
-check_a_parked_deleter_bounds_the_backlog ()
+check_a_parked_deleter_bounds_the_backlog (bool nested)
 {
   hp::clean_up ();
   auto const limit = pass_threshold ();
@@ -460,12 +484,18 @@ check_a_parked_deleter_bounds_the_backlog ()
   std::atomic<bool> resume (false);
   std::atomic<bool> completed (false);
   std::atomic<bool> returned (false);
+  std::atomic<bool> inside (false);
+  std::atomic<int> children (0);
   std::atomic<int> fillers (0);
   std::atomic<int> deleted (0);
   std::thread producer (
       [&]
         {
-          (new parked_node_t (entered, resume, completed))->retire ();
+          auto *child = new parked_node_t (entered, resume, completed);
+          if (nested)
+            (new parked_parent_t (child, limit, inside, children))->retire ();
+          else
+            child->retire ();
           for (std::size_t i = 1; i < limit; ++i)
             (new node (fillers))->retire ();
         });
@@ -474,6 +504,7 @@ check_a_parked_deleter_bounds_the_backlog ()
   while (!entered.load () && std::chrono::steady_clock::now () < deadline)
     std::this_thread::yield ();
   CHECK (entered.load ());
+  CHECK (inside.load () == nested);
   arm (engine::cleanup_waiting);
   bool finished_before_return = false;
   std::thread cleaner (
@@ -502,6 +533,8 @@ check_a_parked_deleter_bounds_the_backlog ()
   cleaner.join ();
   CHECK (finished_before_return);
   hp::clean_up ();
+  CHECK (!inside.load ());
+  CHECK (static_cast<std::size_t> (children.load ()) == (nested ? limit : 0));
   CHECK (static_cast<std::size_t> (deleted.load ()) == 4 * limit);
   CHECK (static_cast<std::size_t> (fillers.load ()) == limit - 1);
 }
@@ -538,6 +571,143 @@ check_cleanup_retries_after_an_overlapping_pass ()
   CHECK (deleted.load () == 1);
   CHECK (static_cast<std::size_t> (fillers.load ()) == limit);
   hp::clean_up ();
+}
+
+// A full generation of parents. Keep one root and two leaves across
+// separate scans, then move one protection to a later child.
+struct forest_t : hp::hazard_pointer_obj_base<forest_t>
+{
+  struct state_t
+  {
+    hp::hazard_pointer root = hp::make_hazard_pointer ();
+    hp::hazard_pointer first = hp::make_hazard_pointer ();
+    hp::hazard_pointer second = hp::make_hazard_pointer ();
+    std::size_t const width = pass_threshold ();
+    std::size_t parents = 0;
+    bool inside = false;
+    bool nested = false;
+    std::atomic<int> roots{ 0 };
+    std::atomic<int> leaves{ 0 };
+  };
+
+  struct parent_t : hp::hazard_pointer_obj_base<parent_t>
+  {
+    state_t &state;
+
+    explicit parent_t (state_t &shared) : state (shared) {}
+
+    ~parent_t ()
+    {
+      if (state.inside)
+        {
+          state.nested = true;
+          return;
+        }
+      state.inside = true;
+      ++state.parents;
+      auto *a = new node (state.leaves);
+      auto *b = new node (state.leaves);
+      if (state.parents == 1)
+        {
+          state.first.reset_protection (a);
+          state.second.reset_protection (b);
+        }
+      if (state.parents == state.width / 2 + 2)
+        {
+          CHECK (static_cast<std::size_t> (state.leaves.load ())
+                 == state.width - 2);
+          state.first.reset_protection (a);
+        }
+      a->retire ();
+      b->retire ();
+      state.inside = false;
+    }
+  };
+
+  state_t &state;
+
+  explicit forest_t (state_t &shared) : state (shared) {}
+
+  ~forest_t ()
+  {
+    // A single callback fills the pass without sampling the timer.
+    auto *held = new node (state.roots);
+    state.root.reset_protection (held);
+    held->retire ();
+    for (std::size_t i = 1; i < state.width; ++i)
+      (new parent_t (state))->retire ();
+  }
+};
+
+void
+check_branching_with_changing_protection ()
+{
+  hp::clean_up ();
+  for (int linear = 0; linear < 2; ++linear)
+    {
+      engine::set_test_linear_scan (linear != 0);
+      forest_t::state_t state;
+      auto const before = engine::statistics ();
+      (new forest_t (state))->retire ();
+      hp::clean_up ();
+      CHECK (!state.nested);
+      CHECK (state.parents == state.width - 1);
+      CHECK (state.roots.load () == 0);
+      CHECK (static_cast<std::size_t> (state.leaves.load ())
+             == 2 * state.parents - 2);
+      // Seed, parents, two child batches each with a second scan of
+      // its protected residue, and the final scan after merging.
+      CHECK (engine::statistics ().passes - before.passes == 7);
+      state.root.reset_protection ();
+      state.first.reset_protection ();
+      hp::clean_up ();
+      CHECK (state.roots.load () == 1);
+      CHECK (static_cast<std::size_t> (state.leaves.load ())
+             == 2 * state.parents - 1);
+      state.second.reset_protection ();
+      hp::clean_up ();
+      CHECK (static_cast<std::size_t> (state.leaves.load ())
+             == 2 * state.parents);
+    }
+  engine::set_test_linear_scan (false);
+}
+
+// An immediate child runs synchronously but may itself retire objects.
+// Its retirements cannot run the siblings buffered by the outer callback.
+struct immediate_child_t : hp::hazard_pointer_obj_base<immediate_child_t>
+{
+  std::atomic<int> &deleted;
+  bool parent;
+
+  immediate_child_t (std::atomic<int> &count, bool outer)
+      : deleted (count), parent (outer)
+  {
+  }
+
+  ~immediate_child_t ()
+  {
+    auto const width = pass_threshold ();
+    for (std::size_t i = 0; i < width; ++i)
+      (new node (deleted))->retire ();
+    hp::clean_up ();
+    CHECK (deleted.load () == 0);
+    if (parent)
+      {
+        CHECK ((new immediate_child_t (deleted, false))->reclaim_or_retire ());
+        CHECK (static_cast<std::size_t> (deleted.load ()) == width);
+        (new node (deleted))->retire ();
+      }
+  }
+};
+
+void
+check_immediate_child_has_its_own_list ()
+{
+  hp::clean_up ();
+  std::atomic<int> deleted (0);
+  (new immediate_child_t (deleted, true))->retire ();
+  hp::clean_up ();
+  CHECK (static_cast<std::size_t> (deleted.load ()) == 2 * pass_threshold () + 1);
 }
 
 // Grow the slot pool after the pass chose its initial limit and fill the
@@ -938,8 +1108,8 @@ check_linear_scan_agrees ()
 }
 
 #if !defined(HOOKS_UNDER_TSAN)
-// A batch that cannot get its slots has no effect: every holder stays empty
-// and the slots it had taken are back.
+// On failure the batch keeps the original protection, leaves empty
+// holders empty and gives back any slots already taken.
 void
 check_a_failed_batch_has_no_effect ()
 {
@@ -951,6 +1121,11 @@ check_a_failed_batch_has_no_effect ()
   for (int fail_at = 0; fail_at < 6; ++fail_at)
     {
       std::vector<hp::hazard_pointer> holders (wanted);
+      std::atomic<int> deleted (0);
+      holders.front () = hp::make_hazard_pointer ();
+      auto *held = new node (deleted);
+      holders.front ().reset_protection (held);
+      held->retire ();
       engine::statistics_t const before = engine::statistics ();
       bool thrown = false;
       g_fail_after.store (fail_at);
@@ -965,12 +1140,18 @@ check_a_failed_batch_has_no_effect ()
           thrown = true;
         }
       g_fail_after.store (-1);
+      // First the temporary vector, then a new block of slots.
+      if (fail_at < 2)
+        CHECK (thrown);
+      hp::clean_up ();
+      CHECK (deleted.load () == 0);
+      CHECK (!holders.front ().empty ());
       if (thrown)
         {
           failed_once = true;
-          for (hp::hazard_pointer const &holder : holders)
+          for (std::size_t i = 1; i < wanted; ++i)
             {
-              CHECK (holder.empty ());
+              CHECK (holders[i].empty ());
             }
           engine::statistics_t const after = engine::statistics ();
           // Slots taken before the failure came back (up to one cache of them
@@ -991,6 +1172,8 @@ check_a_failed_batch_has_no_effect ()
       hp::clear_hazard_pointer_batch (
           lumex::core::span::view::span<hp::hazard_pointer> (holders.data (),
                                                              holders.size ()));
+      hp::clean_up ();
+      CHECK (deleted.load () == 1);
     }
   CHECK (failed_once);
 }
@@ -1010,7 +1193,11 @@ main ()
   check_a_reader_after_the_targeted_scan_fails_validation ();
   check_a_recycled_slot_is_read_by_the_pass ();
   check_clean_up_waits_for_a_running_pass ();
-  check_a_parked_deleter_bounds_the_backlog ();
+  check_a_parked_deleter_bounds_the_backlog (false);
+  check_a_parked_deleter_bounds_the_backlog (true);
+  CHECK (pass_threshold () == 1000);
+  check_branching_with_changing_protection ();
+  check_immediate_child_has_its_own_list ();
   check_cleanup_retries_after_an_overlapping_pass ();
   check_thread_exit_evicts_the_cache ();
   check_a_pop_that_lost_to_a_push_releases_what_it_read ();
@@ -1018,6 +1205,8 @@ main ()
   check_moved_holders_protect_in_all_scans (true);
   check_protected_burst_can_grow_past_initial_limit ();
   check_record_alignment ();
+  CHECK (pass_threshold () > 1000);
+  check_branching_with_changing_protection ();
   check_linear_scan_agrees ();
 #if !defined(HOOKS_UNDER_TSAN)
   check_a_failed_batch_has_no_effect ();
