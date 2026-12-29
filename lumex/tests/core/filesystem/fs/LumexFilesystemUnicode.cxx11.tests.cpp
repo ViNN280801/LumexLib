@@ -43,6 +43,7 @@
 #include <gtest/gtest.h>
 
 #include "lumex/core/filesystem/LumexFilesystem"
+#include "lumex/core/utility/process/LumexProcess.hpp"
 #include "lumex/tests/support/LumexTestNarrowSkip.hpp"
 
 using lumex::core::filesystem::fs::lumex_filesystem;
@@ -304,7 +305,9 @@ protected:
     // which left garbled names in it that TearDown does not know).
     m_base = path (
         std::string ("lumex_fs_unicode_")
-        + ::testing::UnitTest::GetInstance ()->current_test_info ()->name ());
+        + ::testing::UnitTest::GetInstance ()->current_test_info ()->name ()
+        + "_"
+        + std::to_string (lumex::core::utility::process::get_current_pid ()));
     ASSERT_TRUE (native_create_directory (m_base)
                  || native_is_directory (m_base));
     m_created.push_back (std::make_pair (m_base, true));
@@ -403,6 +406,27 @@ protected:
     return static_cast<long long> (status.st_size);
 #endif
   }
+
+#if defined(_WIN32)
+  // Read one extra byte so an unexpected suffix cannot pass the comparison.
+  static void
+  check_native_bytes (path const &file, std::string const &expected)
+  {
+    std::string bytes (expected.size () + 1, '\0');
+    HANDLE const handle
+        = CreateFileW (file.wstring ().c_str (), GENERIC_READ, FILE_SHARE_READ,
+                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ASSERT_NE (handle, INVALID_HANDLE_VALUE) << GetLastError ();
+    DWORD count = 0;
+    BOOL const read
+        = ReadFile (handle, &bytes[0], static_cast<DWORD> (bytes.size ()),
+                    &count, nullptr);
+    EXPECT_NE (CloseHandle (handle), FALSE);
+    ASSERT_NE (read, FALSE);
+    bytes.resize (count);
+    EXPECT_EQ (bytes, expected);
+  }
+#endif
 
   // Whether the owner may not write the file.
   static bool
@@ -968,12 +992,10 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
   EXPECT_EQ (text, absolute);
 }
 
-// The streams: std::ifstream / std::ofstream opened with the narrow name go
-// through the ANSI code page on Windows, like the ...A functions.
+// File probes and replacement work even without a wide stream overload.
 TEST_F (LumexFilesystemUnicodeDiskTest,
         GivenFileWithCyrillicName_WhenReadableAndWritable_ThenBoth)
 {
-  LUMEX_TEST_SKIP_WITHOUT_NARROW_UTF8_NAMES ();
   path const file = m_base / (std::string (kPrivetUtf8) + ".txt");
   ASSERT_TRUE (native_create_file (file, "abc"));
   created (file, false);
@@ -988,7 +1010,6 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
 TEST_F (LumexFilesystemUnicodeDiskTest,
         GivenCyrillicName_WhenReplaceFileContent_ThenTheFileHasIt)
 {
-  LUMEX_TEST_SKIP_WITHOUT_NARROW_UTF8_NAMES ();
   path const file = m_base / (std::string (kPrivetUtf8) + kEmojiUtf8 + ".txt");
   created (file, false);
 
@@ -998,6 +1019,76 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
   ASSERT_TRUE (result.success ()) << "error " << result.error_code ();
   EXPECT_EQ (native_file_size (file), 5);
 }
+
+#if defined(_WIN32)
+TEST_F (LumexFilesystemUnicodeDiskTest,
+        GivenUnicodeName_WhenProbed_ThenMissingAndLockedFilesFail)
+{
+  path const file = m_base / (std::string (kPrivetUtf8) + kEmojiUtf8);
+  EXPECT_FALSE (lumex_filesystem::is_writable (file));
+  EXPECT_FALSE (native_exists (file));
+  ASSERT_TRUE (native_create_file (file, "keep"));
+  created (file, false);
+  HANDLE const handle
+      = CreateFileW (file.wstring ().c_str (), GENERIC_READ, 0, nullptr,
+                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  ASSERT_NE (handle, INVALID_HANDLE_VALUE);
+  EXPECT_FALSE (lumex::core::filesystem::fs::is_file_exists (file.string ()));
+  EXPECT_FALSE (lumex_filesystem::is_readable (file));
+  EXPECT_FALSE (lumex_filesystem::is_writable (file));
+  ASSERT_NE (CloseHandle (handle), FALSE);
+  ASSERT_NE (
+      SetFileAttributesW (file.wstring ().c_str (), FILE_ATTRIBUTE_READONLY),
+      FALSE);
+  EXPECT_TRUE (lumex_filesystem::is_readable (file));
+  EXPECT_FALSE (lumex_filesystem::is_writable (file));
+  check_native_bytes (file, "keep");
+}
+
+TEST_F (LumexFilesystemUnicodeDiskTest,
+        GivenUnicodeName_WhenReplacing_ThenTheWriteModeControlsLineEndings)
+{
+  using lumex::core::filesystem::fs::write_mode;
+  path const file = m_base / (std::string (kPrivetUtf8) + kEmojiUtf8);
+  created (file, false);
+  std::string const content ("a\n\0b\r\n", 6);
+  ASSERT_TRUE (lumex_filesystem::replace_file_content (file, content,
+                                                       write_mode::binary)
+                   .success ());
+  check_native_bytes (file, content);
+  ASSERT_TRUE (
+      lumex_filesystem::replace_file_content (file, content, write_mode::text)
+          .success ());
+  check_native_bytes (file, std::string ("a\r\n\0b\r\r\n", 8));
+  ASSERT_TRUE (
+      lumex_filesystem::replace_file_content (file, "", write_mode::binary)
+          .success ());
+  check_native_bytes (file, "");
+}
+
+TEST_F (LumexFilesystemUnicodeDiskTest,
+        GivenLockedUnicodeTarget_WhenReplacing_ThenOldBytesSurvive)
+{
+  using lumex::core::filesystem::fs::write_mode;
+  path const file = m_base / (std::string (kPrivetUtf8) + kEmojiUtf8);
+  path const temporary (file.string ()
+                        + lumex::core::filesystem::fs::KTEMPORARY_FILE_SUFFIX);
+  ASSERT_TRUE (native_create_file (file, "old"));
+  created (file, false);
+  created (temporary, false);
+  HANDLE const handle
+      = CreateFileW (file.wstring ().c_str (), GENERIC_READ, 0, nullptr,
+                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  ASSERT_NE (handle, INVALID_HANDLE_VALUE);
+  auto const result = lumex_filesystem::replace_file_content (
+      file, "new", write_mode::binary);
+  ASSERT_NE (CloseHandle (handle), FALSE);
+  EXPECT_FALSE (result.success ());
+  EXPECT_NE (result.error_code (), 0);
+  EXPECT_FALSE (native_exists (temporary));
+  check_native_bytes (file, "old");
+}
+#endif
 
 // open_stream gives a stream the name of a UTF-8 path: the UTF-16 name on
 // Windows, where a narrow name is read in the ANSI code page. The other
@@ -1443,7 +1534,7 @@ TEST_F (LumexFilesystemInvalidUtf8Test,
   EXPECT_FALSE (lumex_filesystem::is_readable (m_bad));
   EXPECT_FALSE (lumex_filesystem::is_writable (m_bad));
   EXPECT_FALSE (lumex_filesystem::is_accessible (m_bad));
-  // The stream is opened by the name alone: no exists () before it.
+  // The standalone file probe has no preliminary exists () check.
   EXPECT_TRUE (
       lumex::core::filesystem::fs::is_file_exists (m_plain.string ()));
   EXPECT_FALSE (lumex::core::filesystem::fs::is_file_exists (m_bad.string ()));

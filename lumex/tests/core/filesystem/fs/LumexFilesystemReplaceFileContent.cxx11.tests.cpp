@@ -5,7 +5,15 @@
 #include <iterator>
 #include <string>
 
-#if defined(__unix__) || defined(__linux__) || defined(__APPLE__)
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__unix__) || defined(__linux__) || defined(__APPLE__)
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -184,6 +192,28 @@ TEST (LumexFilesystemReplaceFileContentTest,
                                                        write_mode::binary)
                    .success ());
   EXPECT_EQ (read_bytes (file), NEW_BYTES);
+  EXPECT_FALSE (lumex_filesystem::exists (temporary_of (file)));
+}
+
+TEST (LumexFilesystemReplaceFileContentTest,
+      GivenEmbeddedNulInName_WhenReplacing_ThenOriginalBytesSurvive)
+{
+  ScratchDirectory dir;
+  lumex::path const file = dir.path () / "target.cfg";
+  write_bytes (file, OLD_BYTES);
+  lumex::path const invalid (file.string () + std::string (1, '\0') + "x");
+
+  auto const result = lumex_filesystem::replace_file_content (
+      invalid, NEW_BYTES, write_mode::binary);
+
+  EXPECT_FALSE (result.success ());
+#if defined(_WIN32)
+  EXPECT_EQ (result.error_code (), static_cast<int> (ERROR_INVALID_NAME));
+#else
+  EXPECT_EQ (result.error_code (), EINVAL);
+#endif
+  EXPECT_EQ (read_bytes (file), OLD_BYTES);
+  EXPECT_EQ (lumex_filesystem::directory_contents (dir.path ()).size (), 1U);
   EXPECT_FALSE (lumex_filesystem::exists (temporary_of (file)));
 }
 
