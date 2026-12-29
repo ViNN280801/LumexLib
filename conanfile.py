@@ -46,11 +46,10 @@ class LumexLibConan(ConanFile):
         "with_tests": False,
         "with_docs": False,
     }
-    # CMakeRoutines holds the build helpers the root CMakeLists.txt includes;
-    # 3rdparty holds the vendored nlohmann/json (settings, logger) and
-    # GoogleTest (with_tests); benchmarks/ and the examples under lumex/ are
-    # installed as sources into share/ (the install rules read them);
-    # Doxyfile.in and Scripts/Doxygen make the documentation (with_docs).
+    # Export both sets of sources so the same recipe works with or without
+    # with_tests. CMake installs only the dependencies of enabled modules.
+    # CMakeRoutines supplies the build helpers. The install rules read the
+    # benchmark and example sources. Doxygen uses Doxyfile.in and Scripts/Doxygen.
     exports_sources = (
         "CMakeLists.txt",
         "LICENSE",
@@ -59,7 +58,8 @@ class LumexLibConan(ConanFile):
         "Doxyfile.in",
         "cmake/*",
         "CMakeRoutines/*",
-        "3rdparty/*",
+        "3rdparty/library/*",
+        "3rdparty/tests/*",
         "lumex/*",
         "benchmarks/*",
         "Scripts/Doxygen/*",

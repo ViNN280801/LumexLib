@@ -1,6 +1,6 @@
 # cmake/LumexNlohmannJson.cmake
 #
-# Vendored nlohmann/json 3.12.0 single-header under 3rdparty/nlohmann/.
+# Vendored nlohmann/json 3.12.0 single-header under 3rdparty/library/nlohmann/.
 # Called when LUMEX_WITH_FIELD_REFLECTION is ON, when logger JSON config
 # is compiled, and when settings finds the header (LumexSettingsJSON).
 # Creates an in-tree INTERFACE target that is NOT exported (exporting it
@@ -14,7 +14,7 @@
 # embeds LumexLib, CMAKE_SOURCE_DIR is the parent's root. Captured at include
 # time because CMAKE_CURRENT_LIST_DIR inside a function is the caller's dir.
 get_filename_component(_LUMEX_NLOHMANN_ROOT
-    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty" ABSOLUTE)
+    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/library" ABSOLUTE)
 
 function(lumex_setup_nlohmann_json)
     set(_nlohmann_root "${_LUMEX_NLOHMANN_ROOT}")

@@ -16,7 +16,7 @@ target_link_libraries(${LUMEX_REFLECTION_NAME} INTERFACE
 )
 
 # field_reflection/ is header-only and includes <nlohmann/json.hpp>.
-# Do not put 3rdparty on this INTERFACE target: that include directory
+# Do not put 3rdparty/library on this INTERFACE target: that include directory
 # would shadow a consumer's own nlohmann/json.hpp in every translation
 # unit that links lumex::reflection. The vendored header stays private
 # to Lumex TUs that explicitly link nlohmann_json::nlohmann_json

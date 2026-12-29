@@ -1,8 +1,8 @@
 # cmake/LumexBoostContext.cmake
 #
-# Boost.Context 1.88.0 for asio::spawn, vendored under 3rdparty/boost_context
+# Boost.Context 1.88.0 for asio::spawn, vendored under 3rdparty/library/boost_context
 # (the include closure of the fiber headers, provenance:
-# 3rdparty/boost_context/VENDORED.md). lumex_setup_boost_context() creates the
+# 3rdparty/library/boost_context/VENDORED.md). lumex_setup_boost_context() creates the
 # in-tree STATIC target lumex_3rdparty_boost_context (alias
 # lumex::3rdparty_boost_context, not exported) with the backends that need no
 # assembly: Windows fibers (BOOST_USE_WINFIB) on Windows, ucontext
@@ -12,7 +12,7 @@
 # backends is an ODR violation.
 
 get_filename_component(_LUMEX_BOOST_CONTEXT_DEFAULT_DIR
-    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/boost_context" ABSOLUTE)
+    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/library/boost_context" ABSOLUTE)
 # A global property, not a variable: the setup function may be called from a
 # consumer's directory, which does not see this file's directory scope.
 set_property(GLOBAL PROPERTY LUMEX_BOOST_CONTEXT_DEFAULT_DIR "${_LUMEX_BOOST_CONTEXT_DEFAULT_DIR}")

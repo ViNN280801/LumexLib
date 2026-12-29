@@ -34,7 +34,7 @@ endif()
 # JSON settings uses the same vendored nlohmann header as logger JSON and
 # field reflection. The INTERFACE target is not exported. INI still builds
 # without it; factory then returns nullptr for JSON.
-if(EXISTS "${LumexLib_SOURCE_DIR}/3rdparty/nlohmann/json.hpp")
+if(EXISTS "${LumexLib_SOURCE_DIR}/3rdparty/library/nlohmann/json.hpp")
     lumex_setup_nlohmann_json()
     target_link_libraries(${LUMEX_SETTINGS_NAME}
         PRIVATE $<BUILD_INTERFACE:nlohmann_json::nlohmann_json>)

@@ -96,16 +96,14 @@ endforeach()
 
 # The Relacy models (optional, not part of the default run): see
 # relacy/CMakeLists.txt. They are built when LUMEX_BUILD_RELACY is ON or when
-# LUMEX_RELACY_DIR is given. Relacy itself is vendored in 3rdparty/relacy and
+# LUMEX_RELACY_DIR is given. Relacy itself is vendored in 3rdparty/tests/relacy and
 # used by default; -DLUMEX_RELACY_DIR=<path> to another checkout (a directory
 # that holds relacy/relacy.hpp) replaces it. Nothing else here depends on it.
 if(LUMEX_RELACY_DIR)
     set(_lumex_relacy_requested ON)
 else()
     set(_lumex_relacy_requested ${LUMEX_BUILD_RELACY})
-    get_filename_component(LUMEX_RELACY_DIR
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../3rdparty/relacy"
-        ABSOLUTE)
+    set(LUMEX_RELACY_DIR "${LumexLib_SOURCE_DIR}/3rdparty/tests/relacy")
 endif()
 if(_lumex_relacy_requested)
     if(EXISTS "${LUMEX_RELACY_DIR}/relacy/relacy.hpp")

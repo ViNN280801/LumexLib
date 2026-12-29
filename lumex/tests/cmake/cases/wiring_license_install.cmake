@@ -15,7 +15,7 @@ _require_license_rule("cmake/LumexModules.cmake" "-Dlicense_destination=\${_dist
 foreach(_dir bin lib)
     _require_license_rule("create_release.sh" "collect_licenses \"\${build}\" \"\${prefix_dir}\" ${_dir}")
 endforeach()
-foreach(_input LICENSE THIRD-PARTY-NOTICES.md Scripts/ReleaseTools/*)
+foreach(_input LICENSE THIRD-PARTY-NOTICES.md Scripts/ReleaseTools/* 3rdparty/library/* 3rdparty/tests/*)
     _require_license_rule("conanfile.py" "\"${_input}\"")
 endforeach()
 _require_license_rule("conanfile.py" "src=os.path.join(self.package_folder, \"share\", \"LumexLib\")")

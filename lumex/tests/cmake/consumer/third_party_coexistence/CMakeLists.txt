@@ -55,10 +55,10 @@ lumex_setup_hidapi()
 find_package(Threads REQUIRED)
 add_library(other_library SHARED
     other_library.cpp
-    "${LUMEX_SOURCE_DIR}/3rdparty/hidapi/linux/hid.c")
+    "${LUMEX_SOURCE_DIR}/3rdparty/library/hidapi/linux/hid.c")
 target_include_directories(other_library SYSTEM PRIVATE
-    "${LUMEX_SOURCE_DIR}/3rdparty/asio/include"
-    "${LUMEX_SOURCE_DIR}/3rdparty/hidapi/hidapi")
+    "${LUMEX_SOURCE_DIR}/3rdparty/library/asio/include"
+    "${LUMEX_SOURCE_DIR}/3rdparty/library/hidapi/hidapi")
 target_compile_definitions(other_library PRIVATE ASIO_STANDALONE ASIO_NO_DEPRECATED)
 target_link_libraries(other_library PRIVATE Threads::Threads PkgConfig::FIXTURE_UDEV)
 set_target_properties(other_library PROPERTIES

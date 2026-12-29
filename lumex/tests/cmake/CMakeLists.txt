@@ -69,6 +69,7 @@ lumex_add_cmake_test(require_ok_contracts_semantics)
 lumex_add_cmake_test(wiring_subdirs)
 lumex_add_cmake_test(wiring_distr)
 lumex_add_cmake_test(wiring_install_umbrellas)
+lumex_add_cmake_test(wiring_third_party_layout)
 lumex_add_cmake_test(wiring_license_install)
 lumex_add_cmake_test(license_collection)
 lumex_add_cmake_test(wiring_transport_udev_install)
@@ -411,7 +412,7 @@ lumex_add_consumer_test(consumer_third_party_asio_cxx20 third_party_asio
     -DFIXTURE_CXX_STANDARD=20)
 lumex_add_consumer_test(consumer_third_party_asio_override third_party_asio
     -DFIXTURE_CXX_STANDARD=11
-    "-DLUMEX_ASIO_DIR=${LumexLib_SOURCE_DIR}/3rdparty/asio/include")
+    "-DLUMEX_ASIO_DIR=${LumexLib_SOURCE_DIR}/3rdparty/library/asio/include")
 lumex_add_consumer_test(consumer_third_party_asio_wrong_version
     third_party_asio_wrong_version)
 lumex_test_name(_lumex_wrong_asio consumer_third_party_asio_wrong_version)

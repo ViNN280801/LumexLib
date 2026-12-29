@@ -46,7 +46,7 @@ set_target_properties(${LUMEX_PROTOCOL_NAME} PROPERTIES
 # against the consumer's own <nlohmann/json.hpp>, like applied/json: a compiled
 # library would pin one nlohmann version on every consumer, so no include
 # directory is propagated. The option only defines the macro that the header
-# requires; LumexLib's own tests link the vendored 3rdparty/nlohmann copy.
+# requires; LumexLib's own tests link the vendored 3rdparty/library/nlohmann copy.
 if(LUMEX_PROTOCOL_WITH_JSON)
     target_compile_definitions(${LUMEX_PROTOCOL_NAME} PUBLIC
         LUMEX_PROTOCOL_WITH_JSON=1)

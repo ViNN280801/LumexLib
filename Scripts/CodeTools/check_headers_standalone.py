@@ -23,7 +23,7 @@ gives them (NEEDS_THIRD_PARTY; today: applied/transport and Asio, and
 applied/transport/hid with hidapi too).
 
 Include directories are the parent of the scanned lumex/ directory (so
-`lumex/...` resolves) and its 3rdparty/ directory (`<nlohmann/json.hpp>`).
+`lumex/...` resolves) and its 3rdparty/library/ directory (`<nlohmann/json.hpp>`).
 
 Usage (from LumexLib/):
   python Scripts/CodeTools/check_headers_standalone.py                 # list
@@ -71,11 +71,11 @@ NEEDS_MACRO: Dict[str, Tuple[str, ...]] = {
 NEEDS_THIRD_PARTY: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     # The first matching prefix wins: the HID headers before the rest.
     "applied/transport/hid/": (
-        ("3rdparty/asio/include", "3rdparty/hidapi/hidapi"),
+        ("3rdparty/library/asio/include", "3rdparty/library/hidapi/hidapi"),
         ("ASIO_STANDALONE", "ASIO_NO_DEPRECATED"),
     ),
     "applied/transport/": (
-        ("3rdparty/asio/include",),
+        ("3rdparty/library/asio/include",),
         ("ASIO_STANDALONE", "ASIO_NO_DEPRECATED"),
     ),
 }
@@ -277,8 +277,9 @@ def find_problems(
     """
     headers = list(iter_public_headers(root))
     includes = [root.parent]
-    if (root.parent / "3rdparty").is_dir():
-        includes.append(root.parent / "3rdparty")
+    vendor_root = root.parent / "3rdparty" / "library"
+    if vendor_root.is_dir():
+        includes.append(vendor_root)
     with tempfile.TemporaryDirectory(prefix="lumex_headers_") as name:
         scratch = Path(name)
         options = standard_options(compiler, year, flags, scratch)

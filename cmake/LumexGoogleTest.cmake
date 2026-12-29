@@ -17,8 +17,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/LumexTestNames.cmake")
 # Resolve against this file, not CMAKE_SOURCE_DIR: LumexLib is often a
 # submodule, and CMAKE_SOURCE_DIR then points at the consuming project.
 get_filename_component(_lumex_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(LUMEX_GTEST_1_12_ROOT "${_lumex_root}/3rdparty/googletest-1.12.1")
-set(LUMEX_GTEST_1_18_ROOT "${_lumex_root}/3rdparty/googletest-1.18.0")
+set(LUMEX_GTEST_1_12_ROOT "${_lumex_root}/3rdparty/tests/googletest-1.12.1")
+set(LUMEX_GTEST_1_18_ROOT "${_lumex_root}/3rdparty/tests/googletest-1.18.0")
 
 function(lumex_add_vendored_gtest prefix source_root cxx_std)
   set(gtest_dir "${source_root}/googletest")

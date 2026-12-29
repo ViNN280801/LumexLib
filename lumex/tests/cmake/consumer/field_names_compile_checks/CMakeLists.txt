@@ -37,8 +37,8 @@ set(ENV{LC_ALL} C)
 set(ENV{LANGUAGE} C)
 
 set(_source "${CMAKE_CURRENT_SOURCE_DIR}/check.cpp")
-# LumexFieldReflection.hpp includes <nlohmann/json.hpp> from 3rdparty.
-set(_includes "${LUMEX_SOURCE_DIR};${LUMEX_SOURCE_DIR}/3rdparty")
+# LumexFieldReflection.hpp includes <nlohmann/json.hpp> from 3rdparty/library.
+set(_includes "${LUMEX_SOURCE_DIR};${LUMEX_SOURCE_DIR}/3rdparty/library")
 if(MSVC)
     set(_werror /WX /Zc:__cplusplus /permissive- /EHsc)
     set(_all_standards 14 17 20)

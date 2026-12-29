@@ -16,17 +16,17 @@
 # a developer shell: without a compiler only part 1 runs.
 
 # --- part 1: the sources ---------------------------------------------------
-file(READ "${LUMEX_SOURCE_DIR}/3rdparty/hidapi/hidapi/hidapi.h" _header_text)
+file(READ "${LUMEX_SOURCE_DIR}/3rdparty/library/hidapi/hidapi/hidapi.h" _header_text)
 if(NOT _header_text MATCHES "HID_API_VERSION_MINOR[ \t]+16")
     message(FATAL_ERROR
-        "3rdparty/hidapi is not hidapi 0.16.0: hidapi.h has no HID_API_VERSION_MINOR 16")
+        "3rdparty/library/hidapi is not hidapi 0.16.0: hidapi.h has no HID_API_VERSION_MINOR 16")
 endif()
 
-file(READ "${LUMEX_SOURCE_DIR}/3rdparty/hidapi/windows/hid.c" _hid_c_text)
+file(READ "${LUMEX_SOURCE_DIR}/3rdparty/library/hidapi/windows/hid.c" _hid_c_text)
 string(FIND "${_hid_c_text}" "#undef WIN32_LEAN_AND_MEAN" _pos_undef)
 if(_pos_undef EQUAL -1)
     message(FATAL_ERROR
-        "3rdparty/hidapi/windows/hid.c has no #undef WIN32_LEAN_AND_MEAN guard any more")
+        "3rdparty/library/hidapi/windows/hid.c has no #undef WIN32_LEAN_AND_MEAN guard any more")
 endif()
 
 file(READ "${LUMEX_SOURCE_DIR}/cmake/LumexHidapi.cmake" _hidapi_text)
@@ -55,7 +55,7 @@ if(NOT CMAKE_HOST_WIN32)
     return()
 endif()
 
-set(_hidapi_dir "${LUMEX_SOURCE_DIR}/3rdparty/hidapi")
+set(_hidapi_dir "${LUMEX_SOURCE_DIR}/3rdparty/library/hidapi")
 set(_work "${CMAKE_BINARY_DIR}/hidapi_lean_and_mean")
 file(MAKE_DIRECTORY "${_work}")
 

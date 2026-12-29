@@ -134,7 +134,7 @@ function(_lumex_hygiene_try result_var tag source standard)
     try_compile(_ok "${CMAKE_BINARY_DIR}/try_${tag}"
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/${source}"
         CMAKE_FLAGS
-            "-DINCLUDE_DIRECTORIES=${LUMEX_SOURCE_DIR};${LUMEX_SOURCE_DIR}/3rdparty"
+            "-DINCLUDE_DIRECTORIES=${LUMEX_SOURCE_DIR};${LUMEX_SOURCE_DIR}/3rdparty/library"
         COMPILE_DEFINITIONS ${_flags} ${ARGN}
         CXX_STANDARD ${standard}
         CXX_STANDARD_REQUIRED ON

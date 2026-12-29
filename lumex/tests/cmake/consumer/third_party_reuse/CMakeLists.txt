@@ -17,7 +17,7 @@ find_package(Threads REQUIRED)
 add_library(lumex_3rdparty_asio INTERFACE)
 add_library(lumex::3rdparty_asio ALIAS lumex_3rdparty_asio)
 target_include_directories(lumex_3rdparty_asio SYSTEM INTERFACE
-    "${LUMEX_SOURCE_DIR}/3rdparty/asio/include")
+    "${LUMEX_SOURCE_DIR}/3rdparty/library/asio/include")
 target_compile_definitions(lumex_3rdparty_asio INTERFACE
     ASIO_STANDALONE ASIO_NO_DEPRECATED FIXTURE_CONSUMER_OWNS_ASIO=1)
 target_link_libraries(lumex_3rdparty_asio INTERFACE Threads::Threads)

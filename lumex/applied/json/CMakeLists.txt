@@ -5,7 +5,7 @@
 # nlohmann include directory: a compiled library would pin one nlohmann
 # version (and its ABI namespace) on every consumer. Consumers put
 # nlohmann/json 3.x on their include path (or link nlohmann_json). LumexLib's
-# own tests and examples link the vendored 3rdparty/nlohmann copy.
+# own tests and examples link the vendored 3rdparty/library/nlohmann copy.
 
 set(LUMEX_JSON_NAME LumexApplied_json)
 set(EXPORT_TO LumexAppliedTargets)

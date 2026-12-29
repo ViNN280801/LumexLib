@@ -5,7 +5,7 @@
 # standalone builds find it with find_package(nlohmann_json).
 #
 # In-tree: gated by lumex/examples/CMakeLists.txt via LUMEX_BUILD_* options;
-# the vendored 3rdparty/nlohmann copy is used.
+# the vendored 3rdparty/library/nlohmann copy is used.
 
 cmake_minimum_required(VERSION 3.16)
 # A project of its own: standalone after install, a subproject in the tree.

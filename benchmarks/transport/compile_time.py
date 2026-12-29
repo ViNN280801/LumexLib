@@ -35,7 +35,7 @@ Usage:
         --compiler clang=/opt/llvm-23.1.0/bin/clang++ --repeats 3
 
 The include directories and defines the transport headers need come from
---asio-include (default: 3rdparty/asio/include of the checkout). Writes
+--asio-include (default: 3rdparty/library/asio/include of the checkout). Writes
 --out-dir/compile_time.csv (default: results/ next to this script). Standard
 library only; Linux only (fork, wait4).
 """
@@ -121,8 +121,8 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--standard", default="11")
     parser.add_argument("--asio-include",
-                        default=os.path.join(REPO, "3rdparty", "asio",
-                                             "include"))
+                        default=os.path.join(REPO, "3rdparty", "library",
+                                             "asio", "include"))
     parser.add_argument("--mode", action="append",
                         choices=[m for m, _ in MODES],
                         help="only these modes (default: all)")

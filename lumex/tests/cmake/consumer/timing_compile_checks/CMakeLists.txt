@@ -26,7 +26,7 @@ set(ENV{LC_ALL} C)
 set(ENV{LANGUAGE} C)
 
 set(_source "${CMAKE_CURRENT_SOURCE_DIR}/check.cpp")
-set(_includes "${LUMEX_SOURCE_DIR}" "${LUMEX_SOURCE_DIR}/3rdparty/asio/include")
+set(_includes "${LUMEX_SOURCE_DIR}" "${LUMEX_SOURCE_DIR}/3rdparty/library/asio/include")
 set(_defines -DASIO_STANDALONE -DASIO_NO_DEPRECATED)
 if(MSVC)
     set(_werror /WX /Zc:__cplusplus /permissive- /EHsc)

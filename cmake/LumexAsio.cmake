@@ -1,7 +1,7 @@
 # cmake/LumexAsio.cmake
 #
-# Standalone Asio 1.36.0, vendored header-only under 3rdparty/asio/include
-# (provenance: 3rdparty/asio/VENDORED.md). lumex_setup_asio() creates the
+# Standalone Asio 1.36.0, vendored header-only under 3rdparty/library/asio/include
+# (provenance: 3rdparty/library/asio/VENDORED.md). lumex_setup_asio() creates the
 # in-tree INTERFACE target lumex_3rdparty_asio (alias lumex::3rdparty_asio,
 # not exported). LUMEX_ASIO_DIR replaces the vendored include directory with
 # the consumer's own; the version must still be 1.36.0 and the configuration
@@ -20,7 +20,7 @@
 # Resolved at include time: CMAKE_CURRENT_LIST_DIR inside a function is the
 # caller's directory.
 get_filename_component(_LUMEX_ASIO_DEFAULT_DIR
-    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/asio/include" ABSOLUTE)
+    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/library/asio/include" ABSOLUTE)
 # A global property, not a variable: the setup function may be called from a
 # consumer's directory, which does not see this file's directory scope.
 set_property(GLOBAL PROPERTY LUMEX_ASIO_DEFAULT_DIR "${_LUMEX_ASIO_DEFAULT_DIR}")

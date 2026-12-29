@@ -7,7 +7,7 @@
 # The first two examples build from lumex::reflection alone. The field
 # reflection example below also needs nlohmann/json (field_reflection/ includes
 # <nlohmann/json.hpp>, and the umbrella only with LUMEX_WITH_FIELD_REFLECTION):
-# in-tree it is built under the option with the vendored 3rdparty/nlohmann
+# in-tree it is built under the option with the vendored 3rdparty/library/nlohmann
 # copy; standalone after install it needs find_package(nlohmann_json 3) to
 # succeed, and is skipped otherwise.
 

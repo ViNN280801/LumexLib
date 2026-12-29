@@ -1,7 +1,7 @@
 # cmake/LumexHidapi.cmake
 #
-# hidapi 0.16.0, vendored under 3rdparty/hidapi (provenance:
-# 3rdparty/hidapi/VENDORED.md). lumex_setup_hidapi() creates the in-tree STATIC
+# hidapi 0.16.0, vendored under 3rdparty/library/hidapi (provenance:
+# 3rdparty/library/hidapi/VENDORED.md). lumex_setup_hidapi() creates the in-tree STATIC
 # C target lumex_3rdparty_hidapi (alias lumex::3rdparty_hidapi, not exported):
 # Windows backend on Windows, IOKit on Apple systems (portable, not verified),
 # and on other systems the backend of LUMEX_HIDAPI_BACKEND: hidraw (default,
@@ -19,7 +19,7 @@
 # not. Call it from file scope of a CMakeLists.txt.
 
 get_filename_component(_LUMEX_HIDAPI_DEFAULT_DIR
-    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/hidapi" ABSOLUTE)
+    "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/library/hidapi" ABSOLUTE)
 # A global property, not a variable: the setup function may be called from a
 # consumer's directory, which does not see this file's directory scope.
 set_property(GLOBAL PROPERTY LUMEX_HIDAPI_DEFAULT_DIR "${_LUMEX_HIDAPI_DEFAULT_DIR}")

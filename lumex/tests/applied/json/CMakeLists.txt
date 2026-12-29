@@ -1,7 +1,7 @@
 # lumex/tests/applied/json/CMakeLists.txt
 #
 # lumex::json is header-only and compiles against the consumer's nlohmann;
-# the tests use the vendored 3rdparty/nlohmann copy. The tests follow the
+# the tests use the vendored 3rdparty/library/nlohmann copy. The tests follow the
 # source tree (lumex/applied/json), one directory per directory of the module:
 # diagnostics, helper, normalization, schema and validation. Each has one
 # suite per standard of the module (lumex/tests/LumexTestStandards.cmake).

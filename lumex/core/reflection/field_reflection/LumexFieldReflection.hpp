@@ -34,9 +34,10 @@
  *          is true. GCC 8.3 needs the registration even with `-std=c++2a`.
  *          An aggregate without fields needs no names. The fields are
  *          read with `get<I>`: a registered aggregate through its registered
- *          members, any other from C++14 through the automatic `get`. JSON
- *          is vendored nlohmann 3.12.0 at `3rdparty/nlohmann/json.hpp` (it
- *          needs C++11).
+ *          members, any other from C++14 through the automatic `get`. The
+ *          tests use nlohmann/json 3.12.0 from
+ *          `3rdparty/library/nlohmann/json.hpp`. Consumers provide their
+ *          own `<nlohmann/json.hpp>` (C++11 or later).
  *
  *          A field is written by this rule, the first that fits:
  *          - an optional-like field (`has_value` plus unary `*`) is omitted

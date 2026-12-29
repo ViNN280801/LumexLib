@@ -4,7 +4,7 @@
 # directory is added by ../CMakeLists.txt only when LUMEX_BUILD_RELACY is ON
 # or LUMEX_RELACY_DIR is given. Relacy (https://github.com/dvyukov/relacy,
 # Dmitry Vyukov's race detector for the C++11 memory model; header-only) is
-# vendored in 3rdparty/relacy and used by default; LUMEX_RELACY_DIR names
+# vendored in 3rdparty/tests/relacy and used by default; LUMEX_RELACY_DIR names
 # another checkout instead. With both unset the default build and the default
 # test run do not change.
 #

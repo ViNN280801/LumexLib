@@ -134,7 +134,7 @@ set(_includes "${LUMEX_SOURCE_DIR}")
 # The reader of the reply kinds (case 38, 39) and the features of a table (case
 # 47) include the dialogue types, which include Asio (headers only, no
 # library).
-set(_asio_include "${LUMEX_SOURCE_DIR}/3rdparty/asio/include")
+set(_asio_include "${LUMEX_SOURCE_DIR}/3rdparty/library/asio/include")
 if(MSVC)
     set(_werror /WX /Zc:__cplusplus /permissive- /EHsc /DASIO_STANDALONE
         /DASIO_NO_DEPRECATED "/I${_asio_include}")

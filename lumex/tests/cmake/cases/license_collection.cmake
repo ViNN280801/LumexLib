@@ -22,7 +22,7 @@ function(_run_license_case error)
 endfunction()
 
 set(LumexLib_SOURCE_DIR "${LUMEX_SOURCE_DIR}")
-set(_vendor "${LUMEX_SOURCE_DIR}/3rdparty")
+set(_vendor "${LUMEX_SOURCE_DIR}/3rdparty/library")
 set(_license_asio "${_vendor}/asio/LICENSE_1_0.txt")
 set(_license_boost_context "${_vendor}/boost_context/LICENSE_1_0.txt")
 set(_license_hidapi "${_vendor}/hidapi/LICENSE-bsd.txt")

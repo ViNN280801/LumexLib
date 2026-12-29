@@ -126,7 +126,7 @@ set(LUMEX_DOCUMENTATION_PREBUILT_DIR "" CACHE PATH
     "A finished documentation tree (html/ below it) installed into share/doc instead of generating one")
 option(LUMEX_BUILD_EXAMPLES "Build the examples for the LumexLib (also implied by LUMEX_BUILD_TESTS)" OFF)
 option(LUMEX_BUILD_TESTS "Build the tests for LumexCore (also compiles and runs lumex/examples)" OFF)
-option(LUMEX_BUILD_RELACY "Build the Relacy memory-order models of the split-count engine (needs LUMEX_BUILD_TESTS; uses 3rdparty/relacy, or LUMEX_RELACY_DIR when it is given)" OFF)
+option(LUMEX_BUILD_RELACY "Build the Relacy memory-order models of the split-count engine (needs LUMEX_BUILD_TESTS; uses 3rdparty/tests/relacy, or LUMEX_RELACY_DIR when it is given)" OFF)
 option(LUMEX_BUILD_BENCHMARKS "Build the benchmarks under benchmarks/ (Release builds only make sense)" OFF)
 option(LUMEX_BUILD_FUZZERS "Build the libFuzzer targets under lumex/tests/fuzz (Clang only, needs LUMEX_BUILD_TESTS; CTest label fuzz: a short bounded run per target, not in the default run)" OFF)
 option(LUMEX_BUILD_SOAK_TESTS "Register the long soak and ThreadSanitizer runs (CTest labels soak and tsan: core/hazard_pointer and the concurrency tests of core/atomic; not in the default run; needs LUMEX_BUILD_TESTS; the soak registration of the atomic tests needs CMake 3.22 or later; LUMEX_TEST_SOAK_SECONDS sets their length)" OFF)
@@ -241,18 +241,18 @@ set_property(CACHE LUMEX_BUILD_INFO_FORMAT PROPERTY STRINGS txt json yaml ini)
 # THIRD-PARTY CODE OF THE TRANSPORT LAYER (cmake/LumexAsio.cmake,
 # cmake/LumexBoostContext.cmake, cmake/LumexHidapi.cmake)
 # ==============================================================================
-# Vendored under 3rdparty/ (Asio 1.36.0, Boost.Context 1.88.0, hidapi 0.16.0).
+# Vendored under 3rdparty/library/ (Asio 1.36.0, Boost.Context 1.88.0, hidapi 0.16.0).
 # An empty directory option means the vendored copy. A consumer that already
 # ships one of these libraries points the option at its own source tree, which
 # must have the same version (checked at configure time): a process that loads
 # another library holds a second copy of Asio and hidapi, and both copies
 # must be identical. The vendored targets build with every warning off.
 set(LUMEX_ASIO_DIR "" CACHE PATH
-    "Asio include directory (the one that contains asio.hpp); empty = 3rdparty/asio/include")
+    "Asio include directory (the one that contains asio.hpp); empty = 3rdparty/library/asio/include")
 set(LUMEX_BOOST_CONTEXT_DIR "" CACHE PATH
-    "Boost source root with boost/context and libs/context/src; empty = 3rdparty/boost_context")
+    "Boost source root with boost/context and libs/context/src; empty = 3rdparty/library/boost_context")
 set(LUMEX_HIDAPI_DIR "" CACHE PATH
-    "hidapi source root (hidapi/hidapi.h, windows/, linux/, libusb/, mac/); empty = 3rdparty/hidapi")
+    "hidapi source root (hidapi/hidapi.h, windows/, linux/, libusb/, mac/); empty = 3rdparty/library/hidapi")
 set(LUMEX_HIDAPI_BACKEND "hidraw" CACHE STRING
     "hidapi backend on Linux and other non-Windows, non-Apple systems: hidraw (needs libudev) or libusb (needs libusb-1.0)")
 set_property(CACHE LUMEX_HIDAPI_BACKEND PROPERTY STRINGS hidraw libusb)

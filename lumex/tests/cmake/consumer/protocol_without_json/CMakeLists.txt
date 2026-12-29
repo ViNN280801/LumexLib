@@ -43,7 +43,7 @@ set_target_properties(protocol_without_json_consumer PROPERTIES
 set(ENV{LC_ALL} C)
 set(ENV{LANGUAGE} C)
 set(_source "${CMAKE_CURRENT_SOURCE_DIR}/json_header.cpp")
-set(_includes "${LUMEX_SOURCE_DIR};${LUMEX_SOURCE_DIR}/3rdparty")
+set(_includes "${LUMEX_SOURCE_DIR};${LUMEX_SOURCE_DIR}/3rdparty/library")
 if(MSVC)
     set(_flags /Zc:__cplusplus /permissive- /EHsc)
 else()
