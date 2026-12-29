@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -417,6 +418,169 @@ check_clean_up_waits_for_a_running_pass ()
   CHECK (deleted.load () == 1);
 }
 
+std::size_t
+pass_threshold ()
+{
+  std::size_t const doubled = 2 * engine::statistics ().records;
+  return doubled < 1000 ? 1000 : doubled;
+}
+
+struct parked_node_t : hp::hazard_pointer_obj_base<parked_node_t>
+{
+  std::atomic<bool> &entered;
+  std::atomic<bool> &resume;
+  std::atomic<bool> &completed;
+
+  parked_node_t (std::atomic<bool> &start, std::atomic<bool> &go,
+                 std::atomic<bool> &finish)
+      : entered (start), resume (go), completed (finish)
+  {
+  }
+
+  ~parked_node_t ()
+  {
+    entered.store (true);
+    // Rescue a broken engine that waits for us in another retire call.
+    auto const deadline = std::chrono::steady_clock::now ()
+                          + std::chrono::seconds (30);
+    while (!resume.load () && std::chrono::steady_clock::now () < deadline)
+      std::this_thread::yield ();
+    completed.store (true);
+  }
+};
+
+// Suspend a threshold-triggered deleter. A concurrent cleanup must wait
+// for it, but a stream of retire calls must keep reclaiming independently.
+void
+check_a_parked_deleter_bounds_the_backlog ()
+{
+  hp::clean_up ();
+  auto const limit = pass_threshold ();
+  std::atomic<bool> entered (false);
+  std::atomic<bool> resume (false);
+  std::atomic<bool> completed (false);
+  std::atomic<bool> returned (false);
+  std::atomic<int> fillers (0);
+  std::atomic<int> deleted (0);
+  std::thread producer (
+      [&]
+        {
+          (new parked_node_t (entered, resume, completed))->retire ();
+          for (std::size_t i = 1; i < limit; ++i)
+            (new node (fillers))->retire ();
+        });
+  auto const deadline = std::chrono::steady_clock::now ()
+                        + std::chrono::seconds (30);
+  while (!entered.load () && std::chrono::steady_clock::now () < deadline)
+    std::this_thread::yield ();
+  CHECK (entered.load ());
+  arm (engine::cleanup_waiting);
+  bool finished_before_return = false;
+  std::thread cleaner (
+      [&]
+        {
+          t_stalls = true;
+          hp::clean_up ();
+          finished_before_return = completed.load ();
+          returned.store (true);
+        });
+  while (!g_arrived.load () && !returned.load ()
+         && std::chrono::steady_clock::now () < deadline)
+    std::this_thread::yield ();
+  CHECK (g_arrived.load ());
+  release ();
+  for (std::size_t i = 1; i <= 4 * limit; ++i)
+    {
+      (new node (deleted))->retire ();
+      if (i % limit == 0)
+        CHECK (i - static_cast<std::size_t> (deleted.load ()) < limit);
+    }
+  CHECK (!completed.load ());
+  CHECK (!returned.load ());
+  resume.store (true);
+  producer.join ();
+  cleaner.join ();
+  CHECK (finished_before_return);
+  hp::clean_up ();
+  CHECK (static_cast<std::size_t> (deleted.load ()) == 4 * limit);
+  CHECK (static_cast<std::size_t> (fillers.load ()) == limit - 1);
+}
+
+// An automatic pass starts and finishes inside a cleanup attempt. The
+// attempt has already observed a protection. Releasing it before the
+// overlapping pass forces the retry to produce a different result.
+void
+check_cleanup_retries_after_an_overlapping_pass ()
+{
+  hp::clean_up ();
+  std::atomic<int> deleted (0);
+  std::atomic<int> fillers (0);
+  hp::hazard_pointer holder = hp::make_hazard_pointer ();
+  node *const held = new node (deleted);
+  holder.reset_protection (held);
+  held->retire ();
+  arm (engine::pass_scanned);
+  std::thread cleaner (
+      []
+        {
+          t_stalls = true;
+          hp::clean_up ();
+        });
+  wait_until_arrived ();
+  holder.reset_protection ();
+  auto const limit = pass_threshold ();
+  for (std::size_t i = 0; i < limit; ++i)
+    (new node (fillers))->retire ();
+  CHECK (fillers.load () > 0);
+  CHECK (deleted.load () == 0);
+  release ();
+  cleaner.join ();
+  CHECK (deleted.load () == 1);
+  CHECK (static_cast<std::size_t> (fillers.load ()) == limit);
+  hp::clean_up ();
+}
+
+// Grow the slot pool after the pass chose its initial limit and fill the
+// local list with protected candidates. The callback releases them before
+// it returns, so the enclosing cleanup must finish reclaiming them.
+struct protected_burst_t : hp::hazard_pointer_obj_base<protected_burst_t>
+{
+  std::atomic<int> &deleted;
+  std::size_t const count;
+
+  protected_burst_t (std::atomic<int> &counter, std::size_t size)
+      : deleted (counter), count (size)
+  {
+  }
+
+  ~protected_burst_t ()
+  {
+    std::vector<hp::hazard_pointer> holders;
+    for (std::size_t i = 0; i < count; ++i)
+      {
+        holders.push_back (hp::make_hazard_pointer ());
+        auto *child = new node (deleted);
+        holders.back ().reset_protection (child);
+        child->retire ();
+      }
+    hp::clean_up ();
+    CHECK (deleted.load () == 0);
+  }
+};
+
+void
+check_protected_burst_can_grow_past_initial_limit ()
+{
+  hp::clean_up ();
+  std::atomic<int> deleted (0);
+  auto const count = pass_threshold () + 1;
+  engine::set_test_linear_scan (true);
+  (new protected_burst_t (deleted, count))->retire ();
+  hp::clean_up ();
+  engine::set_test_linear_scan (false);
+  CHECK (static_cast<std::size_t> (deleted.load ()) == count);
+}
+
 // A thread that used the engine gives its cache back when it exits: one
 // eviction per thread.
 void
@@ -697,9 +861,10 @@ check_sparse_scans ()
   auto const active = stats.records - stats.pooled_records;
   CHECK (active != 0);
   std::atomic<int> deleted (0);
-  for (int mode = 0; mode < 3; ++mode)
+  for (int mode = 0; mode < 5; ++mode)
     {
-      int const batch = mode == 2 ? 16 : 1;
+      int const batch = mode < 2 ? 1 : (mode == 4 ? 8 : 16);
+      engine::set_test_linear_scan (mode == 3);
       for (int i = 0; i < batch; ++i)
         {
           (new node (deleted))->retire ();
@@ -733,7 +898,7 @@ check_sparse_scans ()
       CHECK (reads == active);
       hp::clean_up ();
     }
-  CHECK (deleted.load () == 19);
+  CHECK (deleted.load () == 43);
 }
 
 // The pass that matches node by node gives the same answers as the set.
@@ -845,10 +1010,13 @@ main ()
   check_a_reader_after_the_targeted_scan_fails_validation ();
   check_a_recycled_slot_is_read_by_the_pass ();
   check_clean_up_waits_for_a_running_pass ();
+  check_a_parked_deleter_bounds_the_backlog ();
+  check_cleanup_retries_after_an_overlapping_pass ();
   check_thread_exit_evicts_the_cache ();
   check_a_pop_that_lost_to_a_push_releases_what_it_read ();
   check_moved_holders_protect_in_all_scans (false);
   check_moved_holders_protect_in_all_scans (true);
+  check_protected_burst_can_grow_past_initial_limit ();
   check_record_alignment ();
   check_linear_scan_agrees ();
 #if !defined(HOOKS_UNDER_TSAN)

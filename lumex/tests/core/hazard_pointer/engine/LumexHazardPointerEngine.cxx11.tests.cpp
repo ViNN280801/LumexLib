@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined(__linux__)
@@ -84,6 +85,33 @@ struct holder_mover
   {
     hp::hazard_pointer local (std::move (holder));
     EXPECT_FALSE (local.empty ());
+  }
+};
+
+// A single callback can retire many more objects than one batch holds.
+// Track the peak inside the callback, before the outer cleanup can help.
+struct burst_t : hp::hazard_pointer_obj_base<burst_t>
+{
+  counters_t &counters;
+  std::size_t const limit;
+  std::size_t &peak;
+
+  burst_t (counters_t &counts, std::size_t bound, std::size_t &maximum)
+      : counters (counts), limit (bound), peak (maximum)
+  {
+  }
+
+  ~burst_t ()
+  {
+    for (std::size_t i = 1; i <= 4 * limit; ++i)
+      {
+        (new counted_node (counters, 1))->retire ();
+        std::size_t const pending
+            = i - static_cast<std::size_t> (counters.deleted.load ());
+        if (pending > peak)
+          peak = pending;
+      }
+    hp::clean_up ();
   }
 };
 
@@ -444,6 +472,19 @@ TEST (
   (new spawn_node (&deleted, 50))->retire ();
   hp::clean_up ();
   EXPECT_EQ (deleted, 51) << "the chain of retires made by the deleters";
+}
+
+TEST (LumexHazardPointerEngineTest, NestedRetirementsStayBoundedInsideDeleter)
+{
+  hp::clean_up ();
+  counters_t counters;
+  std::size_t const doubled = 2 * engine::statistics ().records;
+  std::size_t const limit = doubled < 1000 ? 1000 : doubled;
+  std::size_t peak = 0;
+  (new burst_t (counters, limit, peak))->retire ();
+  hp::clean_up ();
+  EXPECT_LE (peak, limit);
+  EXPECT_EQ (static_cast<std::size_t> (counters.deleted.load ()), 4 * limit);
 }
 
 // --- addresses that differ only above bit 31
