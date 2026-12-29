@@ -151,7 +151,10 @@ LUMEX_CONSTEXPR bool const name_free_value_t<Owner, Probe, Row>::value;
 // platform macro or a keyword, (identifier, "specification name"): the
 // identifier names the accessor, the string is the name in the descriptions.
 #define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_0(x_) x_
-#define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_1(x_) LUMEX_PROTOCOL_PP_FIRST x_
+// Traditional MSVC needs FIRST expanded here before the name check
+// stringizes the identifier.
+#define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_1(x_)                                \
+  LUMEX_PROTOCOL_PP_EXPAND (LUMEX_PROTOCOL_PP_FIRST x_)
 #define LUMEX_PROTOCOL_DETAIL_ELEMENT_ID(x_)                                  \
   LUMEX_PROTOCOL_PP_CAT (LUMEX_PROTOCOL_DETAIL_ELEMENT_ID_,                   \
                          LUMEX_PROTOCOL_PP_IS_PAREN (x_)) (x_)
