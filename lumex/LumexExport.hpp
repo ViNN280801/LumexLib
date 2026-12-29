@@ -44,7 +44,14 @@
  * `LUMEX_HAZARD_POINTER_API`, `LUMEX_CONTRACTS_API`, `LUMEX_FRAMING_API`,
  * `LUMEX_INTERPROCESS_API`, `LUMEX_PROTOCOL_API`,
  * `LUMEX_EXTERN_C_BEGIN` and `LUMEX_EXTERN_C_END`.
- * @details `LUMEX_API` marks a class or function of a shared library: on
+ * @details On Windows, configure with `LUMEX_BUILD_SHARED_LIBS=OFF` for a
+ * static package. The CMake targets set `LUMEX_STATIC` for the libraries and
+ * their consumers. When linking the archives manually, define this macro
+ * before the first Lumex header in every translation unit. It removes the
+ * DLL attributes and preserves C linkage. Link process-wide state such as
+ * the hazard pointer engine into one binary only.
+ *
+ * `LUMEX_API` marks a class or function of a shared library: on
  * Windows it is `dllexport` while `LUMEX_EXPORTS` is defined and `dllimport`
  * otherwise, elsewhere it gives default visibility while `LUMEX_EXPORTS` is
  * defined and is empty otherwise. `LUMEX_PUBLIC_API` and `LUMEX_PUBLIC_C_API`
@@ -78,6 +85,16 @@
 #define LUMEX_EXTERN_C_END
 #endif
 
+#if defined(LUMEX_STATIC)
+#define LUMEX_API
+#define LUMEX_UTILITY_API
+#define LUMEX_HAZARD_POINTER_API
+#define LUMEX_CONTRACTS_API
+#define LUMEX_INTERPROCESS_API
+#define LUMEX_FRAMING_API
+#define LUMEX_PROTOCOL_API
+#define LUMEX_SERIAL_API
+#else
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
 #ifdef _MSC_VER // MSVC compiler
 #ifdef LUMEX_EXPORTS
@@ -220,7 +237,9 @@
 #define LUMEX_SERIAL_API
 #endif
 
-#ifdef LUMEX_IMPLEMENTATION
+#endif // !LUMEX_STATIC
+
+#if defined(LUMEX_IMPLEMENTATION) && !defined(LUMEX_STATIC)
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__)                   \
     || defined(__NT__) && defined(_MSC_VER)
 // Force C linkage for compatibility with legacy applications

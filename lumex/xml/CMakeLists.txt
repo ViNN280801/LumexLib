@@ -3,7 +3,13 @@
 set(LUMEX_XML_NAME LumexXml)
 set(EXPORT_TO LumexXmlTargets)
 
-add_library(${LUMEX_XML_NAME} SHARED
+# Keep the shared XML library on Unix. On Windows a static package
+# must use the same linkage for XML and the modules it depends on.
+set(_lumex_xml_type SHARED)
+if(WIN32 AND NOT BUILD_SHARED_LIBS)
+    set(_lumex_xml_type STATIC)
+endif()
+add_library(${LUMEX_XML_NAME} ${_lumex_xml_type}
 
     # ======= Core XML files =======
     attribute/XmlAttribute.cpp

@@ -44,7 +44,7 @@ elseif(LUMEX_LOGGER_CONFIG_FORMAT_NORMALIZED STREQUAL "JSON")
     target_compile_definitions(${LUMEX_LOGGER_NAME}
         PUBLIC LUMEX_LOGGER_CONFIG_FORMAT_JSON)
     target_link_libraries(${LUMEX_LOGGER_NAME}
-        PRIVATE nlohmann_json::nlohmann_json)
+        PRIVATE $<BUILD_INTERFACE:nlohmann_json::nlohmann_json>)
 elseif(LUMEX_LOGGER_CONFIG_FORMAT_NORMALIZED STREQUAL "YAML")
     target_compile_definitions(${LUMEX_LOGGER_NAME}
         PUBLIC LUMEX_LOGGER_CONFIG_FORMAT_YAML)

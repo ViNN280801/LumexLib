@@ -4,8 +4,9 @@
 # Called when LUMEX_WITH_FIELD_REFLECTION is ON, when logger JSON config
 # is compiled, and when settings finds the header (LumexSettingsJSON).
 # Creates an in-tree INTERFACE target that is NOT exported (exporting it
-# would require a find_dependency in the package config). Link it PRIVATE
-# from Lumex translation units. Do not attach it to a consumer-facing
+# would require a find_dependency in the package config). Use PRIVATE and
+# BUILD_INTERFACE together: static archives pass even PRIVATE dependencies
+# on to the linker. Do not attach the header to a consumer-facing
 # INTERFACE target: the include directory would override the consumer's
 # own <nlohmann/json.hpp>.
 

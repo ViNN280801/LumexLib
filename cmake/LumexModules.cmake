@@ -317,8 +317,8 @@ set(LUMEX_SHARED_LIBRARY_CANDIDATES
 # The developer corner of an installed package: for every real library of
 # LUMEX_SHARED_LIBRARY_CANDIDATES everything a developer links and debugs
 # with lands in dev/.
-#   * MSVC, cl.exe and clang-cl: the import .lib, the .exp next to it and
-#     the PDB configure_optimization_level produces for /Zi + /DEBUG.
+#   * MSVC, cl.exe and clang-cl: the static or import .lib. Only a DLL
+#     also has an .exp and a linker PDB for /Zi + /DEBUG.
 #   * GCC/Clang on ELF: the <file>.debug configure_optimization_level's
 #     linker launcher splits out of the release binary (with the
 #     .gnu_debuglink left in the binary), the ELF counterpart of the PDB.
@@ -336,11 +336,12 @@ function(lumex_install_dev_artifacts)
         if(MSVC)
             install(FILES "$<TARGET_LINKER_FILE:${_lumex_dev_target}>"
                 DESTINATION dev OPTIONAL)
-            install(FILES
-                "$<TARGET_LINKER_FILE_DIR:${_lumex_dev_target}>/$<TARGET_FILE_BASE_NAME:${_lumex_dev_target}>.exp"
-                DESTINATION dev OPTIONAL)
-            install(FILES "$<TARGET_PDB_FILE:${_lumex_dev_target}>"
-                DESTINATION dev OPTIONAL)
+            if(_lumex_dev_type STREQUAL "SHARED_LIBRARY")
+                install(FILES
+                    "$<TARGET_LINKER_FILE_DIR:${_lumex_dev_target}>/$<TARGET_FILE_BASE_NAME:${_lumex_dev_target}>.exp"
+                    "$<TARGET_PDB_FILE:${_lumex_dev_target}>"
+                    DESTINATION dev OPTIONAL)
+            endif()
         else()
             install(FILES "$<TARGET_FILE:${_lumex_dev_target}>.debug"
                 DESTINATION dev OPTIONAL)
@@ -374,7 +375,7 @@ function(lumex_configure_licenses)
         foreach(_target LumexApplied_settings LumexApplied_logger)
             if(_header AND TARGET ${_target})
                 get_target_property(_links ${_target} LINK_LIBRARIES)
-                if("nlohmann_json::nlohmann_json" IN_LIST _links)
+                if("$<BUILD_INTERFACE:nlohmann_json::nlohmann_json>" IN_LIST _links)
                     set(_license_json "${_header}")
                     get_target_property(_type ${_target} TYPE)
                     if(_type STREQUAL "SHARED_LIBRARY")

@@ -136,6 +136,11 @@ if(LUMEX_BUILD_SHARED_LIBS)
     set(BUILD_SHARED_LIBS ON)
     message(STATUS "Building as shared libraries")
 else()
+    # On Windows the package and its consumers must agree on DLL imports
+    # even when an embedding project sets BUILD_SHARED_LIBS to ON.
+    if(WIN32)
+        set(BUILD_SHARED_LIBS OFF)
+    endif()
     message(STATUS "Building as static libraries")
 endif()
 

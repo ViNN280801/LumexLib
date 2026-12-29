@@ -409,6 +409,11 @@ function(lumex_configure_target target_name)
   if(target_name MATCHES "^(LumexCore_|LumexApplied_|LumexXml$)")
     target_compile_definitions("${target_name}" PRIVATE
       LUMEX_SPAN_NO_MISMATCH_GUARD)
+    # transport is always static, even when its dependencies are DLLs.
+    # Only a static package turns off imports in LumexExport.hpp.
+    if(WIN32 AND NOT LUMEX_BUILD_SHARED_LIBS AND _type STREQUAL "STATIC_LIBRARY")
+      target_compile_definitions("${target_name}" PUBLIC LUMEX_STATIC)
+    endif()
   endif()
 
   # CMakeRoutines configure_compiler_flags adds NOMINMAX only on the MSVC

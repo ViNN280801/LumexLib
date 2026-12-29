@@ -37,7 +37,7 @@ endif()
 if(EXISTS "${LumexLib_SOURCE_DIR}/3rdparty/nlohmann/json.hpp")
     lumex_setup_nlohmann_json()
     target_link_libraries(${LUMEX_SETTINGS_NAME}
-        PRIVATE nlohmann_json::nlohmann_json)
+        PRIVATE $<BUILD_INTERFACE:nlohmann_json::nlohmann_json>)
     target_compile_definitions(${LUMEX_SETTINGS_NAME}
         PUBLIC LUMEX_SETTINGS_WITH_JSON)
 endif()

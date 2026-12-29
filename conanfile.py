@@ -36,8 +36,8 @@ class LumexLibConan(ConanFile):
         "with_tests": [True, False],
         "with_docs": [True, False],
     }
-    # Shared by default, as LUMEX_BUILD_SHARED_LIBS: LumexXml is always a
-    # shared library, and on Windows LUMEX_API imports the other modules.
+    # Shared by default, as LUMEX_BUILD_SHARED_LIBS. Windows static
+    # packages also build XML as an archive and disable DLL imports.
     # with_docs puts the Doxygen documentation into share/doc/html (it needs
     # Doxygen in the build environment).
     default_options = {
@@ -141,6 +141,12 @@ class LumexLibConan(ConanFile):
         component.set_property("cmake_target_name", "lumex::" + target)
         component.libs = libs or []
         component.requires = requires or []
+        # The vendored archives have their own linkage macros. Only a
+        # compiled Lumex module carries the Lumex header switch.
+        if (libs and not name.startswith("thirdparty_")
+                and self.settings.os == "Windows"  # type: ignore
+                and not self.options.shared):  # type: ignore
+            component.defines.append("LUMEX_STATIC")
         # As the CMake export (cmake/LumexBuild.cmake): Lumex headers test
         # __cplusplus, which MSVC reports as 199711L without this flag.
         if self.settings.compiler == "msvc":  # type: ignore
@@ -188,6 +194,10 @@ class LumexLibConan(ConanFile):
             "core_utility", "utility", ["LumexCore_utility"],
             ["core_math", "core_optional", "core_span"],
         )
+        if windows and self.settings.compiler != "msvc":  # type: ignore
+            # MinGW ignores the Windows linker pragmas in the inline
+            # debug and dump code, even for a shared utility library.
+            utility.system_libs.extend(["dbghelp", "shlwapi"])
         if not windows:
             # As CMake's Threads::Threads: the dump header uses std::thread
             # and pthread_sigmask; glibc before 2.34 keeps them in libpthread.
@@ -201,7 +211,7 @@ class LumexLibConan(ConanFile):
         # LUMEX_CONTRACTS_SEMANTIC=ENFORCE) reaches every consumer.
         contracts = self._component("core_contracts", "contracts",
                                     ["LumexCore_contracts"], ["core_utility"])
-        contracts.defines = ["LUMEX_CONTRACTS_BUILD_SEMANTIC=enforce"]
+        contracts.defines.append("LUMEX_CONTRACTS_BUILD_SEMANTIC=enforce")
         self._component("core_expected", "expected", requires=["core_utility"])
         self._component("core_unicode", "unicode", requires=["core_utility"])
         self._component(
@@ -230,7 +240,7 @@ class LumexLibConan(ConanFile):
              "core_string_view", "core_utility"],
         )
         # export_json needs the consumer's nlohmann/json, as applied_json does.
-        protocol.defines = ["LUMEX_PROTOCOL_WITH_JSON=1"]
+        protocol.defines.append("LUMEX_PROTOCOL_WITH_JSON=1")
         hazard_pointer = self._component(
             "core_hazard_pointer", "hazard_pointer",
             ["LumexCore_hazard_pointer"], ["core_utility", "core_span"],
@@ -286,10 +296,12 @@ class LumexLibConan(ConanFile):
             "applied_logging", "logging", ["LumexApplied_logging"],
             ["core_environment", "core_filesystem", "core_string", "core_time"],
         )
-        self._component(
+        hardware = self._component(
             "applied_hardware", "hardware", ["LumexApplied_hardware"],
             ["applied_logging", "core_unicode", "core_utility"],
         )
+        if windows and not self.options.shared:  # type: ignore
+            hardware.system_libs.extend(["iphlpapi", "d3d11", "dxgi"])
         self._component(
             "applied_resource_monitor", "resource_monitor",
             ["LumexApplied_resource_monitor"],
@@ -317,7 +329,7 @@ class LumexLibConan(ConanFile):
         )
         boost_context.includedirs = ["include/lumex/3rdparty/boost_context"]
         boost_context.defines = [
-            "BOOST_ALL_NO_LIB",
+            "BOOST_ALL_NO_LIB", "BOOST_CONTEXT_STATIC_LINK",
             "BOOST_USE_WINFIB" if windows else "BOOST_USE_UCONTEXT",
         ]
         # The static hidapi library of the HID transport (the package builds
@@ -344,11 +356,11 @@ class LumexLibConan(ConanFile):
              "core_protocol", "thirdparty_asio", "thirdparty_boost_context",
              "thirdparty_hidapi"],
         )
-        transport.defines = [
+        transport.defines.extend([
             "LUMEX_TRANSPORT_WITH_SPAWN=1", "LUMEX_TRANSPORT_WITH_TESTING=1",
             "LUMEX_TRANSPORT_WITH_LOGGER=1", "LUMEX_TRANSPORT_WITH_FRAMING=1",
             "LUMEX_TRANSPORT_WITH_PROTOCOL=1", "LUMEX_TRANSPORT_WITH_HID=1",
-        ]
+        ])
         if windows:
             transport.defines.append("_WIN32_WINNT=0x0A00")
         settings = self._component(
@@ -356,12 +368,12 @@ class LumexLibConan(ConanFile):
             ["core_filesystem", "applied_logging", "core_time", "xml"],
         )
         # The package is built with XML and the vendored nlohmann/json.
-        settings.defines = ["LUMEX_SETTINGS_WITH_XML", "LUMEX_SETTINGS_WITH_JSON"]
+        settings.defines.extend(["LUMEX_SETTINGS_WITH_XML", "LUMEX_SETTINGS_WITH_JSON"])
         logger = self._component(
             "applied_logger", "logger", ["LumexApplied_logger"]
         )
         # Default LUMEX_LOGGER_CONFIG_FORMAT (PLAIN_TEXT): no reader library.
-        logger.defines = ["LUMEX_LOGGER_CONFIG_FORMAT_PLAIN_TEXT"]
+        logger.defines.append("LUMEX_LOGGER_CONFIG_FORMAT_PLAIN_TEXT")
         if windows:
             logger.system_libs.append("dbghelp")
         elif linux:
