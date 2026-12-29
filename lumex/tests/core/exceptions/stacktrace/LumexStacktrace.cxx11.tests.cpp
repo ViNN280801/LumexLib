@@ -324,11 +324,22 @@ TEST (LumexStacktraceEntryTest,
   // *look* like file/line.
   if (!file.empty () || line != 0)
     {
+      SCOPED_TRACE (::testing::Message () << "source_file = '" << file
+                                          << "', source_line = " << line);
       EXPECT_FALSE (
           file.empty ());   // If line is non-zero, file should not be empty
       EXPECT_NE (line, 0U); // If file is not empty, line should not be zero
-      EXPECT_TRUE (file.find (".cpp") != std::string::npos
-                   || file.find (".h") != std::string::npos);
+      bool known_source = file.find (".cpp") != std::string::npos
+                          || file.find (".h") != std::string::npos;
+#if defined(_WIN32)
+      // An optimized clang-cl build can report a caller in gtest.cc.
+      if (file.size () > 3 && file.compare (file.size () - 3, 3, ".cc") == 0)
+        {
+          char const stem_end = file[file.size () - 4];
+          known_source = stem_end != '/' && stem_end != '\\';
+        }
+#endif
+      EXPECT_TRUE (known_source);
       EXPECT_TRUE (line > 0);
     }
   else
