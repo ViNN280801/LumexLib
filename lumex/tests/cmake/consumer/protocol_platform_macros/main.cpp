@@ -69,6 +69,11 @@ enum class phase
   running
 };
 
+// The probe must yield one token even when a bare name follows the paste.
+static_assert (LUMEX_PROTOCOL_PP_IS_PAREN (channel) == 0, "plain name");
+static_assert (LUMEX_PROTOCOL_PP_IS_PAREN ((IN_, "IN")) == 1, "escaped name");
+LUMEX_PROTOCOL_LAYOUT (input_t, (u8_<>, u8_<>), ((IN_, "IN"), channel));
+
 LUMEX_PROTOCOL_LAYOUT (reply_t, (u8_<>, u16_le_<scale<std::ratio<1, 10>>>),
                        ((IN_, "IN"), (OUT_, "OUT")));
 
@@ -166,6 +171,16 @@ check ()
     ++failures;
 
   // The field and layout code works with the macros defined too.
+  namespace field = lumex::core::protocol::field;
+  field::layout_value_t<input_t> input;
+  input.IN_ () = 7;
+  input.channel () = 9;
+  dsl::names_t const names = input_t::field_names ();
+  if (field::get<0> (input) != 7 || field::get<1> (input) != 9
+      || names.size () != 2 || std::strcmp (names[0], "IN") != 0
+      || std::strcmp (names[1], "channel") != 0)
+    ++failures;
+
   namespace layout = lumex::core::protocol::layout;
   layout::bytes_t bytes;
   if (!layout::encode_request<platform_layer, platform_layer::WRITE_OUT_t> (
