@@ -819,6 +819,14 @@ if(Python3_Interpreter_FOUND)
 else()
     message(STATUS "Skipping consumer_protocol_generate: no Python 3.8 interpreter")
 endif()
+# Evaluate each Conan component in isolation, with no installed Conan or SDK.
+if(Python3_Interpreter_FOUND)
+    lumex_test_name(_ctest_name conan_static)
+    add_test(NAME ${_ctest_name}
+        COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/conan_static.py")
+    set_tests_properties(${_ctest_name} PROPERTIES LABELS "cmake" TIMEOUT 30)
+endif()
 # A protocol table compiles after <windows.h> (Windows) or the usual POSIX
 # headers, with every platform macro they define still defined.
 lumex_add_consumer_test(consumer_protocol_platform_macros
@@ -893,6 +901,12 @@ lumex_add_consumer_test(install_header_only_without_utility
 lumex_add_consumer_test(install_string_parse install_string_parse)
 lumex_test_name(_ctest_name install_string_parse)
 set_property(TEST ${_ctest_name} APPEND PROPERTY LABELS install)
+# Install a Windows archive package and link without the build tree or JSON.
+if(WIN32)
+    lumex_add_consumer_test(install_static install_static)
+    lumex_test_name(_ctest_name install_static)
+    set_property(TEST ${_ctest_name} APPEND PROPERTY LABELS install)
+endif()
 # The layout of the package (user, 2026-11-05): the examples and the benchmarks
 # as sources under share/, per module, each directory a project of its own that
 # builds against the installed package. The header-only modules need no library
