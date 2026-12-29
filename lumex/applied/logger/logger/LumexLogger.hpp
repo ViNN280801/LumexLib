@@ -397,6 +397,18 @@ enum class FunctionNameMode : uint8_t
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wpadded"
 #endif
+// Only the logger DLL owns the storage for the two configuration constants.
+// Other DLLs also define LUMEX_EXPORTS, but must import these members.
+#if defined(_WIN32) && !defined(LUMEX_STATIC)
+#if defined(LumexApplied_logger_EXPORTS)
+#define LUMEX_LOGGER_DATA_API __declspec (dllexport)
+#else
+#define LUMEX_LOGGER_DATA_API __declspec (dllimport)
+#endif
+#else
+#define LUMEX_LOGGER_DATA_API
+#endif
+
 /**
  * @brief Logger configuration read from the enable_logs file.
  *
@@ -417,13 +429,13 @@ struct alignas (LOGGER_ALIGNMENT_LOGGER_CONFIG) logger_config_t
   // C++11 / C++14 consumer that binds them to a reference (EXPECT_EQ does)
   // would not link. An ordinary definition exists in every standard.
   /// 8 bytes
-  static std::size_t const kBufferSize
+  LUMEX_LOGGER_DATA_API static std::size_t const kBufferSize
       = 100; ///< Log buffer size (default 100 entries)
   std::size_t buffer_size
       = kBufferSize; ///< Log buffer size (default 100 entries)
 
   /// Then medium types (2-4 bytes)
-  static short const kMaxStackTraceFrames
+  LUMEX_LOGGER_DATA_API static short const kMaxStackTraceFrames
       = 16; ///< Maximum stack-trace frames (default 16)
   short stack_trace_max_frames = kMaxStackTraceFrames; ///< Maximum stack-trace
                                                        ///< frames (default 16)
@@ -481,6 +493,8 @@ struct alignas (LOGGER_ALIGNMENT_LOGGER_CONFIG) logger_config_t
   {
   }
 };
+
+#undef LUMEX_LOGGER_DATA_API
 
 /**
  * @brief Buffered log-record structure.
