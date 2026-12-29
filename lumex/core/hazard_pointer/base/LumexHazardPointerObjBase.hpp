@@ -368,8 +368,8 @@ private:
     using layout_type = detail::node_layout_t<T>;
     LUMEX_CONSTEXPR std::size_t remaining = __builtin_object_size (
         static_cast<detail::node_base *> (
-            static_cast<hazard_pointer_obj_base *> (
-                static_cast<T *> (static_cast<void *> (&layout_type::storage)))),
+            static_cast<hazard_pointer_obj_base *> (static_cast<T *> (
+                static_cast<void *> (&layout_type::storage)))),
         0);
     static_assert (remaining <= sizeof (T),
                    "The compiler must determine the retire node offset");

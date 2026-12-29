@@ -198,7 +198,8 @@ struct named_deleter_t
   void lumex_hazard_pointer_retire_node_ () = delete;
 
   template <class T>
-  void operator() (T *object) & noexcept
+  void
+  operator() (T *object) & noexcept
   {
     ++*object->calls;
     delete object;

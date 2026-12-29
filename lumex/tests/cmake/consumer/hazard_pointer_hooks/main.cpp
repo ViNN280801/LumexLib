@@ -441,8 +441,8 @@ struct parked_node_t : hp::hazard_pointer_obj_base<parked_node_t>
   {
     entered.store (true);
     // Rescue a broken engine that waits for us in another retire call.
-    auto const deadline = std::chrono::steady_clock::now ()
-                          + std::chrono::seconds (30);
+    auto const deadline
+        = std::chrono::steady_clock::now () + std::chrono::seconds (30);
     while (!resume.load () && std::chrono::steady_clock::now () < deadline)
       std::this_thread::yield ();
     completed.store (true);
@@ -469,8 +469,8 @@ check_a_parked_deleter_bounds_the_backlog ()
           for (std::size_t i = 1; i < limit; ++i)
             (new node (fillers))->retire ();
         });
-  auto const deadline = std::chrono::steady_clock::now ()
-                        + std::chrono::seconds (30);
+  auto const deadline
+      = std::chrono::steady_clock::now () + std::chrono::seconds (30);
   while (!entered.load () && std::chrono::steady_clock::now () < deadline)
     std::this_thread::yield ();
   CHECK (entered.load ());

@@ -38,7 +38,8 @@ struct assign_only_t
   assign_only_t &operator= (assign_only_t &&) noexcept = default;
 
   template <class T>
-  void operator() (T *object) & noexcept
+  void
+  operator() (T *object) & noexcept
   {
     ++*object->calls;
     delete object;
