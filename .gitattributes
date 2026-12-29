@@ -6,6 +6,7 @@
 *.h text
 *.cpp text
 *.hpp text
+lumex/core/protocol/dsl/LumexProtocolPreprocessor.hpp text eol=lf
 *.py text
 *.sh text
 *.md text
