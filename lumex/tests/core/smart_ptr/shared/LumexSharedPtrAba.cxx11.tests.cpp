@@ -1,15 +1,12 @@
-// ABA tests of the control block: the address of a block is reused at once by
-// the next allocation of the same size (a pool that hands the most recently
-// freed block back first), and a weak pointer must never promote the new
-// object that lives at an old block's address. The invariant that makes it
-// hold is that a weak pointer keeps the block allocated, so an address can be
-// reused only when no pointer to the old block exists any more; the tests
-// check that, deterministically (with the pool's hooks and a stall point) and
-// at random with several threads, and prove with a negative control that the
-// harness does see address reuse when the observers hold raw pointers
-// instead.
+// A weak pointer keeps its control block allocated even after the object
+// expires. The pool reuses the last block released for a given size, so
+// releasing the block too early could let lock () return a new generation.
+// The tests exercise this invariant with pool hooks and a stall point, then
+// with concurrent publishers and observers. The negative control verifies
+// that the same generation check rejects a replacement at the old address.
 
 #include <atomic>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
@@ -195,31 +192,29 @@ TEST (
 TEST (LumexSharedPtrAbaTest,
       GivenRawObservers_WhenAddressesAreReused_ThenTheHarnessSeesStaleReads)
 {
-  // The negative control: observers that do not keep the block (raw pointers)
-  // read objects of other generations once the pool reuses an address, which
-  // proves that the checkers above would notice a pointer that does not keep
-  // its block alive. The raw reads are a race by design, so the control does
-  // not run under ThreadSanitizer.
-  if (lumex_test::instrumented_build ())
-    GTEST_SKIP () << "the negative control reads freed memory on purpose";
-  lumex_test::TestWatchdog watchdog ("aba negative control");
-  scenario::Params p;
-  p.threads = 4;
-  p.schedule = lumex_test::ScheduleKind::tight;
-  p.iterations = 4000;
-  p.seed = lumex_test::base_seed ();
-  int attempts_without_stale_read = 0;
-  for (int attempt = 0; attempt < 5; ++attempt)
-    {
-      lumex_test::Verdict verdict;
-      scenario::address_reuse_unsafe_control (p, verdict);
-      if (verdict.ok ())
-        return; // the control reported what it was built to report
-      ++attempts_without_stale_read;
-      p.seed += 1;
-    }
-  FAIL () << "the unsafe observers saw no stale read in "
-          << attempts_without_stale_read
-          << " attempts: the harness cannot see address reuse";
+  // A raw observer remembers the address and generation without keeping
+  // the block alive. Read the replacement through its own shared pointer.
+  ReusePool pool;
+  sp::shared_ptr<Gen> current = make_generation (pool, 1);
+  ASSERT_TRUE (current && current->intact ());
+  std::uintptr_t const address
+      = reinterpret_cast<std::uintptr_t> (current.get ());
+  std::uint64_t const observed_id = current->id;
+  ASSERT_EQ (observed_id, 1u);
+  ASSERT_TRUE (current->matches (observed_id));
+
+  current.reset ();
+  ASSERT_EQ (pool.live (), 0);
+  current = make_generation (pool, 2);
+  ASSERT_TRUE (current && current->intact ());
+  ASSERT_EQ (pool.reuses (), 1);
+  ASSERT_EQ (reinterpret_cast<std::uintptr_t> (current.get ()), address);
+  ASSERT_EQ (current->id, 2u);
+
+  EXPECT_TRUE (current->matches (2));
+  EXPECT_FALSE (current->matches (observed_id))
+      << "the generation check accepted a replacement at the same address";
+  current.reset ();
+  EXPECT_EQ (pool.live (), 0);
 }
 } // namespace

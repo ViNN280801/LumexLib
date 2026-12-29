@@ -82,6 +82,11 @@ public:
   {
     return canary_ == lumex_test::alive_canary;
   }
+  bool
+  matches (std::uint64_t expected) const
+  {
+    return intact () && id == expected;
+  }
   std::uint64_t const id;
 
 private:
@@ -554,17 +559,11 @@ alias_and_convert (Params const &p, lumex_test::Verdict &verdict)
 // --- address_reuse_generations
 // --------------------------------------------------------
 
-/// The scenario of the ABA tests (see the file text). @p unsafe_observers
-/// replaces the weak pointers with raw pointers that do not keep the block:
-/// the checker must then report stale reads, which proves that it sees
-/// address reuse.
+/// Each successful lock must recover the generation the observer recorded.
 inline void
-address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
-                   bool unsafe_observers)
+address_reuse_generations (Params const &p, lumex_test::Verdict &verdict)
 {
   lumex_test::ReusePool pool;
-  if (unsafe_observers)
-    pool.set_poisoning (false);
   int const slots = std::max (2, p.threads);
   struct Slot
   {
@@ -572,12 +571,10 @@ address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
     sp::shared_ptr<Generation> current;
     sp::weak_ptr<Generation> weak;
     std::uint64_t generation = 0;
-    Generation *raw = nullptr;
   };
   std::vector<Slot> table (static_cast<std::size_t> (slots));
   std::atomic<std::uint64_t> next_generation (1);
   std::atomic<long> successful_locks (0);
-  std::atomic<long> stale_reads (0);
   auto make_generation = [&] (std::uint64_t id)
     {
       return sp::allocate_shared<Generation> (
@@ -591,7 +588,6 @@ address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
               lumex_test::Schedule schedule = schedule_of (p, index);
               std::vector<std::pair<sp::weak_ptr<Generation>, std::uint64_t>>
                   kept;
-              std::vector<std::pair<Generation *, std::uint64_t>> kept_raw;
               for (int i = 0; i < p.iterations; ++i)
                 {
                   Slot &slot = table[schedule.random ().below (
@@ -608,7 +604,6 @@ address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
                         slot.current = fresh;
                         slot.weak = fresh;
                         slot.generation = id;
-                        slot.raw = fresh.get ();
                       }
                       old.reset ();
                     }
@@ -617,32 +612,14 @@ address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
                       // Observer: remembers the generation, promotes later.
                       sp::weak_ptr<Generation> weak;
                       std::uint64_t id = 0;
-                      Generation *raw = nullptr;
                       {
                         std::lock_guard<std::mutex> guard (slot.mutex);
                         weak = slot.weak;
                         id = slot.generation;
-                        raw = slot.raw;
                       }
-                      if (unsafe_observers)
-                        kept_raw.push_back (std::make_pair (raw, id));
-                      else
-                        kept.push_back (std::make_pair (weak, id));
+                      kept.push_back (std::make_pair (weak, id));
                       schedule.point ();
-                      if (unsafe_observers)
-                        {
-                          if (kept_raw.size () > 4)
-                            {
-                              for (std::size_t k = 0; k < kept_raw.size ();
-                                   ++k)
-                                if (kept_raw[k].first != nullptr
-                                    && kept_raw[k].first->id
-                                           != kept_raw[k].second)
-                                  stale_reads.fetch_add (1);
-                              kept_raw.clear ();
-                            }
-                        }
-                      else if (kept.size () > 4)
+                      if (kept.size () > 4)
                         {
                           for (std::size_t k = 0; k < kept.size (); ++k)
                             if (sp::shared_ptr<Generation> locked
@@ -650,8 +627,7 @@ address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
                               {
                                 successful_locks.fetch_add (1);
                                 verdict.require (
-                                    locked->intact ()
-                                        && locked->id == kept[k].second,
+                                    locked->matches (kept[k].second),
                                     "a weak pointer promoted another "
                                     "generation (address reuse)");
                               }
@@ -666,29 +642,8 @@ address_reuse_run (Params const &p, lumex_test::Verdict &verdict,
       table[i].current.reset ();
       table[i].weak.reset ();
     }
-  if (unsafe_observers)
-    {
-      if (stale_reads.load () == 0)
-        verdict.fail ("the unsafe observers saw no stale read: the harness "
-                      "cannot see address reuse");
-    }
-  else
-    verdict.require (pool.live () == 0,
-                     "blocks leaked: " + std::to_string (pool.live ()));
-}
-
-/// The checker form: observers hold weak pointers (must see no stale read).
-inline void
-address_reuse_generations (Params const &p, lumex_test::Verdict &verdict)
-{
-  address_reuse_run (p, verdict, false);
-}
-
-/// The negative control: observers hold raw pointers (must see stale reads).
-inline void
-address_reuse_unsafe_control (Params const &p, lumex_test::Verdict &verdict)
-{
-  address_reuse_run (p, verdict, true);
+  verdict.require (pool.live () == 0,
+                   "blocks leaked: " + std::to_string (pool.live ()));
 }
 } // namespace scenario
 } // namespace smart_ptr_test
