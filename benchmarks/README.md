@@ -44,7 +44,7 @@ What a consumer brings, and what the benchmarks leave out when it is missing:
   with a message, on a compiler that lacks them (GCC 8.3 has no C++23).
 - `hazard_pointer`: `-DLUMEX_HAZARD_POINTER_BENCH_LIBCDS_DIR` and
   `-DLUMEX_HAZARD_POINTER_BENCH_LLVM_DIR` add the series of two other
-  implementations.
+  implementations. The [C++20 comparison with Folly](hazard_pointer/folly/README.md) builds separately from the two source checkouts.
 
 The compile time scripts (`compile_time.cpp`, `compile_time.py`) compile with
 `-I<checkout>` and, for the protocol, read the tests of the checkout, so they

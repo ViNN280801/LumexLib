@@ -190,6 +190,10 @@ Link every participant to the same shared engine, or link a static engine into a
 
 `LUMEX_HAZARD_POINTER_DEBUG_ASSERT` checks that a hazard pointer used by `protect`, `try_protect` or `reset_protection` is not empty, in builds without `NDEBUG` (or with `LUMEX_HAZARD_POINTER_DEBUG_CHECKS=1`); the reader path stays free of branches otherwise. `retire` checks in every build, with `LUMEX_ASSERT`, that the object was not retired before and that a deleter is set. The deleter must not throw.
 
+## Benchmarks
+
+The [optional comparison with Folly](../../../benchmarks/hazard_pointer/folly/README.md) builds both engines in C++20. It measures read rates, retirement latency, retained node bytes and final cleanup.
+
 ## Testing
 
 `ctest -R '^hazard_pointer\.'` runs the unit and stress tests (one suite per standard, C++11 to C++20), `ctest -R hazard_pointer` also the CMake cases and consumer fixtures:

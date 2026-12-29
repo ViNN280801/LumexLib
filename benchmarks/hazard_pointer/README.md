@@ -1,6 +1,8 @@
 # Hazard pointer benchmarks
 
-The published results predate the compiled reader fence, the acquire-release operations during validation and scanning, and concurrent reclamation passes. Remeasure the current engine before using these figures for capacity planning.
+The [separate C++20 comparison with Folly](folly/README.md) measures read throughput with and without a writer, retirement latency, retained node bytes and final cleanup. It requires a local Folly checkout.
+
+The C++17 results below predate the compiled reader fence, the acquire-release operations during validation and scanning, and concurrent reclamation passes. Remeasure the current engine before using these figures for capacity planning.
 
 What the hazard pointer module of LumexLib costs, measured with the method of `benchmarks/atomic`: every number is a ratio to a `std::atomic<std::uint64_t>` baseline (a relaxed load followed by a `compare_exchange_strong` on one shared word) measured in the same process, with the same threads and right before the series it normalizes.
 
@@ -27,7 +29,7 @@ What the hazard pointer module of LumexLib costs, measured with the method of `b
 | memory | `new` and `delete` of a small object |
 | libcds HP, libc++ pull request engine | only when the build points at a local copy (below) |
 
-Not measured: the asymmetric barrier (a later phase of the module), Folly (it does not build offline here), a `std::` series (no standard library ships `<hazard_pointer>` yet).
+This C++17 sweep omits Folly, asymmetric barriers and a `std::` hazard pointer series.
 
 ## Method
 
