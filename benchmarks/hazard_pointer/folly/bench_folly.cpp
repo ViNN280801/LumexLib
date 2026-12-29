@@ -140,6 +140,12 @@ struct result_t
   count_type operations = 0;
   count_type checksum = 0;
   count_type elapsed = 0;
+
+  bool
+  valid_checksum (bool writer) const
+  {
+    return writer ? checksum >= operations : checksum == operations;
+  }
 };
 
 template <class Engine>
@@ -152,6 +158,7 @@ read_workload (bool reuse, int readers, int writer_hz, int window_ms)
   const int participants = readers + (writer_hz != 0);
   std::barrier phase (participants,
                       [&] () noexcept { start = clock_type::now (); });
+  std::vector<result_t> warmup (participants);
   std::vector<result_t> results (participants);
   std::vector<std::thread> workers;
   count_type cleanup = 0;
@@ -172,7 +179,7 @@ read_workload (bool reuse, int readers, int writer_hz, int window_ms)
       if (index == readers)
         cleanup = drain<Engine> ();
       phase.arrive_and_wait ();
-      measured.checksum += warm.checksum;
+      warmup[index] = warm;
       results[index] = measured;
     };
 
@@ -261,6 +268,11 @@ read_workload (bool reuse, int readers, int writer_hz, int window_ms)
       total.elapsed = std::max (total.elapsed, r.elapsed);
       if (i < readers)
         {
+          require (!warmup[i].operations
+                       || warmup[i].valid_checksum (writer_hz != 0),
+                   "invalid warm-up checksum");
+          require (r.valid_checksum (writer_hz != 0),
+                   "invalid measured checksum");
           total.operations += r.operations;
           total.checksum += r.checksum;
         }
@@ -274,10 +286,18 @@ read_workload (bool reuse, int readers, int writer_hz, int window_ms)
 }
 
 // The nearest-rank definition keeps p99.9 and p99.99 on actual samples.
+constexpr std::size_t
+sample_index (std::size_t length, count_type basis_points)
+{
+  return static_cast<std::size_t> ((length * basis_points - 1) / 10000);
+}
+
+static_assert (sample_index (10000000, 9999) == 9998999);
+
 count_type
 quantile (std::vector<count_type> const &sorted, std::size_t basis_points)
 {
-  return sorted[(sorted.size () * basis_points - 1) / 10000];
+  return sorted[sample_index (sorted.size (), basis_points)];
 }
 
 template <class Engine, bool Tracked>

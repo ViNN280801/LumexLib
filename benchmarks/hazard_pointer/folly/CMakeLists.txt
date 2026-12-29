@@ -20,10 +20,16 @@ set(LUMEX_BUILD_APPLIED OFF)
 set(LUMEX_BUILD_XML OFF)
 add_subdirectory("${LUMEX_SOURCE_DIR}" lumexlib EXCLUDE_FROM_ALL)
 
-# Use local dependencies. Folly can otherwise download missing packages.
-set(FETCHCONTENT_FULLY_DISCONNECTED ON)
-set(FOLLY_BUILD_OPENSSL OFF)
-add_subdirectory("${LUMEX_HAZARD_POINTER_BENCH_FOLLY_DIR}" folly EXCLUDE_FROM_ALL)
+# Folly otherwise inherits a language mode supplied on the command line
+# and can download missing dependencies. Scope both choices to its build.
+function(add_folly_hazptr)
+    set(CMAKE_CXX_STANDARD 20)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(FETCHCONTENT_FULLY_DISCONNECTED ON)
+    set(FOLLY_BUILD_OPENSSL OFF)
+    add_subdirectory("${LUMEX_HAZARD_POINTER_BENCH_FOLLY_DIR}" folly EXCLUDE_FROM_ALL)
+endfunction()
+add_folly_hazptr()
 if(NOT TARGET folly_synchronization_hazptr)
     message(FATAL_ERROR "This comparison needs Folly's folly_synchronization_hazptr target")
 endif()

@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from run_benchmark import load_average, machine_info, percentile, read_file, read_run
+from run_benchmark import load_average, machine_info, percentile, read_file
 
 
 READS = ("protect_reset", "make_protect_destroy")
@@ -70,6 +70,15 @@ def validate_header(header):
         require("\n" not in value and "\r" not in value, f"invalid header {key}")
 
 
+def latency_sum_range(count, tail):
+    """Bound a sum given exact nearest-rank observations in ascending order."""
+    ranks = [(count * p + 9999) // 10000 for p in (5000, 9900, 9990, 9999, 10000)]
+    # Each observation bounds later samples from below and earlier ones from above.
+    lower = sum(x * (end - rank) for x, rank, end in zip(tail, ranks, ranks[1:] + [count + 1]))
+    upper = sum(x * (rank - start) for x, rank, start in zip(tail, ranks, [0] + ranks))
+    return lower, upper
+
+
 def validate_row(row, expected, header):
     """Check a sample again on import so truncated or mixed runs fail closed."""
     require(None not in row and None not in row.values(), "incomplete CSV row")
@@ -83,10 +92,17 @@ def validate_row(row, expected, header):
         fields.update(("elapsed_ns", "writes", "checksum"))
         require(data["operations"] >= 256 * readers and data["operations"] % 256 == 0,
                 "invalid reader block count")
-        require(data["elapsed_ns"] >= int(header["window_ms"]) * 1000000,
-                "incomplete read window")
-        require(data["checksum"] and bool(data["writes"]) == bool(hz),
-                "missing payload reads or wrong writer activity")
+        window = int(header["window_ms"]) * 1000000
+        require(data["elapsed_ns"] >= window, "incomplete read window")
+        if hz:
+            # The first slot is at time zero. The deadline itself is excluded.
+            period = 1000000000 // hz
+            require(1 <= data["writes"] <= 1 + (window - 1) // period,
+                    "invalid writer slot count")
+            require(data["checksum"] >= data["operations"], "missing payload reads")
+        else:
+            require(data["writes"] == data["cleanup_ns"] == 0, "unexpected writer activity")
+            require(data["checksum"] == data["operations"], "invalid read-only checksum")
     else:
         require(data["operations"] == int(header["samples"]), "wrong sample count")
         if mode.startswith("retention"):
@@ -103,6 +119,8 @@ def validate_row(row, expected, header):
                 fields.update(("clock_p50_ns", *TAILS))
                 tail = [data[key] for key in TAILS]
                 require(tail == sorted(tail) and tail[-1] > 0, "invalid latency percentiles")
+                lower, upper = latency_sum_range(data["operations"], tail)
+                require(lower <= data["elapsed_ns"] <= upper, "inconsistent latency sum")
     require(set(data) == fields, f"unexpected result fields for {mode}")
     return data
 
@@ -154,6 +172,23 @@ def write_csv(path, header, rows):
         writer = csv.DictWriter(stream, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+
+
+def read_run(path):
+    """Check keys and column names before a dictionary can overwrite duplicates."""
+    header = {}
+    with path.open(encoding="utf-8", newline="") as stream:
+        line = stream.readline()
+        while line.startswith("#"):
+            key, sep, value = line[1:].strip().partition("=")
+            key = key.strip()
+            require(sep and key and key not in header, f"invalid or repeated metadata {key}")
+            header[key] = value
+            line = stream.readline()
+        require(line and tuple(next(csv.reader([line], strict=True))) == FIELDS,
+                "unexpected CSV schema")
+        rows = list(csv.DictReader(stream, fieldnames=FIELDS, strict=True))
+    return header, rows
 
 
 def interval(values):
@@ -282,7 +317,6 @@ def main():
     args = parser.parse_args()
     if args.analyze:
         header, rows = read_run(args.analyze)
-        require(rows and tuple(rows[0]) == FIELDS, "unexpected CSV schema")
     else:
         if args.threads is None:
             args.threads = "1" if args.quick else "1,2,3"
@@ -304,5 +338,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
+    except (KeyError, OSError, ValueError, TypeError, csv.Error, subprocess.SubprocessError) as error:
         sys.exit(f"run_folly.py: {error}")
