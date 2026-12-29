@@ -192,6 +192,74 @@ struct leading_node : hp::hazard_pointer_obj_base<leading_node>, padding_t
 {
 };
 
+struct named_deleter_t
+{
+  void node () = delete;
+  void lumex_hazard_pointer_retire_node_ () = delete;
+
+  template <class T>
+  void operator() (T *object) & noexcept
+  {
+    ++*object->calls;
+    delete object;
+  }
+};
+
+struct final_named_deleter_t final : named_deleter_t
+{
+};
+
+template <class Deleter>
+struct named_node_t
+    : hp::hazard_pointer_obj_base<named_node_t<Deleter>, Deleter>
+{
+  explicit named_node_t (int &count) : calls (&count) {}
+  int *calls;
+
+private:
+  void lumex_hazard_pointer_retire_node_ () = delete;
+  void lumex_hazard_pointer_retire_node_ (int) = delete;
+};
+
+struct first_base_t
+{
+  virtual ~first_base_t () = default;
+  int padding = 0;
+};
+
+struct virtual_parent_t
+{
+  int padding = 0;
+};
+
+struct second_base_t : virtual virtual_parent_t
+{
+};
+
+struct hidden_node_t;
+
+struct indirect_base_t : hp::hazard_pointer_obj_base<hidden_node_t>
+{
+};
+
+// On the Microsoft ABI the virtual-base pointer can belong to a
+// non-leading base. The path to the hazard base itself is non-virtual.
+struct hidden_node_t final : first_base_t, second_base_t, indirect_base_t
+{
+  explicit hidden_node_t (int &count) : calls (&count) {}
+  ~hidden_node_t () override { ++*calls; }
+  int
+  value () const
+  {
+    return lumex_hazard_pointer_retire_node_;
+  }
+
+private:
+  hidden_node_t *operator& () = delete;
+  int *calls;
+  int lumex_hazard_pointer_retire_node_ = 37;
+};
+
 void
 delete_function_node (custom_deleter_node *p)
 {
@@ -324,6 +392,55 @@ TEST (LumexHazardPointerObjBaseTest,
   (new custom_deleter_node)->retire (&delete_function_node);
   hp::clean_up ();
   SUCCEED () << "no leak report is the check";
+}
+
+TEST (LumexHazardPointerObjBaseTest,
+      GivenADeleterWithNode_WhenRetiringEitherWay_ThenOnlyItsCallOperatorRuns)
+{
+  int calls = 0;
+  (new named_node_t<named_deleter_t> (calls))->retire ();
+  (new named_node_t<final_named_deleter_t> (calls))->retire ();
+  hp::clean_up ();
+  EXPECT_EQ (calls, 2);
+  EXPECT_TRUE (
+      (new named_node_t<named_deleter_t> (calls))->reclaim_or_retire ());
+  EXPECT_EQ (calls, 3);
+  EXPECT_TRUE (
+      (new named_node_t<final_named_deleter_t> (calls))->reclaim_or_retire ());
+  EXPECT_EQ (calls, 4);
+}
+
+TEST (LumexHazardPointerObjBaseTest,
+      GivenAHiddenField_WhenProtectingAnIndirectBase_ThenBothScansKeepIt)
+{
+  static_assert (is_hazard_protectable<hidden_node_t>::value,
+                 "only the path to the hazard base must be non-virtual");
+  int calls = 0;
+  hp::hazard_pointer holder = hp::make_hazard_pointer ();
+  hidden_node_t *const first = new hidden_node_t (calls);
+  ASSERT_NE (static_cast<void *> (first),
+             static_cast<void *> (static_cast<indirect_base_t *> (first)));
+  ASSERT_NE (static_cast<void *> (first),
+             static_cast<void *> (static_cast<second_base_t *> (first)));
+  std::atomic<hidden_node_t const *> source (first);
+  ASSERT_EQ (holder.protect (source), first);
+  source.store (nullptr);
+  EXPECT_FALSE (first->reclaim_or_retire ());
+  hp::clean_up ();
+  ASSERT_EQ (calls, 0);
+  EXPECT_EQ (first->value (), 37);
+  int other_calls = 0;
+  hidden_node_t *const second = new hidden_node_t (other_calls);
+  holder.reset_protection (second);
+  second->retire ();
+  hp::clean_up ();
+  EXPECT_EQ (calls, 1);
+  ASSERT_EQ (other_calls, 0);
+  EXPECT_EQ (second->value (), 37);
+  holder.reset_protection ();
+  hp::clean_up ();
+  EXPECT_EQ (calls, 1);
+  EXPECT_EQ (other_calls, 1);
 }
 
 TEST (
