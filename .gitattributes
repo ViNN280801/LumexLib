@@ -7,6 +7,10 @@
 *.cpp text
 *.hpp text
 lumex/core/protocol/dsl/LumexProtocolPreprocessor.hpp text eol=lf
+lumex/tests/scripts/protocol_gen/data/golden/kiln_json.hpp.golden text eol=lf
+lumex/tests/scripts/protocol_gen/data/golden/kiln_xml.hpp.golden text eol=lf
+lumex/tests/scripts/protocol_gen/data/golden/lamp_json.hpp.golden text eol=lf
+lumex/tests/scripts/protocol_gen/data/golden/lamp_xml.hpp.golden text eol=lf
 *.py text
 *.sh text
 *.md text
