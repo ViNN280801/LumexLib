@@ -1,7 +1,7 @@
 # lumex/tests/applied/serial/CMakeLists.txt
 
 # The tests follow the source tree (lumex/applied/serial): enumeration/, port/,
-# probe/ and probe/detail/; resolver/ has no tests. The enumeration tests
+# probe/, probe/detail/ and resolver/detail/ (Windows). The enumeration tests
 # also exercise constant initialization of the string fields at C++20.
 #
 # Discovery runs the executable at ctest time (DISCOVERY_MODE PRE_TEST, set by
@@ -20,3 +20,6 @@ endif()
 add_subdirectory(enumeration)
 add_subdirectory(port)
 add_subdirectory(probe)
+if(WIN32)
+    add_subdirectory(resolver)
+endif()
