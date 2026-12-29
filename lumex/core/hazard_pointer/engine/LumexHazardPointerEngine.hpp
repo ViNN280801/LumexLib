@@ -146,7 +146,8 @@ struct node_t
  * `retired` and `reclaimed` the number of nodes ever handed to the domain
  * (`retire_node`, and `reclaim_or_retire`, also when it reclaims at
  * once) and reclaimed,
- * and `passes` the number of reclamation passes that took at least one node.
+ * and `passes` the number of nonempty batch scans. The last three count
+ * cumulative events modulo the range of `std::size_t`.
  */
 struct statistics_t
 {
@@ -183,10 +184,6 @@ enum test_point_id_t
   cache_evicting = 5,
   /// The reader's fence is about to be issued.
   reader_fenced = 6,
-  /// The reader has synchronized on the private record before validation.
-  reader_linked = 12,
-  /// A cleanup attempt found an automatic pass in progress.
-  cleanup_waiting = 13,
   /// A pop of the pool of free slots holds the pool's lock and is about to
   /// read the link of the slot on top.
   pool_popping = 7,
@@ -195,6 +192,17 @@ enum test_point_id_t
 };
 
 #if defined(LUMEX_HAZARD_POINTER_TEST_HOOKS)
+/// Keep the original enum definition identical across engine versions.
+enum additional_test_point_id_t
+{
+  /// The reader has synchronized on the private record before validation.
+  reader_linked = 12,
+  /// A cleanup attempt found an automatic pass in progress.
+  cleanup_waiting = 13,
+  /// A pop found another popper holding the head bit.
+  pool_waiting = 14
+};
+
 /**
  * @brief The handler type of `set_test_handler`.
  */
@@ -252,7 +260,8 @@ LUMEX_HAZARD_POINTER_API void reader_fence (slot_t *slot) LUMEX_NOEXCEPT;
  * `release_slot`.
  * @throws std::bad_alloc when a new block of slots cannot be allocated.
  * @details Takes it from the per-thread cache, then from the shared pool,
- * then from a new block; the cache hit is wait-free.
+ * then from a new block. A cache hit uses only local state. A pool pop
+ * can wait for another thread holding the pop bit.
  */
 LUMEX_HAZARD_POINTER_API slot_t *acquire_slot ();
 
@@ -278,8 +287,8 @@ LUMEX_HAZARD_POINTER_API void release_slot (slot_t *slot) LUMEX_NOEXCEPT;
  * `next` still points at itself.
  * @details A pass can reclaim the object once no slot names its node.
  * This call may run deleters. Other threads can do so concurrently.
- * Synchronize access to shared state. Nested retirements join the current
- * pass and may run a deleter if the local lists fill up.
+ * Synchronize access to shared state. Inside a deferred pass, nested
+ * retirements can run descendant deleters if the local list fills up.
  * Retiring a node twice aborts through `LUMEX_ASSERT`.
  */
 LUMEX_HAZARD_POINTER_API void retire_node (node_t *node) LUMEX_NOEXCEPT;
