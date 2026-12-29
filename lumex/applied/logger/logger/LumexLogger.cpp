@@ -756,6 +756,7 @@ _create_directory_if_not_exists (std::string const &dirPath) LUMEX_NOEXCEPT
     }
 }
 
+#if defined(LUMEX_LOGGER_CONFIG_FORMAT_PLAIN_TEXT)
 /**
  * @brief Parses a prefixed configuration line "PREFIX=value".
  * @param line Line to parse.
@@ -839,6 +840,7 @@ _has_prefix (std::string const &line, std::string const &prefix) LUMEX_NOEXCEPT
       return false;
     }
 }
+#endif // LUMEX_LOGGER_CONFIG_FORMAT_PLAIN_TEXT
 
 /**
  * @brief Returns the helper-file contents with the developer hint.
