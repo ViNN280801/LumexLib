@@ -31,10 +31,11 @@
 #                                  ExpectedConstexpr.cxx20.tests.cpp (the
 #                                  operations that change the active
 #                                  alternative of the union)
-#   LumexExpectedResultCxx23Tests  + ExpectedStdDifferential.cxx23.tests.cpp:
+#   LumexExpectedResultCxx23Tests  + ExpectedStdDifferential*.cxx23.tests.cpp:
 #                                  the comparison with the std::expected of the
 #                                  standard library (one skipped test where it
-#                                  has none)
+#                                  has none). Each group of traits instantiates
+#                                  the full type matrix in its own source file.
 # SuccessFailureTestSupport.hpp holds the type matrix the files of several
 # standards share; ExpectedTestTypes.hpp of the module's directory the error
 # types shared with error/; ExpectedParitySupport.hpp the tracked and move-only
@@ -59,6 +60,7 @@ lumex_add_standard_suites(ExpectedResult
     LINK ${_expected_link}
     SOURCES ../ExpectedTestTypes.hpp ../ExpectedParitySupport.hpp
     ../ExpectedMembersSupport.hpp ../ExpectedProbe.hpp
+    ExpectedStdDifferentialSupport.hpp
     ExpectedSpecialMembersTypes.hpp
     SuccessFailureTestSupport.hpp
     EXCLUDE ${_expected_exclude}
