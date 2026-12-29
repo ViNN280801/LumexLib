@@ -44,7 +44,7 @@
 
 #include "lumex/core/filesystem/LumexFilesystem"
 #include "lumex/core/utility/process/LumexProcess.hpp"
-#include "lumex/tests/support/LumexTestNarrowSkip.hpp"
+#include "lumex/core/utility/util/LumexUtf8FileName.hpp"
 
 using lumex::core::filesystem::fs::lumex_filesystem;
 using lumex::core::filesystem::fs::path;
@@ -59,6 +59,25 @@ wchar_t const *const kPrivetWide = L"Привет";
 // A 4-byte code point (U+1F600): one wchar_t on Linux, a pair on Windows.
 char const *const kEmojiUtf8 = "\xF0\x9F\x98\x80";
 wchar_t const *const kEmojiWide = L"\U0001F600";
+
+// A narrow-only stream cannot accept UTF-8 file names under another code
+// page. Derive the expectation independently of the name validation code.
+bool
+supports_unicode_stream_names ()
+{
+#if defined(_WIN32) && !LUMEX_UTF8_FILE_NAME_WIDE_OPEN
+  return GetACP () == CP_UTF8;
+#else
+  return true;
+#endif
+}
+
+// Reach the stream operation itself when testing errno or open modes.
+std::string
+usable_stream_stem ()
+{
+  return supports_unicode_stream_names () ? kPrivetUtf8 : "ascii";
+}
 
 // A path with Cyrillic and a 4-byte code point.
 std::string
@@ -1094,15 +1113,51 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
 // Windows, where a narrow name is read in the ANSI code page. The other
 // modules that open files (settings, logging, temporary, resource_monitor)
 // call it.
-TEST_F (LumexFilesystemUnicodeDiskTest,
-        GivenCyrillicDirectory_WhenStreamsOpenedByPath_ThenTheyWriteAndRead)
+TEST_F (
+    LumexFilesystemUnicodeDiskTest,
+    GivenCyrillicDirectory_WhenStreamsOpenedByPath_ThenNamesArePreservedOrRefused)
 {
-  LUMEX_TEST_SKIP_WITHOUT_NARROW_UTF8_NAMES ();
   path const dir = m_base / kPrivetUtf8;
   ASSERT_TRUE (native_create_directory (dir));
   created (dir, true);
   path const file = dir / (std::string (kPrivetUtf8) + kEmojiUtf8 + ".txt");
   created (file, false);
+
+#if defined(_WIN32) && !LUMEX_UTF8_FILE_NAME_WIDE_OPEN
+  if (!supports_unicode_stream_names ())
+    {
+      int const invalid = static_cast<int> (ERROR_INVALID_NAME);
+      std::ofstream out;
+      auto const opened = lumex_filesystem::open_stream (out, file);
+      EXPECT_FALSE (opened.success ());
+      EXPECT_EQ (opened.error_code (), invalid);
+      EXPECT_TRUE (out.fail ());
+      EXPECT_FALSE (out.is_open ());
+      EXPECT_FALSE (native_exists (file));
+      EXPECT_TRUE (lumex_filesystem::directory_contents (dir).empty ());
+
+      ASSERT_TRUE (native_create_file (file, "keep"));
+      std::ifstream in;
+      auto const read = lumex_filesystem::open_stream (in, file);
+      EXPECT_FALSE (read.success ());
+      EXPECT_EQ (read.error_code (), invalid);
+      EXPECT_TRUE (in.fail ());
+      EXPECT_FALSE (in.is_open ());
+
+      std::fstream both;
+      auto const update = lumex_filesystem::open_stream (
+          both, file,
+          std::ios_base::in | std::ios_base::out | std::ios_base::trunc);
+      EXPECT_FALSE (update.success ());
+      EXPECT_EQ (update.error_code (), invalid);
+      EXPECT_TRUE (both.fail ());
+      EXPECT_FALSE (both.is_open ());
+      check_native_bytes (file, "keep");
+      EXPECT_EQ (lumex_filesystem::directory_contents (dir).size (), 1U);
+      EXPECT_EQ (lumex_filesystem::directory_contents (m_base).size (), 1U);
+      return;
+    }
+#endif
 
   {
     std::ofstream out;
@@ -1136,7 +1191,7 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
 {
   std::ifstream in;
   auto const opened = lumex_filesystem::open_stream (
-      in, m_base / (std::string (kPrivetUtf8) + "_missing.txt"));
+      in, m_base / (usable_stream_stem () + "_missing.txt"));
 
   EXPECT_FALSE (opened.success ());
   EXPECT_EQ (opened.error_code (), ENOENT) << "the errno of the open";
@@ -1147,8 +1202,8 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
 TEST_F (LumexFilesystemUnicodeDiskTest,
         GivenOpenStream_WhenOpenedAgain_ThenBusyAndFailbit)
 {
-  path const first = m_base / (std::string (kPrivetUtf8) + "_first.txt");
-  path const second = m_base / (std::string (kPrivetUtf8) + "_second.txt");
+  path const first = m_base / (usable_stream_stem () + "_first.txt");
+  path const second = m_base / (usable_stream_stem () + "_second.txt");
   ASSERT_TRUE (native_create_file (first, "a"));
   ASSERT_TRUE (native_create_file (second, "b"));
   created (first, false);
@@ -1167,7 +1222,7 @@ TEST_F (LumexFilesystemUnicodeDiskTest,
 TEST_F (LumexFilesystemUnicodeDiskTest,
         GivenOpenModeBinary_WhenStreamOpenedByPath_ThenTheModeIsKept)
 {
-  path const file = m_base / (std::string (kPrivetUtf8) + ".bin");
+  path const file = m_base / (usable_stream_stem () + ".bin");
   created (file, false);
   {
     std::ofstream out;
