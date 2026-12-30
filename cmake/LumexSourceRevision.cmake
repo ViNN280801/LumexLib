@@ -27,8 +27,17 @@ function(lumex_write_source_revision python source_dir output binaries symbols)
     message(WARNING "LumexSourceRevision: ${_script} is missing; ${output} not written.")
     return()
   endif()
+  # The standalone script accepts a subdirectory. For a LumexLib build
+  # Git must use the directory or gitfile in the source root. An explicit
+  # GIT_DIR prevents discovery in a parent when that entry is missing.
   execute_process(
-    COMMAND "${python}" "${_script}"
+    COMMAND "${CMAKE_COMMAND}" -E env
+            --unset=GIT_COMMON_DIR --unset=GIT_WORK_TREE
+            --unset=GIT_INDEX_FILE --unset=GIT_OBJECT_DIRECTORY
+            --unset=GIT_ALTERNATE_OBJECT_DIRECTORIES --unset=GIT_SHALLOW_FILE
+            --unset=GIT_PREFIX --unset=GIT_IMPLICIT_WORK_TREE
+            GIT_OPTIONAL_LOCKS=0 GIT_DIR=.git
+            "${python}" "${_script}"
             --start-dir "${source_dir}"
             --sidecar-out "${output}"
             --binaries-dir "${binaries}"

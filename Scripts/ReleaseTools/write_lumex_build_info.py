@@ -97,8 +97,8 @@ def collect(binary_dir: Path, files: List[Path]) -> List[Tuple[Path, Dict[str, A
 
 
 def build(generator, source_dir: Path, libraries) -> Dict[str, Any]:
-    first_path, first_context = libraries[0]
-    report = generator.build_report(first_context, str(source_dir), None)
+    _, first_context = libraries[0]
+    report = generator.build_report(first_context, str(source_dir), None, require_git_root=True)
     report.pop("target", None)
     report.pop("binary", None)
     report["meta"].pop("context_file", None)

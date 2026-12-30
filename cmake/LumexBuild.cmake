@@ -234,6 +234,7 @@ function(lumex_apply_build_info target_name)
 
   string(TOLOWER "${LUMEX_BUILD_INFO_FORMAT}" _lumex_bif_fmt)
   set(BUILD_INFO_FORMAT "${_lumex_bif_fmt}")
+  set(GBINFO_REQUIRE_GIT_ROOT ON)
 
   set(_props_file
     "${CMAKE_BINARY_DIR}/${target_name}-target-properties.cmake")
