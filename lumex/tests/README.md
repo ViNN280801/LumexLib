@@ -6,11 +6,13 @@ Configure with `-DLUMEX_BUILD_TESTS=ON`. Use a fresh build directory when switch
 
 `LumexLib-build-info.json` needs Python 3.8 or newer. Set `-DPython3_EXECUTABLE=/path/to/python3` when CMake selects an older interpreter. With `LUMEX_GENERATE_BUILD_INFO=ON`, configuration reports an unavailable interpreter. A Python 3 interpreter older than 3.8 causes CTest to skip `cmake.build_info_report`. With no Python interpreter, the report test is absent.
 
-For a shared build with both modules enabled, build the two libraries whose metadata the test reads. Use CMake 3.19 or newer for the JSON checks.
+`cmake.source_revision_roots` uses Python 3.8 or newer and local Git repositories. It checks the revision and build report from a checkout, linked worktree, submodule and source archive. An archive inside another repository must report `superproject unavailable` in `LumexLib-source-revision.rev` and `git.available` set to `false` in the JSON report. The test skips when Git is missing.
+
+For a shared build with both modules enabled, build the two libraries whose metadata the tests read. Use CMake 3.19 or newer for the JSON checks.
 
 ```sh
 cmake --build build --parallel 2 --target LumexCore_utility LumexCore_contracts
-(cd build && ctest -V -R '^cmake[.](configure_build_info_python|build_info_report)$')
+(cd build && ctest -V -R '^cmake[.](configure_build_info_python|build_info_report|source_revision_listing|source_revision_roots)$')
 ```
 
 ## Linux device support
