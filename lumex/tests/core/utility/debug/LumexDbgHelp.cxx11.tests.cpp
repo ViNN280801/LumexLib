@@ -17,6 +17,33 @@ std::string capture_from_other_unit ();
 namespace
 {
 using lumex::core::utility::debug::detail::dbghelp_lock;
+using lumex::core::utility::debug::detail::dbghelp_object_name;
+
+TEST (LumexDbgHelpTest, ObjectNameUsesUnpaddedDecimalProcessId)
+{
+  auto const zero = dbghelp_object_name (L"Test.", 0);
+  auto const power = dbghelp_object_name (L"Test.", 1000);
+  auto const maximum = dbghelp_object_name (L"Test.", MAXDWORD);
+  EXPECT_STREQ (zero.data (), L"Test.0");
+  EXPECT_STREQ (power.data (), L"Test.1000");
+  ASSERT_EQ (maximum.back (), L'\0');
+  EXPECT_STREQ (maximum.data (), L"Test.4294967295");
+}
+
+TEST (LumexDbgHelpTest, LockKeepsTheProcessMutexAndEventNames)
+{
+  dbghelp_lock const lock (0);
+  ASSERT_TRUE (lock);
+  std::wstring const pid = std::to_wstring (GetCurrentProcessId ());
+  HANDLE const mutex = OpenMutexW (SYNCHRONIZE, FALSE,
+                                   (L"Local\\Lumex.DbgHelp." + pid).c_str ());
+  ASSERT_NE (mutex, nullptr);
+  EXPECT_TRUE (CloseHandle (mutex));
+  HANDLE const marker = OpenEventW (
+      SYNCHRONIZE, FALSE, (L"Local\\Lumex.DbgHelp.Active." + pid).c_str ());
+  ASSERT_NE (marker, nullptr);
+  EXPECT_TRUE (CloseHandle (marker));
+}
 
 TEST (LumexDbgHelpTest, RecursionAndCompetingTryLockFailUntilRelease)
 {
