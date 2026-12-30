@@ -1,24 +1,31 @@
-"""Check the final per-component link metadata without installing Conan."""
+"""Check the source export and component metadata without installing Conan."""
 
 import runpy
 import sys
 import unittest
 from collections import defaultdict
+from fnmatch import fnmatchcase
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 
-def components(system, compiler, shared):
-    """Run the actual recipe with a fresh metadata record for each target."""
+ROOT = Path(__file__).resolve().parents[4]
+
+
+def load_recipe():
     modules = {
         "conan": SimpleNamespace(ConanFile=object),
         "conan.tools.cmake": SimpleNamespace(CMake=None, CMakeToolchain=None, cmake_layout=None),
         "conan.tools.files": SimpleNamespace(copy=None, load=None),
     }
-    recipe = Path(__file__).resolve().parents[4] / "conanfile.py"
     with patch.dict(sys.modules, modules):
-        package = runpy.run_path(str(recipe))["LumexLibConan"]()
+        return runpy.run_path(str(ROOT / "conanfile.py"))["LumexLibConan"]()
+
+
+def components(system, compiler, shared):
+    """Run the actual recipe with a fresh metadata record for each target."""
+    package = load_recipe()
 
     def record():
         return SimpleNamespace(defines=[], system_libs=[], set_property=lambda *_: None)
@@ -29,6 +36,35 @@ def components(system, compiler, shared):
     package.cpp_info.components = defaultdict(record)
     package.package_info()
     return dict(package.cpp_info.components)
+
+
+class ExportedSources(unittest.TestCase):
+    def test_ctest_inputs(self):
+        patterns = load_recipe().exports_sources
+        required = (
+            ".clang-format",
+            "compile.py",
+            "conanfile.py",
+            "create_release.ps1",
+            "create_release.sh",
+            "Scripts/CodeTools/check_ascii_files.py",
+            "Scripts/CodeTools/check_constexpr_special_members.py",
+            "Scripts/CodeTools/check_file_blocks.py",
+            "Scripts/CodeTools/check_fmt_examples_coverage.py",
+            "Scripts/CodeTools/check_header_using.py",
+            "Scripts/CodeTools/check_headers_standalone.py",
+            "Scripts/CodeTools/check_include_order.py",
+            "Scripts/CodeTools/check_license_headers.py",
+            "Scripts/CodeTools/check_msvc_pragmas.py",
+            "Scripts/CodeTools/check_no_typedef.py",
+            "Scripts/CodeTools/check_std_header_guards.py",
+            "Scripts/CodeTools/protocol_preprocessor.py",
+        )
+        for path in required:
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file(), "Missing source file")
+                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in patterns),
+                                "Missing from exports_sources")
 
 
 class StaticMetadata(unittest.TestCase):
