@@ -18,7 +18,11 @@ class LumexLibTestConan(ConanFile):
 
     def build(self):
         cmake = CMake(self)
-        cmake.configure()
+        if self.settings.os == "Linux":
+            backend = self.dependencies["lumex-core"].options.hid_backend
+            cmake.configure(variables={"LUMEX_TEST_EXPECT_HID": backend != "off"})
+        else:
+            cmake.configure()
         cmake.build()
 
     def test(self):
@@ -33,7 +37,20 @@ class LumexLibTestConan(ConanFile):
             if name not in ("asio", "boost_context", "hidapi"):
                 raise ConanException("unexpected vendored dependency: " + name)
         hidapi = os.path.join(vendor, "hidapi")
-        if ((self.settings.os == "Windows" or os.path.isdir(hidapi))
+        if self.settings.os == "Linux":
+            backend = self.dependencies["lumex-core"].options.hid_backend
+            headers = os.path.join(package, "include", "lumex", "applied", "transport", "hid")
+            archive = os.path.join(package, "lib", "liblumex_3rdparty_hidapi.a")
+            if backend == "off":
+                for path in (hidapi, headers, archive):
+                    if os.path.exists(path):
+                        raise ConanException("unexpected file or directory with HID disabled: " + path)
+            else:
+                for path in (os.path.join(hidapi, "hidapi.h"),
+                             os.path.join(headers, "LumexHidDevice.hpp"), archive):
+                    if not os.path.isfile(path):
+                        raise ConanException(f"missing {backend} package file: {path}")
+        elif ((self.settings.os == "Windows" or os.path.isdir(hidapi))
                 and not os.path.isfile(os.path.join(hidapi, "hidapi.h"))):
             raise ConanException("the package has no hidapi.h in " + hidapi)
 
