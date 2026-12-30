@@ -838,7 +838,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ${_ctest_name}
         COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/conan_static.py")
-    set_tests_properties(${_ctest_name} PROPERTIES LABELS "cmake" TIMEOUT 30)
+    set_tests_properties(${_ctest_name} PROPERTIES LABELS "cmake" TIMEOUT 30
+        ENVIRONMENT "LUMEX_TEST_CMAKE=${CMAKE_COMMAND}")
 endif()
 # A protocol table compiles after <windows.h> (Windows) or the usual POSIX
 # headers, with every platform macro they define still defined.

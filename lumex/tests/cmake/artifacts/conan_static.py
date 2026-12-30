@@ -1,7 +1,10 @@
 """Check the source export and component metadata without installing Conan."""
 
+import os
 import runpy
+import subprocess
 import sys
+import tempfile
 import unittest
 from collections import defaultdict
 from fnmatch import fnmatchcase
@@ -86,12 +89,13 @@ class HidPackaging(unittest.TestCase):
         self.assertEqual(configured_recipe("Linux", "gcc", True).options.hid_backend, "hidraw")
         for system, compiler in (("Windows", "msvc"), ("Macos", "apple-clang")):
             with self.subTest(system=system):
-                tc = Mock(variables={})
+                tc = Mock(variables={}, cache_variables={})
                 package = configured_recipe(system, compiler, True, toolchain=tc)
                 self.assertFalse(hasattr(package.options, "hid_backend"))
                 package.generate()
-                self.assertNotIn("LUMEX_TRANSPORT_WITH_HID", tc.variables)
-                self.assertNotIn("LUMEX_HIDAPI_BACKEND", tc.variables)
+                for variables in (tc.variables, tc.cache_variables):
+                    self.assertNotIn("LUMEX_TRANSPORT_WITH_HID", variables)
+                    self.assertNotIn("LUMEX_HIDAPI_BACKEND", variables)
                 targets = components(system, compiler, True)
                 self.assertIn("thirdparty_hidapi", targets["applied_transport"].requires)
                 self.assertIn("LUMEX_TRANSPORT_WITH_HID=1", targets["applied_transport"].defines)
@@ -102,12 +106,14 @@ class HidPackaging(unittest.TestCase):
         for backend, libs in (("hidraw", ["udev"]), ("libusb", ["usb-1.0", "pthread"]), ("off", [])):
             for shared in (True, False):
                 with self.subTest(backend=backend, shared=shared):
-                    tc = Mock(variables={})
+                    tc = Mock(variables={}, cache_variables={})
                     package = configured_recipe("Linux", "gcc", shared, backend, toolchain=tc)
                     package.generate()
                     enabled = backend != "off"
-                    self.assertIs(tc.variables["LUMEX_TRANSPORT_WITH_HID"], enabled)
-                    self.assertEqual(tc.variables.get("LUMEX_HIDAPI_BACKEND"),
+                    self.assertNotIn("LUMEX_TRANSPORT_WITH_HID", tc.variables)
+                    self.assertNotIn("LUMEX_HIDAPI_BACKEND", tc.variables)
+                    self.assertIs(tc.cache_variables["LUMEX_TRANSPORT_WITH_HID"], enabled)
+                    self.assertEqual(tc.cache_variables.get("LUMEX_HIDAPI_BACKEND"),
                                      backend if enabled else None)
                     targets = components("Linux", "gcc", shared, backend)
                     transport = targets["applied_transport"]
@@ -121,22 +127,52 @@ class HidPackaging(unittest.TestCase):
                         self.assertEqual(hidapi.includedirs, ["include/lumex/3rdparty/hidapi"])
                         self.assertEqual(hidapi.system_libs, libs)
 
+    def test_reconfigure_one_build_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            build = source / "build"
+            (source / "CMakeLists.txt").write_text(
+                'cmake_minimum_required(VERSION 3.16)\n'
+                'project(ConanHid NONE)\n'
+                'include("${LUMEX_SOURCE_DIR}/cmake/LumexOptions.cmake")\n'
+                'if(LUMEX_TRANSPORT_WITH_HID)\n'
+                '    set(selected "${LUMEX_HIDAPI_BACKEND}")\n'
+                'else()\n'
+                '    set(selected "off")\n'
+                'endif()\n'
+                'file(WRITE "${CMAKE_BINARY_DIR}/selected.txt" "${selected}")\n',
+                encoding="utf-8")
+            cmake = os.environ.get("LUMEX_TEST_CMAKE", "cmake")
+            for backend in ("off", "libusb", "hidraw", "off"):
+                with self.subTest(backend=backend):
+                    tc = Mock(variables={}, cache_variables={})
+                    configured_recipe("Linux", "gcc", True, backend, toolchain=tc).generate()
+                    args = [f"-D{k}={v}" for k, v in tc.cache_variables.items()]
+                    subprocess.run([cmake, "-S", source, "-B", build,
+                                    f"-DLUMEX_SOURCE_DIR={ROOT.as_posix()}", *args],
+                                   check=True)
+                    self.assertEqual((build / "selected.txt").read_text(encoding="utf-8"), backend)
+
     def test_configuration_failure_preserves_error_and_explains_dependencies(self):
         for backend, library in (("hidraw", "libudev"), ("libusb", "libusb-1.0"), ("off", None)):
             with self.subTest(backend=backend):
                 cmake = Mock()
-                cmake.configure.side_effect = RuntimeError("configuration failed")
+                failure = RuntimeError("configuration failed")
+                cmake.configure.side_effect = failure
                 package = configured_recipe("Linux", "gcc", True, backend, cmake=cmake)
                 package.output = Mock()
-                with self.assertRaisesRegex(RuntimeError, "configuration failed"):
+                package.output.error.side_effect = RuntimeError("warnings as errors")
+                with self.assertRaises(RuntimeError) as caught:
                     package.build()
+                self.assertIs(caught.exception, failure)
+                package.output.error.assert_not_called()
                 cmake.build.assert_not_called()
                 if library:
-                    message = package.output.error.call_args[0][0]
+                    message = package.output.info.call_args[0][0]
                     for text in (library, "pkg-config", "hid_backend=off"):
                         self.assertIn(text, message)
                 else:
-                    package.output.error.assert_not_called()
+                    package.output.info.assert_not_called()
 
 
 class StaticMetadata(unittest.TestCase):
