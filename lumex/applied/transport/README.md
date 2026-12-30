@@ -67,7 +67,17 @@ The project uses `find_package(LumexLib CONFIG REQUIRED)`. The imported target s
 2. Give both the transport and the dialogue timers the same `clock.source()`. Give the simulator the same clock. `run_until` polls ready handlers and advances to the next event.
 3. `set_reply` supplies 42. Before the second call, `set_behavior(behavior::silent())` suppresses the reply. The program checks the skipped request and `protocol_errc::timeout` at 100 ms. Each call has 200 ms of virtual time to finish. A missing callback fails the example.
 
-The [simulator example](../../examples/protocol/example_protocol_simulator.cpp) extends this to custom handlers, device state, retries and datagrams.
+### Run the simulator
+
+To try custom handlers, device state, retries and datagrams, make a local copy of the sensor project. Place [example_protocol_simulator.cpp](../../examples/protocol/example_protocol_simulator.cpp) and [example_protocol_lamp.hpp](../../examples/protocol/example_protocol_lamp.hpp) beside `main.cpp`. Both files are in `share/doc/html` with the manual and in `lumex/examples/protocol` in the source tree. Add these lines to the copy of `CMakeLists.txt`.
+
+```cmake
+add_executable(simulator example_protocol_simulator.cpp)
+target_link_libraries(simulator PRIVATE lumex::protocol lumex::transport)
+target_compile_features(simulator PRIVATE cxx_std_11)
+```
+
+Repeat the configure command for your platform with `-S sensor -B build-simulator` from the parent of the local `sensor` directory. Run `cmake --build build-simulator --parallel --target simulator`, then run `./build-simulator/simulator` on Linux or `.\build-simulator\simulator.exe` on Windows. Expect the last line to read `all as expected`. If the program reports `nothing to show`, check the protocol, framing and testing options in the installed library.
 
 ## Build and installation
 

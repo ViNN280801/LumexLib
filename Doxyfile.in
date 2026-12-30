@@ -1437,7 +1437,8 @@ HTML_EXTRA_STYLESHEET  =
 # files will be copied as-is; there are no commands or markers available.
 # This tag requires that the tag GENERATE_HTML is set to YES.
 
-HTML_EXTRA_FILES       = lumex/examples/protocol/example_protocol_simulator.cpp \
+HTML_EXTRA_FILES       = lumex/examples/protocol/example_protocol_lamp.hpp \
+                         lumex/examples/protocol/example_protocol_simulator.cpp \
                          lumex/examples/transport/sensor/CMakeLists.txt \
                          lumex/examples/transport/sensor/main.cpp \
                          lumex/examples/transport/exchange_failure.txt \

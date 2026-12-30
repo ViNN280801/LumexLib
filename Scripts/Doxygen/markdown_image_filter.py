@@ -35,14 +35,16 @@ DOWNLOADS = {
     TRANSPORT_GUIDE: (
         "../../examples/transport/sensor/CMakeLists.txt",
         "../../examples/transport/sensor/main.cpp",
+        "../../examples/protocol/example_protocol_lamp.hpp",
         "../../examples/protocol/example_protocol_simulator.cpp",
     ),
     RECIPES / "matrix.md": ("sensor/main.cpp",),
 }
-# Skip fenced examples and inline code before matching links in prose.
-TRANSPORT_LINK = re.compile(
-    r"^```[^\n]*\n.*?^```[ \t]*$|`[^`\n]*`"
-    r"|(?<!!)\[([^\]\n]+)\]\(([^()\s]+)\)",
+# Skip code before matching either the first-run heading or links in prose.
+TRANSPORT_MARKUP = re.compile(
+    r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*\n.*?^ {0,3}(?P=fence)[ \t]*$|`[^`\n]*`"
+    r"|^(?P<heading>## First run with an installed package)$"
+    r"|(?<!!)\[(?P<label>[^\]\n]+)\]\((?P<target>[^()\s]+)\)",
     re.MULTILINE | re.DOTALL,
 )
 TEST_FILE = re.compile(r"\.\./\.\./tests/applied/transport/(?:\w+/)*[\w.-]+\.(?:cpp|hpp)")
@@ -65,32 +67,38 @@ def rewrite(match):
 def transport_links(page, text):
     # Older Doxygen versions number headings instead of using the GitHub slug.
     first_run = "#first-run-with-an-installed-package"
-    if page == TRANSPORT_GUIDE:
-        text = re.sub(r"^(## First run with an installed package)$",
-                      r"\1 {#lumex_transport_first_run}", text, flags=re.MULTILINE)
-    else:
+    if page != TRANSPORT_GUIDE:
         first_run = "../../applied/transport/README.md" + first_run
 
     def replace(match):
-        label, target = match.groups()
+        if match.group("heading") and page == TRANSPORT_GUIDE:
+            return match.group(0) + " {#lumex_transport_first_run}"
+        label, target = match.group("label", "target")
+        if not target:
+            return match.group(0)
         if target == first_run:
             return f"[{label}](#lumex_transport_first_run)"
+        if page == TRANSPORT_GUIDE and target == "../../examples/transport/udev/README.md":
+            return f"[{label}](#lumex_transport_udev)"
         if target in DOWNLOADS.get(page, ()):
             return f"[{label}]({Path(target).name})"
-        if target and page.parent == RECIPES and TEST_FILE.fullmatch(target):
+        if page.parent == RECIPES and TEST_FILE.fullmatch(target):
             fixture = (page.parent / target).resolve()
             if not fixture.is_file():
                 raise FileNotFoundError(f"{page.name} links to missing test {target}")
             return f"{label} (`{fixture.relative_to(ROOT).as_posix()}`)"
         return match.group(0)
 
-    return TRANSPORT_LINK.sub(replace, text)
+    return TRANSPORT_MARKUP.sub(replace, text)
 
 
 def filter_markdown(path, text):
     page = Path(path).resolve()
     if page.name == "VERSIONING.md":
         text = REPOSITORY_LINK.sub(repository_path, text)
+    elif page == RECIPES / "udev/README.md":
+        # A directory README otherwise gets an absolute source path as its link title.
+        text = re.sub(r"\A# ([^\n]+)", r"\\page lumex_transport_udev \1", text)
     elif page == TRANSPORT_GUIDE or page.parent == RECIPES:
         text = transport_links(page, text)
     return IMAGE_LINK.sub(rewrite, escape_literals(text))

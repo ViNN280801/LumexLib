@@ -460,12 +460,9 @@ elseif(LUMEX_BUILD_DOCUMENTATION)
         message(FATAL_ERROR "Doxygen executable not found! Please install Doxygen or ensure it's in your PATH.")
     endif()
 
-    # Markdown pages (README.md next to a component) keep repository-relative
-    # image links; this filter turns them into file names from IMAGE_PATH
-    # while Doxygen reads them. C and C++ sources go through a second filter
-    # that rewrites raw string literals into ordinary ones: Doxygen 1.8 does
-    # not lex them and loses the declarations that follow. Without Python the
-    # images are missing and such declarations may be too.
+    # The Markdown filter adapts repository links and image paths to the
+    # offline manual. The C++ filter rewrites raw string literals because
+    # Doxygen 1.8 can miss declarations that follow them.
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         set(LUMEX_DOXYGEN_MARKDOWN_FILTER
@@ -475,8 +472,10 @@ elseif(LUMEX_BUILD_DOCUMENTATION)
     else()
         set(LUMEX_DOXYGEN_MARKDOWN_FILTER "")
         set(LUMEX_DOXYGEN_CPP_FILTER "")
-        message(WARNING "Python 3 not found: Markdown images are left out of the documentation, "
-                        "and declarations after a raw string literal may be too")
+        message(WARNING "Python 3 was not found. Doxygen will run without input filters. "
+                        "Images and declarations after raw strings may be missing. "
+                        "Links to sections, examples and source files may be broken. "
+                        "Install Python 3 and reconfigure for the complete manual.")
     endif()
 
     # The module umbrellas (lumex/core/atomic/LumexAtomic, ...) have no file
