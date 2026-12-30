@@ -59,6 +59,11 @@ namespace testing
 {
 namespace exchange_detail
 {
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wpadded"
+#endif
+
 struct decode_context_t
 {
   std::size_t offset = 0;
@@ -66,6 +71,10 @@ struct decode_context_t
   bool has_header = false;
   exchange_event_t header;
 };
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 /// Return null on success. On failure the offset points to a field or
 /// event start, or to input.size() if the cause cannot be localized.

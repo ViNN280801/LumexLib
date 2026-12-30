@@ -53,6 +53,7 @@
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
 #include "lumex/applied/transport/testing/detail/LumexExchangeValidation.hpp"
+#include "lumex/core/utility/attr/LumexAttributes.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -101,7 +102,7 @@ direction (kind operation)
 #endif
 
 // Never include payloads or invoke a caller-provided error message.
-void
+LUMEX_ATTRIBUTE_NORETURN void
 reject (std::size_t sequence, exchange_event_t const &event,
         char const *reason)
 {
@@ -368,16 +369,25 @@ private:
     else
       {
         if (report_id != event.report_id)
-          return fail (status::report_mismatch, operation);
+          {
+            step = fail (status::report_mismatch, operation);
+            return step;
+          }
         // An unsuccessful send transferred no message. The attempted
         // payload is outside the recording.
         if (!step.error)
           {
             if (!compare (data, 0,
                           (std::min)(event.bytes.size (), data.size ())))
-              return fail (status::byte_mismatch, operation);
+              {
+                step = fail (status::byte_mismatch, operation);
+                return step;
+              }
             if (event.bytes.size () != data.size ())
-              return fail (status::length_mismatch, operation);
+              {
+                step = fail (status::length_mismatch, operation);
+                return step;
+              }
           }
       }
     advance ();
@@ -399,14 +409,20 @@ private:
         if ((!size && (event.partial || !event.bytes.empty ()))
             || (operation == kind::write && size && !event.error
                 && !event.partial && event.bytes.empty ()))
-          return fail (status::length_mismatch, operation);
+          {
+            step = fail (status::length_mismatch, operation);
+            break;
+          }
 
         auto const count
             = (std::min)(size - step.count, event.bytes.size () - offset_);
         if (operation == kind::write)
           {
             if (!compare (data, step.count, count))
-              return fail (status::byte_mismatch, operation);
+              {
+                step = fail (status::byte_mismatch, operation);
+                break;
+              }
           }
         else
           {
@@ -421,7 +437,10 @@ private:
             && !event.partial
             && (index_ + 1 == trace_.events.size ()
                 || trace_.events[index_ + 1].kind != kind::write))
-          return fail (status::length_mismatch, operation);
+          {
+            step = fail (status::length_mismatch, operation);
+            break;
+          }
         advance ();
         if (step.error || event.partial || event.bytes.empty ())
           break;
