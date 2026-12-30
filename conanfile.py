@@ -10,6 +10,7 @@ import os
 import re
 
 from conan import ConanFile
+from conan.errors import ConanException
 from conan.tools.cmake import CMake, CMakeToolchain, cmake_layout
 from conan.tools.files import copy, load
 
@@ -33,6 +34,7 @@ class LumexLibConan(ConanFile):
     options = {
         "shared": [True, False],
         "fPIC": [True, False],
+        "hid_backend": ["hidraw", "libusb", "off"],
         "with_tests": [True, False],
         "with_docs": [True, False],
     }
@@ -43,6 +45,7 @@ class LumexLibConan(ConanFile):
     default_options = {
         "shared": True,
         "fPIC": True,
+        "hid_backend": "hidraw",
         "with_tests": False,
         "with_docs": False,
     }
@@ -85,6 +88,8 @@ class LumexLibConan(ConanFile):
         self.version = match.group(1)
 
     def config_options(self):
+        if self.settings.os != "Linux":  # type: ignore
+            self.options.rm_safe("hid_backend")  # type: ignore
         if self.settings.os == "Windows":  # type: ignore
             self.options.rm_safe("fPIC")  # type: ignore
 
@@ -107,6 +112,13 @@ class LumexLibConan(ConanFile):
         # and share/benchmarks (nothing of either is built).
         tc.variables["LUMEX_INSTALL_EXAMPLES"] = True
         tc.variables["LUMEX_INSTALL_BENCHMARKS"] = True
+        # Keep Linux packages with different HID dependencies under distinct
+        # IDs, independent of the libraries installed on the build machine.
+        if self.settings.os == "Linux":  # type: ignore
+            backend = str(self.options.hid_backend)  # type: ignore
+            tc.variables["LUMEX_TRANSPORT_WITH_HID"] = backend != "off"
+            if backend != "off":
+                tc.variables["LUMEX_HIDAPI_BACKEND"] = backend
         # Clang: the profile's compiler.libcxx picks the C++ standard library
         # (the package and its consumers must agree on it).
         if str(self.settings.compiler) in ("clang", "apple-clang"):  # type: ignore
@@ -119,7 +131,18 @@ class LumexLibConan(ConanFile):
 
     def build(self):
         cmake = CMake(self)
-        cmake.configure()
+        try:
+            cmake.configure()
+        except ConanException:
+            if self.settings.os == "Linux" and self.options.hid_backend != "off":  # type: ignore
+                backend = str(self.options.hid_backend)  # type: ignore
+                library = "libusb-1.0" if backend == "libusb" else "libudev"
+                self.output.error(
+                    f"If HID configuration failed, {backend} needs pkg-config and "
+                    f"the {library} development files for the target. To build "
+                    "without HID, use conan create . -o '&:hid_backend=off'."
+                )
+            raise
         cmake.build()
         # with_tests compiles the library suite into the build tree. ctest
         # runs here, before package(); the binaries are not installed.
@@ -341,19 +364,6 @@ class LumexLibConan(ConanFile):
             "BOOST_ALL_NO_LIB", "BOOST_CONTEXT_STATIC_LINK",
             "BOOST_USE_WINFIB" if windows else "BOOST_USE_UCONTEXT",
         ]
-        # The static hidapi library of the HID transport (the package builds
-        # it with the default backend: Windows, IOKit, or hidraw with
-        # libudev).
-        hidapi = self._component(
-            "thirdparty_hidapi", "3rdparty_hidapi", ["lumex_3rdparty_hidapi"],
-        )
-        hidapi.includedirs = ["include/lumex/3rdparty/hidapi"]
-        if windows:
-            hidapi.system_libs.extend(["setupapi", "hid", "cfgmgr32"])
-        elif self.settings.os == "Macos":  # type: ignore
-            hidapi.frameworks.extend(["IOKit", "CoreFoundation", "AppKit"])
-        else:
-            hidapi.system_libs.append("udev")
         # The package builds the logger, the framing and the protocol modules,
         # so transport has its logger adapter (log/adapter), its framed
         # adapters (framed/) and its dialogue engine (protocol/) and links
@@ -362,14 +372,28 @@ class LumexLibConan(ConanFile):
             "applied_transport", "transport", ["LumexApplied_transport"],
             ["applied_serial", "core_expected", "core_span", "core_contracts",
              "core_utility", "applied_logger", "core_framing",
-             "core_protocol", "thirdparty_asio", "thirdparty_boost_context",
-             "thirdparty_hidapi"],
+             "core_protocol", "thirdparty_asio", "thirdparty_boost_context"],
         )
         transport.defines.extend([
             "LUMEX_TRANSPORT_WITH_SPAWN=1", "LUMEX_TRANSPORT_WITH_TESTING=1",
             "LUMEX_TRANSPORT_WITH_LOGGER=1", "LUMEX_TRANSPORT_WITH_FRAMING=1",
-            "LUMEX_TRANSPORT_WITH_PROTOCOL=1", "LUMEX_TRANSPORT_WITH_HID=1",
+            "LUMEX_TRANSPORT_WITH_PROTOCOL=1",
         ])
+        if not linux or self.options.hid_backend != "off":  # type: ignore
+            hidapi = self._component(
+                "thirdparty_hidapi", "3rdparty_hidapi", ["lumex_3rdparty_hidapi"],
+            )
+            hidapi.includedirs = ["include/lumex/3rdparty/hidapi"]
+            if windows:
+                hidapi.system_libs.extend(["setupapi", "hid", "cfgmgr32"])
+            elif self.settings.os == "Macos":  # type: ignore
+                hidapi.frameworks.extend(["IOKit", "CoreFoundation", "AppKit"])
+            elif linux and self.options.hid_backend == "libusb":  # type: ignore
+                hidapi.system_libs.extend(["usb-1.0", "pthread"])
+            else:
+                hidapi.system_libs.append("udev")
+            transport.requires.append("thirdparty_hidapi")
+            transport.defines.append("LUMEX_TRANSPORT_WITH_HID=1")
         if windows:
             transport.defines.append("_WIN32_WINNT=0x0A00")
         settings = self._component(
