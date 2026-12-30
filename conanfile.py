@@ -50,8 +50,15 @@ class LumexLibConan(ConanFile):
     # with_tests. CMake installs only the dependencies of enabled modules.
     # CMakeRoutines supplies the build helpers. The install rules read the
     # benchmark and example sources. Doxygen uses Doxyfile.in and Scripts/Doxygen.
+    # CTest runs the source checks and reads the build scripts and this
+    # recipe from the source tree, separate from Conan's recipe directory.
     exports_sources = (
+        ".clang-format",
         "CMakeLists.txt",
+        "compile.py",
+        "conanfile.py",
+        "create_release.ps1",
+        "create_release.sh",
         "LICENSE",
         "THIRD-PARTY-NOTICES.md",
         "VERSIONING.md",
@@ -62,6 +69,8 @@ class LumexLibConan(ConanFile):
         "3rdparty/tests/*",
         "lumex/*",
         "benchmarks/*",
+        "Scripts/CodeTools/check_*.py",
+        "Scripts/CodeTools/protocol_preprocessor.py",
         "Scripts/Doxygen/*",
         "Scripts/ProtocolTools/*",
         "Scripts/ReleaseTools/*",
