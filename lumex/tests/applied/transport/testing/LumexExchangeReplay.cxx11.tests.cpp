@@ -183,6 +183,26 @@ TEST_F (LumexExchangeReplay, FirstBadByteSurvivesLateTraffic)
   EXPECT_EQ (2u, result.offset);
 }
 
+TEST_F (LumexExchangeReplay, MismatchInSecondEventRejectsTheWholeWrite)
+{
+  bytes_t const first = { 1, 2 }, second = { 3, 4 };
+  ASSERT_TRUE (stream_trace.record (0, 1, kind::open));
+  ASSERT_TRUE (stream_trace.record (1, 1, kind::write, first));
+  ASSERT_TRUE (stream_trace.record (2, 1, kind::write, second));
+  ASSERT_TRUE (stream_trace.record (3, 1, kind::close));
+  exchange_replay replay (stream_trace.snapshot ());
+  auto stream = replay.make_stream (context.get_executor ());
+  open (stream);
+
+  bytes_t const joined = { 1, 2, 3, 9 };
+  stream.async_write_some (joined, transfer (0, mismatch));
+  drain ();
+  auto const result = replay.result ();
+  EXPECT_EQ (status::byte_mismatch, result.status);
+  EXPECT_EQ (3u, result.sequence);
+  EXPECT_EQ (1u, result.offset);
+}
+
 TEST_F (LumexExchangeReplay, MissingCommandStaysPendingUntilPrematureClose)
 {
   exchange_replay replay (request ());
