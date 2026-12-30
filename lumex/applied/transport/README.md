@@ -743,7 +743,23 @@ Cancel and close are safe from other threads. A queued write can be cancelled. A
 
 Keep the runner alive through device teardown. Place `hid_runtime` in the application's main scope. Close devices, inspect `stats ().open_devices` and allow worker threads to finish. Check `hid_runtime::shutdown (deadline)` for an incomplete shutdown. The library avoids a process-wide `hid_exit` because other modules can use hidapi.
 
-On Linux the hidraw backend needs libudev development files. Select libusb with `LUMEX_HIDAPI_BACKEND=libusb`. Without the required dependency HID defaults to off. Explicitly requesting it fails configuration with a dependency diagnostic. The [adapter tests](../../examples/transport/adapters.md) use virtual endpoints. Validate both numbered and unnumbered reports separately on approved hardware.
+The [adapter tests](../../examples/transport/adapters.md) use virtual endpoints. Validate both numbered and unnumbered reports separately on approved hardware.
+
+### Choosing the Linux HID backend
+
+When configuring LumexLib directly with CMake, the default backend is `hidraw`. Select libusb with `-DLUMEX_HIDAPI_BACKEND=libusb`. CMake disables HID by default if pkg-config cannot find the selected library. Pass `-DLUMEX_TRANSPORT_WITH_HID=ON` to require it and fail configuration if the dependency is missing.
+
+The Conan 2 recipe uses a separate package ID for each Linux `hid_backend` value. Run one of these commands from the LumexLib source root with a Linux profile.
+
+| Command | Requirements and result |
+| --- | --- |
+| `conan create .` | The default `hidraw` backend requires pkg-config and libudev development files (`libudev-dev` on Debian and Ubuntu). |
+| `conan create . -o '&:hid_backend=libusb'` | The libusb backend requires pkg-config and libusb-1.0 development files (`libusb-1.0-0-dev` on Debian and Ubuntu). |
+| `conan create . -o '&:hid_backend=off'` | Build without HID. The package omits the HID headers, hidapi library and `lumex::3rdparty_hidapi` target. |
+
+If configuration fails, check that `pkg-config --exists libudev` or `pkg-config --exists libusb-1.0` succeeds for the target platform. Install the corresponding development files or choose `off`. Request the same option when installing the application dependencies, for example `conan install . -o 'lumex-core/*:hid_backend=off'`.
+
+Link `lumex::transport` and guard HID calls with `#if defined(LUMEX_TRANSPORT_WITH_HID)`. Both enabled backends export `LUMEX_TRANSPORT_WITH_HID=1`. With `off` the macro is absent. The Conan test package checks this in a consumer build. On native Linux it also calls `hid_version()` for enabled backends without enumerating devices.
 
 ## Examples
 
