@@ -26,7 +26,7 @@ class SourceRevisionRoots(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "DESTDIR"}
         templates = self.work / "templates"
         templates.mkdir()
-        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, XDG_CONFIG_HOME=str(self.work),
                         GIT_TEMPLATE_DIR=str(templates), GIT_ALLOW_PROTOCOL="file", PYTHONDONTWRITEBYTECODE="1")
         self.source = self.work / "library source"
         self.parent = self.work / "other project"
@@ -186,8 +186,21 @@ class SourceRevisionRoots(unittest.TestCase):
         self.check_checkout(linked)
 
     def test_submodule(self):
-        self.git(self.parent, "submodule", "add", self.source.as_posix(), "library module")
-        module = self.parent / "library module"
+        # Create the gitfile once. On Windows, submodule add can fail when
+        # rewriting it after the clone.
+        name = "library module"
+        url = self.source.as_posix()
+        repo = self.parent / ".git/modules/library"
+        repo.parent.mkdir()
+        self.git(self.parent, "clone", "-q", "--no-hardlinks", "--separate-git-dir=" + repo.as_posix(), url, name)
+        self.git(self.parent, "config", "-f", ".gitmodules", "submodule.library.path", name)
+        self.git(self.parent, "config", "-f", ".gitmodules", "submodule.library.url", url)
+        self.git(self.parent, "add", "--no-warn-embedded-repo", ".gitmodules", name)
+        self.git(self.parent, "config", "submodule.library.url", url)
+
+        entry = self.git(self.parent, "ls-files", "--stage", "--", name)
+        self.assertEqual(entry, f"160000 {self.expected} 0\t{name}")
+        module = self.parent / name
         self.assertTrue((module / ".git").is_file())
         self.check_checkout(module, submodule=True)
 
@@ -195,7 +208,7 @@ class SourceRevisionRoots(unittest.TestCase):
         listing, info = self.generate(self.parent)
         self.assertEqual(info["commit_hash"], self.foreign)
         self.assertIn(f"superproject {self.foreign}-dirty", listing)
-        self.assertIn(f"\nsubmodules\n{self.expected} library module", listing)
+        self.assertIn(f"\nsubmodules\n{self.expected} {name}", listing)
 
 
 if __name__ == "__main__":
