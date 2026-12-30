@@ -53,7 +53,6 @@
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
 #include "lumex/applied/transport/testing/detail/LumexExchangeValidation.hpp"
-#include "lumex/core/utility/compiler/LumexCheckCompiler.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -73,6 +72,12 @@ namespace
 using status = exchange_replay_status;
 using kind = exchange_kind;
 
+// A rejected event may carry an unrecognized operation code.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wcovered-switch-default"
+#endif
+
 char const *
 direction (kind operation)
 {
@@ -86,13 +91,14 @@ direction (kind operation)
       return "read";
     case kind::write:
       return "write";
-#if defined(LUMEX_COMPILER_GCC)
     default:
-      break;
-#endif
+      return "unknown";
     }
-  return "unknown";
 }
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 // Never include payloads or invoke a caller-provided error message.
 void
