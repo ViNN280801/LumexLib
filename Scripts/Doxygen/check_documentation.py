@@ -33,10 +33,18 @@ PROTOCOL_TITLES = {
 FORMATTER_TITLE = "lumex::core::fmt::formatter< pipe_list_t > Class Reference"
 
 
+def has_inline_literal(content, literal):
+    # Doxygen 1.16 renders inline code as a span. Require the complete element
+    # so escaped markup and malformed closing tags still fail the check.
+    return (f"<code>{literal}</code>" in content
+            or f"<tt>{literal}</tt>" in content
+            or f'<span class="tt">{literal}</span>' in content)
+
+
 def check_units_markup(content):
     # A misparsed quote in the list of aliases can turn the rest of the
     # list and the conversion table into literal HTML without a warning.
-    if not re.search(r"<(code|tt)>\\x</\1>", content):
+    if not has_inline_literal(content, r"\x"):
         raise ValueError("Missing inline hex escape in the units guide")
     factor = r"$$10^{k} \cdot \frac{p}{q} \cdot \pi^{n}$$"
     if content.count(factor) < 2:
@@ -62,12 +70,10 @@ def check_links(root, *, require_units=False, require_references=False):
             title = re.search(r"<title>LumexLib: ([^<]+)</title>", content)
             if title:
                 name = html.unescape(title.group(1))
-                if name == FORMATTER_TITLE and not re.search(
-                    r"<(code|tt)>\{::#x\}</\1>", content
-                ):
+                if name == FORMATTER_TITLE and not has_inline_literal(content, "{::#x}"):
                     raise ValueError("Missing literal {::#x} in the range formatter")
                 missing.discard(name)
-        # The two Doxygen versions assign different file names to the guide.
+        # Doxygen versions assign different file names to the guide.
         if require_units and "lint.units_ascii" in content:
             check_units_markup(content)
             units_found = True
