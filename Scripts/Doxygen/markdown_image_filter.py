@@ -55,14 +55,19 @@ DOWNLOADS = {
     ),
     RECIPES / "matrix.md": ("sensor/main.cpp",),
 }
-# Skip code before matching headings or links in prose.
+# A closing fence can be longer than its opener. Inline delimiters must match
+# exactly, even when the example contains a shorter run of backticks.
 GUIDE_MARKUP = re.compile(
-    r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*\n.*?^ {0,3}(?P=fence)[ \t]*$|`[^`\n]*`"
+    r"^ {0,3}(?P<fence>(?P<mark>[`~])(?P=mark){2,})(?!(?P=mark))[^\n]*\n"
+    r".*?^ {0,3}(?P=fence)(?P=mark)*[ \t]*$"
+    r"|(?<!`)(?P<ticks>`+)(?!`)[^\n]*?(?<!`)(?P=ticks)(?!`)"
     r"|^(?P<heading>## First run with an installed package)$"
     r"|^(?P<reclamation>## Reclamation policy and the bound)$"
-    r"|(?<!!)\[(?P<label>[^\]\n]+)\]\((?P<target>[^()\s]+)\)",
+    r"|(?<!!)\[(?P<label>[^\]\n]+)\]\((?P<target>[^()\s]+)\)"
+    r"|\[[^\]\n]+\](?=[(\[])",  # Keep labels of titled and reference links intact.
     re.MULTILINE | re.DOTALL,
 )
+GUIDE_FILENAME = re.compile(r"`(VERIFICATION\.md|lumex/(?:core|applied)/\w+/README\.md)`")
 TEST_FILE = re.compile(r"\.\./\.\./tests/applied/transport/(?:\w+/)*[\w.-]+\.(?:cpp|hpp)")
 
 
@@ -80,6 +85,13 @@ def rewrite(match):
     return match.group(1) + name + match.group(3)
 
 
+def literal_guide_filename(match):
+    # Doxygen autolinks these names to empty file references even in inline code.
+    # A leading % inside <tt> keeps the name visible without creating a link.
+    name = GUIDE_FILENAME.fullmatch(match.group(0))
+    return f"<tt>%{name.group(1)}</tt>" if name else match.group(0)
+
+
 def atomic_links(page, text):
     def replace(match):
         if page == HAZARD_GUIDE and match.group("reclamation"):
@@ -92,7 +104,7 @@ def atomic_links(page, text):
             if not report.is_file():
                 raise FileNotFoundError(f"{page.name} links to missing report {target}")
             return f"[{label}]({BENCHMARK_SNAPSHOT}{report.relative_to(ROOT).as_posix()})"
-        return match.group(0)
+        return literal_guide_filename(match)
 
     return GUIDE_MARKUP.sub(replace, text)
 
@@ -108,7 +120,7 @@ def transport_links(page, text):
             return match.group(0) + " {#lumex_transport_first_run}"
         label, target = match.group("label", "target")
         if not target:
-            return match.group(0)
+            return literal_guide_filename(match)
         if target == first_run:
             return f"[{label}](#lumex_transport_first_run)"
         if page == TRANSPORT_GUIDE and target == "../../examples/transport/udev/README.md":
@@ -136,6 +148,8 @@ def filter_markdown(path, text):
         text = re.sub(r"\A# ([^\n]+)", r"\\page lumex_transport_udev \1", text)
     elif page == TRANSPORT_GUIDE or page.parent == RECIPES:
         text = transport_links(page, text)
+    elif GUIDE_FILENAME.search(text):
+        text = GUIDE_MARKUP.sub(literal_guide_filename, text)
     return IMAGE_LINK.sub(rewrite, escape_literals(text))
 
 
