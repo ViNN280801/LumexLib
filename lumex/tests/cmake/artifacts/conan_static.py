@@ -55,8 +55,26 @@ def components(system, compiler, shared, backend=None):
 
 
 class ExportedSources(unittest.TestCase):
-    def test_ctest_inputs(self):
+    def setUp(self):
         patterns = load_recipe().exports_sources
+        self.includes = [p for p in patterns if not p.startswith("!")]
+        self.excludes = [p[1:] for p in patterns if p.startswith("!")]
+
+    def exported(self, path):
+        return (any(fnmatchcase(path, pattern) for pattern in self.includes)
+                and not any(fnmatchcase(path, pattern) for pattern in self.excludes))
+
+    def test_submodule_sources_without_git_metadata(self):
+        helper = "CMakeRoutines/core/MsvcVcvarsConfig.cmake"
+        self.assertTrue((ROOT / helper).is_file())
+        self.assertTrue(self.exported(helper))
+        self.assertTrue(self.exported("CMakeRoutines/.gitignore"))
+        for path in ("CMakeRoutines/.git", "CMakeRoutines/.git/config",
+                     "CMakeRoutines/.git/refs/heads/main"):
+            with self.subTest(path=path):
+                self.assertFalse(self.exported(path))
+
+    def test_ctest_inputs(self):
         required = (
             ".clang-format",
             "compile.py",
@@ -79,8 +97,7 @@ class ExportedSources(unittest.TestCase):
         for path in required:
             with self.subTest(path=path):
                 self.assertTrue((ROOT / path).is_file(), "Missing source file")
-                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in patterns),
-                                "Missing from exports_sources")
+                self.assertTrue(self.exported(path), "Missing from exports_sources")
 
 
 class HidPackaging(unittest.TestCase):
