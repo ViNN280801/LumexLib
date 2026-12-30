@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -131,7 +132,16 @@ reply_fault::verify () const
   if (!state_)
     return std::make_error_code (std::errc::invalid_argument);
   if (matches () != 1)
-    return std::make_error_code (std::errc::no_message_available);
+    {
+#if defined(ENODATA)
+      return std::error_code (ENODATA, std::generic_category ());
+#elif defined(_LIBCPP_VERSION)
+      // Without ENODATA, libc++ assigns ENOMSG to no_message_available.
+      return std::make_error_code (std::errc::no_message);
+#else
+      return std::make_error_code (std::errc::no_message_available);
+#endif
+    }
   return std::error_code ();
 }
 
