@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 GUIDE = ROOT / "lumex/applied/transport/README.md"
@@ -77,6 +78,53 @@ class DoxygenTests(unittest.TestCase):
             "build rules (`cmake/LibraryVersioning.cmake`) [guide](guide.md)",
         )
         self.assertEqual(filter_markdown("README.md", text), text)
+
+    def test_benchmark_reports_link_to_the_published_snapshot(self):
+        """The standalone manual has no benchmark tree. Check each source link and its public URL."""
+        snapshot = "https://github.com/ViNN280801/LumexLib/blob/19c8b82d932880ce7eb03226eb42fe47adf6ff32/"
+        reports = re.compile(r"(?<!!)\[([^\]\n]+)\]\(\.\./\.\./\.\./(benchmarks/[^)\s]+\.md)\)")
+        for module, count in (("atomic", 4), ("hazard_pointer", 1)):
+            page = ROOT / "lumex/core" / module / "README.md"
+            source = page.read_text(encoding="utf-8")
+            links = reports.findall(source)
+            self.assertEqual(len(links), count, module)
+            filtered = filter_markdown(page, source)
+            self.assertEqual(filtered.count("\n"), source.count("\n"))
+            self.assertEqual(filtered.count(snapshot), count)
+            for label, path in links:
+                with self.subTest(module=module, path=path):
+                    self.assertTrue((ROOT / path).is_file())
+                    self.assertIn(f"[{label}]({snapshot}{path})", filtered)
+
+    def test_benchmark_filter_only_rewrites_known_links_in_prose(self):
+        """Samples and other guides can use the same paths without referring to this snapshot."""
+        atomic = ROOT / "lumex/core/atomic/README.md"
+        link = "[guide](../../../benchmarks/atomic/README.md)"
+        sample = (f"`{link}`\n~~~md\n{link}\n~~~\n[local](VERIFICATION.md) "
+                  "[new](../../../benchmarks/atomic/new.md) [guide](https://example.org/README.md)")
+        self.assertEqual(filter_markdown(atomic, sample), sample)
+        for module in ("hazard_pointer", "fmt"):
+            page = ROOT / "lumex/core" / module / "README.md"
+            self.assertEqual(filter_markdown(page, link), link)
+        with patch.object(Path, "is_file", return_value=False):
+            with self.assertRaisesRegex(FileNotFoundError, "benchmarks/atomic/README.md"):
+                filter_markdown(atomic, link)
+
+    def test_atomic_retention_bound_links_to_the_hazard_pointer_section(self):
+        """Doxygen copies GitHub fragments verbatim, but gives the heading a generated ID."""
+        atomic = ROOT / "lumex/core/atomic/README.md"
+        hazard = ROOT / "lumex/core/hazard_pointer/README.md"
+        heading = "## Reclamation policy and the bound"
+        link = "[retention bound](../hazard_pointer/README.md#reclamation-policy-and-the-bound)"
+        source = atomic.read_text(encoding="utf-8")
+        guide = hazard.read_text(encoding="utf-8")
+        self.assertIn(link, source)
+        self.assertIn(heading, guide)
+        self.assertIn("[retention bound](#lumex_hazard_pointer_reclamation)", filter_markdown(atomic, source))
+        self.assertIn(heading + " {#lumex_hazard_pointer_reclamation}", filter_markdown(hazard, guide))
+        sample = f"```md\n{heading}\n{link}\n```\n"
+        for page in (atomic, hazard):
+            self.assertEqual(filter_markdown(page, sample), sample)
 
     def test_transport_first_run_from_guide_and_matrix(self):
         guide = GUIDE.read_text(encoding="utf-8")
