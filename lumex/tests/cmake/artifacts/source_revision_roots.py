@@ -79,8 +79,13 @@ class SourceRevisionRoots(unittest.TestCase):
                 LUMEX_BUILD_INFO_BINARY_DIR=self.work)
         else:
             output = self.work / "distribution"
+            # The fixture library needs no runtime dependencies. PublishDistr
+            # writes its revision file only after including this script.
+            runtime = self.work / "runtime.cmake"
+            runtime.touch()
             run("PublishDistr.cmake", bin_dir=self.bin, distr_dir=output, python_exe=sys.executable,
-                source_dir=source, build_info_utils_dir=UTILS, build_info_binary_dir=self.work)
+                source_dir=source, build_info_utils_dir=UTILS, build_info_binary_dir=self.work,
+                copy_runtime_script=runtime)
         listing = (output / REVISION).read_text(encoding="utf-8")
         report = json.loads((output / REPORT).read_text(encoding="utf-8"))
         self.assertIn(LIBRARY, listing)
@@ -109,6 +114,29 @@ class SourceRevisionRoots(unittest.TestCase):
         (archive / ".git").mkdir()
         self.check_archive(archive)
 
+    def test_gitfile_for_a_different_worktree(self):
+        archive = self.parent / "source archive"
+        self.copy_scripts(archive)
+        self.git(self.parent, "config", "core.worktree", self.parent.as_posix())
+        (archive / ".git").write_text("gitdir: ../.git\n", encoding="utf-8")
+        root = self.git(archive, "--git-dir=.git", "rev-parse", "--show-toplevel")
+        self.assertTrue(Path(root).samefile(self.parent))
+        self.check_archive(archive)
+
+    def test_checkout_lost_and_restored_without_relink(self):
+        self.check_checkout(self.source)
+        library = self.work / "distribution" / LIBRARY
+        older = library.stat().st_mtime - 60
+        os.utime(library, (older, older))
+
+        marker = self.source / ".git"
+        saved = marker.rename(self.work / "saved checkout")
+        marker.mkdir()
+        self.check_archive(self.source)
+        marker.rmdir()
+        saved.rename(marker)
+        self.check_checkout(self.source)
+
     def test_archive_replaces_cached_parent_revision(self):
         archive = self.parent / "source archive"
         self.copy_scripts(archive)
@@ -126,7 +154,7 @@ class SourceRevisionRoots(unittest.TestCase):
         (output / REPORT).write_text(json.dumps(stale), encoding="utf-8")
         self.check_archive(archive)
 
-    def check_checkout(self, path, *, dirty=False):
+    def check_checkout(self, path, *, dirty=False, submodule=False):
         listing, info = self.generate(path, inherited=True)
         suffix = "-dirty" if dirty else ""
         self.assertEqual(listing.splitlines()[1], f"superproject {self.expected}{suffix}")
@@ -136,6 +164,7 @@ class SourceRevisionRoots(unittest.TestCase):
         self.assertTrue(info["available"])
         self.assertEqual(info["commit_hash"], self.expected)
         self.assertEqual(info["dirty"], dirty)
+        self.assertIs(info["is_submodule"], submodule)
         self.assertTrue(Path(info["toplevel"]).samefile(path))
 
     def test_dirty_checkout(self):
@@ -160,7 +189,7 @@ class SourceRevisionRoots(unittest.TestCase):
         self.git(self.parent, "submodule", "add", self.source.as_posix(), "library module")
         module = self.parent / "library module"
         self.assertTrue((module / ".git").is_file())
-        self.check_checkout(module)
+        self.check_checkout(module, submodule=True)
 
         self.copy_scripts(self.parent)
         listing, info = self.generate(self.parent)
