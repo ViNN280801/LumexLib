@@ -112,13 +112,13 @@ class LumexLibConan(ConanFile):
         # and share/benchmarks (nothing of either is built).
         tc.variables["LUMEX_INSTALL_EXAMPLES"] = True
         tc.variables["LUMEX_INSTALL_BENCHMARKS"] = True
-        # Keep Linux packages with different HID dependencies under distinct
-        # IDs, independent of the libraries installed on the build machine.
+        # Pass the selection on every configure. A local Conan build can
+        # reuse a CMake cache created for another Linux HID package ID.
         if self.settings.os == "Linux":  # type: ignore
             backend = str(self.options.hid_backend)  # type: ignore
-            tc.variables["LUMEX_TRANSPORT_WITH_HID"] = backend != "off"
+            tc.cache_variables["LUMEX_TRANSPORT_WITH_HID"] = backend != "off"
             if backend != "off":
-                tc.variables["LUMEX_HIDAPI_BACKEND"] = backend
+                tc.cache_variables["LUMEX_HIDAPI_BACKEND"] = backend
         # Clang: the profile's compiler.libcxx picks the C++ standard library
         # (the package and its consumers must agree on it).
         if str(self.settings.compiler) in ("clang", "apple-clang"):  # type: ignore
@@ -137,7 +137,7 @@ class LumexLibConan(ConanFile):
             if self.settings.os == "Linux" and self.options.hid_backend != "off":  # type: ignore
                 backend = str(self.options.hid_backend)  # type: ignore
                 library = "libusb-1.0" if backend == "libusb" else "libudev"
-                self.output.error(
+                self.output.info(
                     f"If HID configuration failed, {backend} needs pkg-config and "
                     f"the {library} development files for the target. To build "
                     "without HID, use conan create . -o '&:hid_backend=off'."
