@@ -29,9 +29,9 @@
 #ifndef LUMEX_CORE_UTILITY_DEBUG_DETAIL_HPP
 #define LUMEX_CORE_UTILITY_DEBUG_DETAIL_HPP
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cwchar>
 #include <memory>
 #include <new>
 #include <string>
@@ -94,6 +94,26 @@ get_exe_directory () LUMEX_NOEXCEPT
     }
 }
 
+// The crash handler needs these names without allocating. The prefix length
+// includes the terminator, and a DWORD takes at most ten decimal digits.
+template <std::size_t N>
+inline std::array<wchar_t, N + 10>
+dbghelp_object_name (wchar_t const (&prefix)[N], DWORD pid) LUMEX_NOEXCEPT
+{
+  std::array<wchar_t, N + 10> name{};
+  std::copy_n (prefix, N - 1, name.begin ());
+  std::size_t end = N;
+  for (DWORD rest = pid; rest >= 10; rest /= 10)
+    ++end;
+  do
+    {
+      name[--end] = static_cast<wchar_t> (L'0' + pid % 10);
+      pid /= 10;
+    }
+  while (pid != 0);
+  return name;
+}
+
 /**
  * @brief Acquires exclusive, non-recursive access to DbgHelp.
  *
@@ -108,12 +128,9 @@ class dbghelp_lock
 public:
   explicit dbghelp_lock (DWORD timeout = 30000) LUMEX_NOEXCEPT
   {
-    std::array<wchar_t, 64> name{};
-    if (std::swprintf (name.data (), name.size (), L"Local\\Lumex.DbgHelp.%lu",
-                       GetCurrentProcessId ())
-        < 0)
-      return;
-    HANDLE const mutex = CreateMutexW (nullptr, FALSE, name.data ());
+    DWORD const pid = GetCurrentProcessId ();
+    auto const mutexName = dbghelp_object_name (L"Local\\Lumex.DbgHelp.", pid);
+    HANDLE const mutex = CreateMutexW (nullptr, FALSE, mutexName.data ());
     if (!mutex)
       return;
     DWORD const status = WaitForSingleObject (mutex, timeout);
@@ -129,13 +146,11 @@ public:
     // Win32 mutexes allow recursion. While the mutex is owned only a
     // callback on this thread can encounter an existing marker, even if
     // that callback came through another DLL.
-    if (std::swprintf (name.data (), name.size (),
-                       L"Local\\Lumex.DbgHelp.Active.%lu",
-                       GetCurrentProcessId ())
-        < 0)
-      return;
+    auto const markerName
+        = dbghelp_object_name (L"Local\\Lumex.DbgHelp.Active.", pid);
     SetLastError (ERROR_SUCCESS);
-    HANDLE const marker = CreateEventW (nullptr, TRUE, FALSE, name.data ());
+    HANDLE const marker
+        = CreateEventW (nullptr, TRUE, FALSE, markerName.data ());
     if (marker && GetLastError () == ERROR_ALREADY_EXISTS)
       CloseHandle (marker);
     else
