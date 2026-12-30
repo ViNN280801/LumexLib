@@ -811,6 +811,12 @@ lumex_add_consumer_test(consumer_protocol_without_json protocol_without_json)
 # install of the library).
 find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    lumex_test_name(_ctest_name source_revision_roots)
+    add_test(NAME ${_ctest_name}
+        COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/source_revision_roots.py" "${CMAKE_COMMAND}")
+    set_tests_properties(${_ctest_name} PROPERTIES
+        LABELS "cmake" TIMEOUT 120 SKIP_RETURN_CODE 77)
     lumex_add_consumer_test(consumer_protocol_generate protocol_generate
         -DPython3_EXECUTABLE=${Python3_EXECUTABLE})
     lumex_add_consumer_test(install_protocol_generate install_protocol_generate

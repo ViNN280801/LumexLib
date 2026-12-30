@@ -46,12 +46,6 @@ function(_listing out_var)
     set(${out_var} "${_text}" PARENT_SCOPE)
 endfunction()
 
-# An archive can be unpacked inside another repository. Keep Git from
-# finding that repository while checking the archive's revision fallback.
-if(NOT EXISTS "${LUMEX_SOURCE_DIR}/.git")
-    get_filename_component(_parent "${LUMEX_SOURCE_DIR}/.." REALPATH)
-    set(ENV{GIT_CEILING_DIRECTORIES} "${_parent}")
-endif()
 _listing(_text)
 if(NOT EXISTS "${LUMEX_SOURCE_DIR}/.git")
     string(FIND "${_text}"
