@@ -1592,9 +1592,7 @@ class CMakeBuilder:
         self.generator_override: Optional[str] = (
             None  # e.g. "NMake Makefiles" for compile_commands on Windows
         )
-        self.parallel_jobs = (
-            None  # If set, used for cmake --build --parallel N; else auto
-        )
+        self.parallel_jobs = None  # A UI value overrides CMAKE_BUILD_PARALLEL_LEVEL.
 
         # Configure colorlog
         self.logger = colorlog_getLogger("CMakeBuilder")
@@ -3460,8 +3458,9 @@ class CMakeBuilder:
         self, build_type: str, cancel_check: Optional[Callable[[], bool]] = None
     ) -> bool:
         """
-        Build the configured project with parallel job count from self.parallel_jobs
-        or auto-calculated from CPU and memory.
+        Use the explicit job count if set. Otherwise let CMake read a nonempty
+        CMAKE_BUILD_PARALLEL_LEVEL. Estimate jobs from CPU and memory only
+        when neither setting supplies a value.
 
         Args:
             build_type: Build type (Debug/Release)
@@ -3475,6 +3474,8 @@ class CMakeBuilder:
         jobs_override = getattr(self, "parallel_jobs", None)
         if jobs_override is not None:
             parallel_jobs = max(1, min(int(jobs_override), max_threads))
+        elif os_environ.get("CMAKE_BUILD_PARALLEL_LEVEL"):
+            parallel_jobs = None
         else:
             # Get available CPU cores and free memory
             cpu_cores = psutil_cpu_count(logical=False) or 1
@@ -3495,9 +3496,9 @@ class CMakeBuilder:
             self.build_dir,
             "--config",
             build_type,
-            "--parallel",
-            str(parallel_jobs),
         ]
+        if parallel_jobs is not None:
+            cmake_build_cmd.extend(["--parallel", str(parallel_jobs)])
         return self.run_command(cmake_build_cmd, cancel_check=cancel_check)
 
     def _check_documentation_dependencies(self, doc_format: str) -> bool:
