@@ -387,6 +387,22 @@ TEST (LumexExchangeDiagnostics, StartEndAndInconsistentPositions)
              tt::describe_exchange ({}, pending, 0));
 }
 
+TEST (LumexExchangeDiagnostics, UnknownValuesPreserveTheOtherField)
+{
+  auto const trace = record (1);
+  auto result = tt::exchange_replay (trace).result ();
+  result.actual = static_cast<kind> (255);
+  result.status = status::unexpected_event;
+  auto const operation = tt::describe_exchange (trace, result, 100);
+  EXPECT_NE (std::string::npos,
+             operation.find ("actual=unknown(unexpected_event)"));
+
+  result.actual = kind::read;
+  result.status = static_cast<status> (255);
+  auto const outcome = tt::describe_exchange (trace, result, 100);
+  EXPECT_NE (std::string::npos, outcome.find ("actual=read(unknown)"));
+}
+
 TEST (LumexExchangeDiagnostics, MissingPayloadAndExtremeMetadataStayBounded)
 {
   auto trace = record (1);

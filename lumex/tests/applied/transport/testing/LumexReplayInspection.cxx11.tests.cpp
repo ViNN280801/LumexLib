@@ -64,6 +64,16 @@ TEST (LumexReplayInspection, FirstProblemPrecedesBadTailAndMissingCompletions)
              inspect (trace));
 }
 
+TEST (LumexReplayInspection, UnknownOperationIdentifiesTheRejectedEvent)
+{
+  auto trace = session ();
+  ASSERT_EQ (4u, trace.events.size ());
+  trace.events[1].kind = static_cast<exchange_kind> (255);
+
+  EXPECT_EQ ("event=2 link=1 t_us=8 unknown bytes=4: invalid metadata",
+             inspect (trace));
+}
+
 class private_error final : public std::error_category
 {
 public:
