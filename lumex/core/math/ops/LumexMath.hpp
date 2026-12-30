@@ -401,17 +401,19 @@ fits (Source value, SourceIsIntegral, std::false_type)
 /// exception mode of the translation unit.
 template <typename Source, typename Name>
 LUMEX_ATTRIBUTE_NORETURN LUMEX_ATTRIBUTE_ALWAYS_INLINE void
-fail_not_finite (LUMEX_ATTRIBUTE_MAYBE_UNUSED Source value,
-                 LUMEX_ATTRIBUTE_MAYBE_UNUSED Name const &fieldName)
-{
 #if LUMEX_MATH_HAS_EXCEPTIONS
+fail_not_finite (Source value, Name const &fieldName)
+{
   std::ostringstream oss;
   oss << "Field '" << fieldName << "' contains non-finite value " << value;
   throw std::out_of_range (oss.str ());
-#else
-  std::terminate ();
-#endif
 }
+#else
+fail_not_finite (Source, Name const &)
+{
+  std::terminate ();
+}
+#endif
 
 template <typename Source, typename Name>
 void
@@ -433,10 +435,9 @@ throw_if_not_finite (Source, Name const &, std::false_type)
 /// `fail_not_finite`.
 template <typename Target, typename Source, typename Name>
 LUMEX_ATTRIBUTE_NORETURN LUMEX_ATTRIBUTE_ALWAYS_INLINE void
-fail_out_of_range (LUMEX_ATTRIBUTE_MAYBE_UNUSED Source value,
-                   LUMEX_ATTRIBUTE_MAYBE_UNUSED Name const &fieldName)
-{
 #if LUMEX_MATH_HAS_EXCEPTIONS
+fail_out_of_range (Source value, Name const &fieldName)
+{
   std::ostringstream oss;
   oss << "Field '" << fieldName << "' value ";
   Detail::print_number (oss, value);
@@ -446,10 +447,13 @@ fail_out_of_range (LUMEX_ATTRIBUTE_MAYBE_UNUSED Source value,
   Detail::print_number (oss, (std::numeric_limits<Target>::max) ());
   oss << "]";
   throw std::out_of_range (oss.str ());
-#else
-  std::terminate ();
-#endif
 }
+#else
+fail_out_of_range (Source, Name const &)
+{
+  std::terminate ();
+}
+#endif
 
 /// @brief Called after a lockstep pass over two ranges that consumed `count`
 /// elements of each: throws lumex_math_size_mismatch_exception unless both
