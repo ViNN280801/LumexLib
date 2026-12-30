@@ -143,6 +143,7 @@
 #endif
 
 #include "lumex/core/string/utility/LumexStringify.hpp"
+#include "lumex/core/utility/attr/LumexAttributes.hpp"
 #include "lumex/core/utility/debug/detail/LumexDbgHelp.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 #include "lumex/core/utility/os/LumexCheckOS.hpp"
@@ -195,6 +196,28 @@ wide_to_utf8 (wchar_t const *text) LUMEX_NOEXCEPT
   catch (...)
     {
       return {};
+    }
+}
+
+// Keep the large IMAGEHLP_MODULEW64 off the stack during
+// CaptureStackBackTrace. Crossing a guard page can leave it with no frames.
+static LUMEX_ATTRIBUTE_NOINLINE void
+append_module_frame (std::string &result, HANDLE process, DWORD64 address,
+                     WORD i)
+{
+  IMAGEHLP_MODULEW64 moduleInfo{};
+  moduleInfo.SizeOfStruct = sizeof (IMAGEHLP_MODULEW64);
+  if (SymGetModuleInfoW64 (process, address, &moduleInfo))
+    {
+      DWORD64 const offset = address - moduleInfo.BaseOfImage;
+      result += lumex::core::string::utility::stringify (
+          "  #", i, ": ", wide_to_utf8 (moduleInfo.ModuleName), "+0x",
+          format_hex (offset), " [0x", format_hex (address), "]\n");
+    }
+  else
+    {
+      result += lumex::core::string::utility::stringify (
+          "  #", i, ": [0x", format_hex (address), "]\n");
     }
 }
 
@@ -556,22 +579,7 @@ capture_stack_trace (int skip_frames = 1, int max_frames = 16) LUMEX_NOEXCEPT
             {
               // Fallback: try SymGetModuleInfo64 for module name (e.g.
               // ntdll.dll+0x1234)
-              IMAGEHLP_MODULEW64 moduleInfo{};
-              moduleInfo.SizeOfStruct = sizeof (IMAGEHLP_MODULEW64);
-              if (SymGetModuleInfoW64 (process, address, &moduleInfo))
-                {
-                  DWORD64 const offset = address - moduleInfo.BaseOfImage;
-                  result += lumex::core::string::utility::stringify (
-                      "  #", i, ": ",
-                      Detail::wide_to_utf8 (moduleInfo.ModuleName), "+0x",
-                      Detail::format_hex (offset), " [0x",
-                      Detail::format_hex (address), "]\n");
-                }
-              else
-                {
-                  result += lumex::core::string::utility::stringify (
-                      "  #", i, ": [0x", Detail::format_hex (address), "]\n");
-                }
+              Detail::append_module_frame (result, process, address, i);
             }
         }
 
