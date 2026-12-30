@@ -47,6 +47,7 @@
 #include "lumex/applied/transport/testing/LumexExchangeDiagnostics.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
+#include "lumex/core/utility/compiler/LumexCheckCompiler.hpp"
 
 namespace lumex
 {
@@ -61,6 +62,8 @@ namespace
 using kind = exchange_kind;
 using status = exchange_replay_status;
 
+// GCC requires a default even for an exhaustive enum switch. Clang warns
+// about that label. Both paths keep the fallback for unnamed values.
 char const *
 operation (kind value)
 {
@@ -74,6 +77,10 @@ operation (kind value)
       return "read";
     case kind::write:
       return "write";
+#if defined(LUMEX_COMPILER_GCC)
+    default:
+      break;
+#endif
     }
   return "unknown";
 }
@@ -95,6 +102,10 @@ outcome (status value)
       return "length_mismatch";
     case status::report_mismatch:
       return "report_mismatch";
+#if defined(LUMEX_COMPILER_GCC)
+    default:
+      break;
+#endif
     }
   return "unknown";
 }

@@ -53,6 +53,7 @@
 #include "lumex/applied/transport/testing/LumexExchangeRecorder.hpp"
 #include "lumex/applied/transport/testing/LumexExchangeReplay.hpp"
 #include "lumex/applied/transport/testing/detail/LumexExchangeValidation.hpp"
+#include "lumex/core/utility/compiler/LumexCheckCompiler.hpp"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -85,6 +86,10 @@ direction (kind operation)
       return "read";
     case kind::write:
       return "write";
+#if defined(LUMEX_COMPILER_GCC)
+    default:
+      break;
+#endif
     }
   return "unknown";
 }
