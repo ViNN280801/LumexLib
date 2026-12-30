@@ -9,6 +9,7 @@ output only when the link is a bare file name found in IMAGE_PATH, so this
 filter rewrites every relative image link to its file name while Doxygen
 reads the file. Absolute URLs (http, https, data) are left alone.
 The versioning guide names repository files by path in the offline manual.
+The transport guide links to bundled examples and names source-only tests.
 
 Wired in Doxyfile.in as FILTER_PATTERNS = *.md=<python> <this script>.
 
@@ -27,6 +28,24 @@ REPOSITORY_LINK = re.compile(
     r"(CHANGELOG\.md|CMakeLists\.txt|cmake/LibraryVersioning\.cmake|"
     r"lumex/core/unicode/convert/LumexUnicodeConvert\.hpp)\)"
 )
+ROOT = Path(__file__).resolve().parents[2]
+TRANSPORT_GUIDE = ROOT / "lumex/applied/transport/README.md"
+RECIPES = ROOT / "lumex/examples/transport"
+DOWNLOADS = {
+    TRANSPORT_GUIDE: (
+        "../../examples/transport/sensor/CMakeLists.txt",
+        "../../examples/transport/sensor/main.cpp",
+        "../../examples/protocol/example_protocol_simulator.cpp",
+    ),
+    RECIPES / "matrix.md": ("sensor/main.cpp",),
+}
+# Skip fenced examples and inline code before matching links in prose.
+TRANSPORT_LINK = re.compile(
+    r"^```[^\n]*\n.*?^```[ \t]*$|`[^`\n]*`"
+    r"|(?<!!)\[([^\]\n]+)\]\(([^()\s]+)\)",
+    re.MULTILINE | re.DOTALL,
+)
+TEST_FILE = re.compile(r"\.\./\.\./tests/applied/transport/(?:\w+/)*[\w.-]+\.(?:cpp|hpp)")
 
 
 def repository_path(match):
@@ -43,9 +62,37 @@ def rewrite(match):
     return match.group(1) + name + match.group(3)
 
 
+def transport_links(page, text):
+    # Older Doxygen versions number headings instead of using the GitHub slug.
+    first_run = "#first-run-with-an-installed-package"
+    if page == TRANSPORT_GUIDE:
+        text = re.sub(r"^(## First run with an installed package)$",
+                      r"\1 {#lumex_transport_first_run}", text, flags=re.MULTILINE)
+    else:
+        first_run = "../../applied/transport/README.md" + first_run
+
+    def replace(match):
+        label, target = match.groups()
+        if target == first_run:
+            return f"[{label}](#lumex_transport_first_run)"
+        if target in DOWNLOADS.get(page, ()):
+            return f"[{label}]({Path(target).name})"
+        if target and page.parent == RECIPES and TEST_FILE.fullmatch(target):
+            fixture = (page.parent / target).resolve()
+            if not fixture.is_file():
+                raise FileNotFoundError(f"{page.name} links to missing test {target}")
+            return f"{label} (`{fixture.relative_to(ROOT).as_posix()}`)"
+        return match.group(0)
+
+    return TRANSPORT_LINK.sub(replace, text)
+
+
 def filter_markdown(path, text):
-    if Path(path).name == "VERSIONING.md":
+    page = Path(path).resolve()
+    if page.name == "VERSIONING.md":
         text = REPOSITORY_LINK.sub(repository_path, text)
+    elif page == TRANSPORT_GUIDE or page.parent == RECIPES:
+        text = transport_links(page, text)
     return IMAGE_LINK.sub(rewrite, escape_literals(text))
 
 

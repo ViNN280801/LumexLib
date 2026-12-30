@@ -23,7 +23,9 @@ Run two `MEASURE` requests entirely in memory. The simulated sensor answers the 
 
 Use CMake 3.18 or later, Ninja and a C++11 compiler matching the installed package and architecture. The library must have `LUMEX_BUILD_TRANSPORT`, `LUMEX_BUILD_FRAMING`, `LUMEX_BUILD_PROTOCOL` and `LUMEX_TRANSPORT_WITH_TESTING` enabled. If configuration reports a missing option, enable it in the library build and reinstall the package.
 
-With `LUMEX_INSTALL_EXAMPLES=ON`, the example is in `share/examples/transport/sensor`. Otherwise copy [CMakeLists.txt](../../examples/transport/sensor/CMakeLists.txt) and [main.cpp](../../examples/transport/sensor/main.cpp) into a directory called `sensor` and pass it after `-S`. Start in an empty working directory and adjust the installation prefix.
+Start in an empty working directory and adjust the installation prefix. The commands below use the example installed in `share/examples/transport/sensor` with `LUMEX_INSTALL_EXAMPLES=ON`.
+
+If you skipped the examples, create a `sensor` directory and copy [CMakeLists.txt](../../examples/transport/sensor/CMakeLists.txt) and [main.cpp](../../examples/transport/sensor/main.cpp) into it. Both files are available in `share/doc/html` with the HTML manual and in `lumex/examples/transport/sensor` in the source tree. Use `-S sensor` in place of the installed example path.
 
 ### Linux
 
@@ -812,6 +814,8 @@ Run the [Quick and Stress matrix](../../examples/transport/matrix.md) for the sm
 ## From a device exchange to an offline regression
 
 Use `LUMEX_TRANSPORT_WITH_TESTING=ON` for the recipes below. Build your consumer against matching headers and libraries. The optional simulator and operation examples also need protocol and framing. Include the indicated testing header explicitly when using the standalone helpers.
+
+To run a recipe that refers to `lumex/tests`, use the matching LumexLib source tree and enable `LUMEX_BUILD_TESTS`. The HTML manual gives paths to test fixtures relative to the source root. The installed package omits those fixtures.
 
 | Starting point | Next step | Expected evidence |
 | --- | --- | --- |
