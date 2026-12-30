@@ -808,6 +808,15 @@ Use `LUMEX_TRANSPORT_WITH_TESTING=ON` for the recipes below. Build your consumer
 
 Captures omit payloads by default. Strict replay needs every transferred byte. When retention is prohibited, construct a separately specified synthetic exchange. Avoid substituting invented bytes in a real capture.
 
+If `exchange_replay` rejects a trace with `unknown bytes=4: invalid metadata`, check the operation code at the reported event number (starting at one). Here `unknown` refers to the operation. The recorded byte count is four. For a valid trace, `describe_exchange` reports the actual operation and mismatch status separately. For example, `actual=read(unknown)` identifies a read with an unrecognized status. Check the supplied result against `replay.result ()` for the same trace.
+
+With transport testing and tests enabled, verify both diagnostics offline. Expect two passing tests.
+
+```sh
+cmake --build build --config Release --parallel --target LumexTransportTestingCxx11Tests
+cmake -E chdir build ctest -C Release --output-on-failure --no-tests=error -R '^transport[.]testing[.](LumexExchangeDiagnostics[.]UnknownValuesPreserveTheOtherField|LumexReplayInspection[.]UnknownOperationIdentifiesTheRejectedEvent)[.]cxx11$'
+```
+
 For the [three-byte capture](../../examples/transport/capture.md), expect one write between open and close even when the mock accepts only a byte at a time. Inspect the write after the synchronous call returns or the asynchronous completion runs. Close is posted separately. Let the context process it before detaching the capture. If an event is missing, check the attachment lifetime and the drop count.
 
 ### Validate a revision and exercise the model
