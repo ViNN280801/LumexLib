@@ -1,11 +1,15 @@
 """Regression cases for literal Doxygen content and local file references."""
 
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Scripts" / "Doxygen"))
+ROOT = Path(__file__).resolve().parents[3]
+GUIDE = ROOT / "lumex/applied/transport/README.md"
+RECIPES = ROOT / "lumex/examples/transport"
+sys.path.insert(0, str(ROOT / "Scripts" / "Doxygen"))
 from check_documentation import check_links, check_units_markup
 from cpp_raw_string_filter import filter_source
 from literal_markup import escape_literals
@@ -64,6 +68,55 @@ class DoxygenTests(unittest.TestCase):
             "build rules (`cmake/LibraryVersioning.cmake`) [guide](guide.md)",
         )
         self.assertEqual(filter_markdown("README.md", text), text)
+
+    def test_transport_first_run_from_guide_and_matrix(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        self.assertIn("\n## First run with an installed package\n", guide)
+        self.assertIn("## First run with an installed package {#lumex_transport_first_run}",
+                      filter_markdown(GUIDE, guide))
+        for page, prefix in ((GUIDE, ""), (RECIPES / "matrix.md", "../../applied/transport/README.md")):
+            with self.subTest(page=page):
+                text = page.read_text(encoding="utf-8")
+                self.assertIn(f"]({prefix}#first-run-with-an-installed-package)", text)
+                self.assertIn("](#lumex_transport_first_run)", filter_markdown(page, text))
+
+    def test_transport_files_in_the_source_tree_and_offline_manual(self):
+        config = (ROOT / "Doxyfile.in").read_text(encoding="utf-8").replace("\\\n", " ")
+        inputs = re.search(r"^INPUT\s*=(.*)$", config, re.MULTILINE).group(1).split()
+        extras = re.search(r"^HTML_EXTRA_FILES\s*=(.*)$", config, re.MULTILINE).group(1).split()
+        links = re.compile(r"(?<!!)\[[^\]\n]+\]\(([\w./-]+)\)")
+        guide = GUIDE.read_text(encoding="utf-8")
+        pages = {(GUIDE.parent / link).resolve() for link in links.findall(guide)
+                 if link.endswith(".md")}
+        self.assertIn(RECIPES / "matrix.md", pages)
+        for page in sorted(pages | {GUIDE}):
+            text = page.read_text(encoding="utf-8")
+            filtered = filter_markdown(page, text)
+            self.assertIn(page.relative_to(ROOT).as_posix(), inputs)
+            for link in links.findall(text):
+                with self.subTest(page=page, link=link):
+                    target = (page.parent / link).resolve()
+                    self.assertTrue(target.is_file(), str(target))
+                    source = target.relative_to(ROOT).as_posix()
+                    if target.suffix == ".md":
+                        self.assertIn(source, inputs)
+                    elif source.startswith("lumex/tests/"):
+                        self.assertIn(f"`{source}`", filtered)
+                        self.assertNotIn(f"]({link})", filtered)
+                    else:
+                        self.assertEqual([p for p in extras if Path(p).name == target.name], [source])
+                        self.assertIn(f"]({target.name})", filtered)
+
+    def test_transport_filter_rejects_missing_tests_and_preserves_unrelated_links(self):
+        matrix = RECIPES / "matrix.md"
+        missing = "[test](../../tests/applied/transport/framed/NoSuchTest.cpp)"
+        with self.assertRaisesRegex(FileNotFoundError, "NoSuchTest.cpp"):
+            filter_markdown(matrix, missing)
+        sample = f"`{missing}`\n```md\n{missing}\n```\n[sensor](unrelated/main.cpp)"
+        self.assertEqual(filter_markdown(matrix, sample), sample)
+        other = ROOT / "lumex/examples/protocol/matrix.md"
+        links = f"{missing} [sensor](sensor/main.cpp)"
+        self.assertEqual(filter_markdown(other, links), links)
 
     def test_reference_titles_and_rendered_format_specifier(self):
         with tempfile.TemporaryDirectory() as tmp:
