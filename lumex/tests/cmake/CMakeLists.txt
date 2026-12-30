@@ -811,6 +811,12 @@ lumex_add_consumer_test(consumer_protocol_without_json protocol_without_json)
 # install of the library).
 find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    lumex_test_name(_ctest_name compile_script_parallel_jobs)
+    add_test(NAME ${_ctest_name}
+        COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/compile_py/check_parallel_jobs.py"
+            "${LumexLib_SOURCE_DIR}/compile.py")
+    set_tests_properties(${_ctest_name} PROPERTIES LABELS "cmake" TIMEOUT 30)
     lumex_test_name(_ctest_name source_revision_roots)
     add_test(NAME ${_ctest_name}
         COMMAND "${Python3_EXECUTABLE}" -B
