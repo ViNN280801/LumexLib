@@ -68,6 +68,9 @@ class LumexLibConan(ConanFile):
         "Doxyfile.in",
         "cmake/*",
         "CMakeRoutines/*",
+        # A submodule's .git file can contain a local checkout path.
+        "!CMakeRoutines/.git",
+        "!CMakeRoutines/.git/*",
         "3rdparty/library/*",
         "3rdparty/tests/*",
         "lumex/*",
