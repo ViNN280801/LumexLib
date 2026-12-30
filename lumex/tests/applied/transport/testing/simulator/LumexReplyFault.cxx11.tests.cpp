@@ -1,4 +1,5 @@
 // Match at dispatch even when other replies overtake a delayed phase.
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <system_error>
@@ -20,6 +21,27 @@ using st::lab;
 using st::ms;
 using tt::reply_phase;
 using frames = std::vector<bytes_t>;
+
+void
+expect_unused (tt::reply_fault const &rule)
+{
+  auto const error = rule.verify ();
+  EXPECT_EQ (rule.matches (), 0u);
+  EXPECT_EQ (error.category (), std::generic_category ());
+#if defined(ENODATA)
+  EXPECT_EQ (error.value (), ENODATA);
+#elif defined(_LIBCPP_VERSION)
+  EXPECT_EQ (error.value (), ENOMSG);
+#else
+  EXPECT_EQ (error.value (),
+             static_cast<int> (std::errc::no_message_available));
+#endif
+  // libc++ also deprecates the enumerator in earlier language modes.
+#if !defined(_LIBCPP_VERSION) && __cplusplus <= 202002L                       \
+    && (!defined(_MSVC_LANG) || _MSVC_LANG <= 202002L)
+  EXPECT_EQ (error, std::errc::no_message_available);
+#endif
+}
 
 TEST (LumexReplyFault, SixthCompletionAloneIsLostWithOtherRequestsInFlight)
 {
@@ -77,7 +99,7 @@ TEST (LumexReplyFault, SixthCompletionAloneIsLostWithOtherRequestsInFlight)
   EXPECT_EQ (lost.matches (), 1u);
   EXPECT_FALSE (lost.verify ());
   EXPECT_FALSE (poll.verify ());
-  EXPECT_EQ (unused.verify (), std::errc::no_message_available);
+  expect_unused (unused);
   EXPECT_EQ (a.clock.pending (), 0u);
 }
 
@@ -145,9 +167,10 @@ TEST (LumexReplyFault, InvalidDuplicateAndMissingPhaseAreReported)
       = tt::drop_reply<lab::ASK_STATE_t> (device, 1, 1, first);
   EXPECT_EQ (duplicate.verify (), std::errc::invalid_argument);
   bench.write (framed (bytes ({ 0x54 })));
-  EXPECT_EQ (missing.verify (), std::errc::no_message_available);
+  expect_unused (missing);
   EXPECT_EQ (bench.clock.pending (), 1u);
   bench.device.reset ();
+  expect_unused (missing);
   EXPECT_FALSE (held.verify ());
   EXPECT_EQ (bench.clock.pending (), 0u);
   bench.advance (ms (8));
@@ -186,7 +209,7 @@ TEST (LumexReplyFault, NoMatchWhenTheDeviceDoesNotProcessTheRequest)
   bench.write (framed (bytes ({ 0x26, 1, 0 })));
   bench.device->set_behavior (tt::behavior::perfect ());
   bench.write (framed (bytes ({ 0x26, 2, 0 })));
-  EXPECT_EQ (lost.verify (), std::errc::no_message_available);
+  expect_unused (lost);
   EXPECT_EQ (bench.device->statistics ().not_processed, 1u);
   EXPECT_EQ (bench.replies ().size (), 2u);
 }
