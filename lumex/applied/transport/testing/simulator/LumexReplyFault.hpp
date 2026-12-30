@@ -92,8 +92,9 @@ public:
   /// @brief The number of affected phases, zero or one.
   std::size_t matches () const;
 
-  /// @brief Success for exactly one match, no_message_available for an
-  /// unused rule, invalid_argument for an invalid or duplicate registration.
+  /// @brief Success for exactly one match, invalid_argument for an invalid
+  /// or duplicate registration. An unused rule returns the generic error
+  /// no_message_available (ENODATA on platforms that define it).
   std::error_code verify () const;
 
 private:
