@@ -79,6 +79,42 @@ class DoxygenTests(unittest.TestCase):
         )
         self.assertEqual(filter_markdown("README.md", text), text)
 
+    def test_guide_file_names_stay_literal_in_the_manual(self):
+        """Doxygen otherwise links these paths to empty or missing file reference pages."""
+        cases = (
+            ("core/atomic/README.md", "VERIFICATION.md", 1),
+            ("core/atomic/README.md", "lumex/core/hazard_pointer/README.md", 2),
+            ("core/atomic/VERIFICATION.md", "VERIFICATION.md", 1),
+            ("core/smart_ptr/README.md", "lumex/core/atomic/README.md", 1),
+            ("applied/logger/README.md", "lumex/applied/transport/README.md", 1),
+            ("core/protocol/README.md", "lumex/applied/transport/README.md", 1),
+            ("applied/transport/README.md", "lumex/core/protocol/README.md", 1),
+        )
+        for source, name, count in cases:
+            with self.subTest(source=source, name=name):
+                page = ROOT / "lumex" / source
+                text = page.read_text(encoding="utf-8")
+                self.assertEqual(text.count(f"`{name}`"), count)
+                filtered = filter_markdown(page, text)
+                self.assertEqual(filtered.count(f"<tt>%{name}</tt>"), count)
+                self.assertNotIn(f"`{name}`", filtered)
+
+    def test_guide_names_in_links_and_examples_are_unchanged(self):
+        """Code samples and explicit link labels must keep their original Markdown."""
+        page = ROOT / "lumex/core/atomic/README.md"
+        literal = "`VERIFICATION.md`"
+        report = "[guide](../../../benchmarks/atomic/README.md)"
+        text = (f"[{literal}](VERIFICATION.md) [see {literal}][details]\n"
+                f'[{literal}](VERIFICATION.md "Results") [VERIFICATION.md](VERIFICATION.md)\n'
+                f"``{report}`` and ``see {literal} here``\n"
+                "`benchmarks/atomic/README.md` `lumex/examples/README.md` `THIRD-PARTY-NOTICES.md`")
+        self.assertEqual(filter_markdown(page, text), text)
+        for opening, closing in (("```", "````"), ("~~~", "~~~~"), ("````", "`````")):
+            with self.subTest(opening=opening):
+                sample = f"{opening}md\n{report}\n{literal}\n{closing}\n"
+                self.assertEqual(filter_markdown(page, sample + literal),
+                                 sample + "<tt>%VERIFICATION.md</tt>")
+
     def test_benchmark_reports_link_to_the_published_snapshot(self):
         """The standalone manual has no benchmark tree. Check each source link and its public URL."""
         snapshot = "https://github.com/ViNN280801/LumexLib/blob/19c8b82d932880ce7eb03226eb42fe47adf6ff32/"
