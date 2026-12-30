@@ -23,6 +23,8 @@
 # every library and the requested optimization settings. If generation
 # fails, discard the previous report and warn.
 
+include("${CMAKE_CURRENT_LIST_DIR}/LumexSourceRevision.cmake")
+
 # lumex_build_info_python_problem(<out> <found> <version>)
 #
 # Sets <out> to the reason why LumexLib-build-info.json cannot be written with
@@ -61,22 +63,24 @@ function(_lumex_same_build_info_files output source_dir files result)
     return()
   endif()
   file(READ "${output}" _text)
-  # Reports from older builds may name the enclosing checkout even if
-  # the binaries and options of the archive have not changed.
+  # A checkout can become an archive or regain Git metadata without
+  # changing the binary timestamps. An older report may also name a parent.
   string(JSON _available ERROR_VARIABLE _err GET "${_text}" git available)
   if(_err)
     return()
   endif()
+  _lumex_source_git_root("${source_dir}" _source)
   if(_available)
     string(JSON _root ERROR_VARIABLE _err GET "${_text}" git toplevel)
-    if(_err OR NOT EXISTS "${source_dir}/.git" OR NOT IS_DIRECTORY "${_root}")
+    if(_err OR NOT _source OR NOT IS_DIRECTORY "${_root}")
       return()
     endif()
     get_filename_component(_root "${_root}" REALPATH)
-    get_filename_component(_source "${source_dir}" REALPATH)
     if(NOT _root STREQUAL _source)
       return()
     endif()
+  elseif(_source)
+    return()
   endif()
   string(JSON _count ERROR_VARIABLE _err LENGTH "${_text}" libraries)
   list(LENGTH files _expected)
