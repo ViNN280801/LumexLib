@@ -16,6 +16,11 @@ from literal_markup import escape_literals
 from markdown_image_filter import filter_markdown
 
 
+def doxyfile_paths(option):
+    config = (ROOT / "Doxyfile.in").read_text(encoding="utf-8").replace("\\\n", " ")
+    return re.search(rf"^{option}\s*=(.*)$", config, re.MULTILINE).group(1).split()
+
+
 class DoxygenTests(unittest.TestCase):
     def test_throws_keeps_the_name_and_description(self):
         self.assertEqual(
@@ -35,9 +40,13 @@ class DoxygenTests(unittest.TestCase):
             "<tr><td>LUMEX_UNITS_ROUTE_EXACT</td></tr></table>"
         )
         guide = factor + escape + factor + table
-        check_units_markup(guide)
-        with self.assertRaisesRegex(ValueError, "hex escape"):
-            check_units_markup(guide.replace(escape, r"&lt;tt&gt;\\x&lt;/tt&gt;"))
+        for tagged in (escape, r"<tt>\x</tt>", r'<span class="tt">\x</span>'):
+            with self.subTest(tagged=tagged):
+                check_units_markup(guide.replace(escape, tagged))
+        for invalid in (r"&lt;tt&gt;\\x&lt;/tt&gt;", r"<span>\x</span>",
+                        r'<span class="tt">\x</tt>', r'<span class="tt">\\x</span>'):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "hex escape"):
+                check_units_markup(guide.replace(escape, invalid))
         with self.assertRaisesRegex(ValueError, "conversion factor"):
             check_units_markup(guide.replace(r"\frac", r"\\frac", 1))
         with self.assertRaisesRegex(ValueError, "conversion table"):
@@ -80,10 +89,40 @@ class DoxygenTests(unittest.TestCase):
                 self.assertIn(f"]({prefix}#first-run-with-an-installed-package)", text)
                 self.assertIn("](#lumex_transport_first_run)", filter_markdown(page, text))
 
+    def test_transport_heading_and_link_inside_fences_stay_literal(self):
+        heading = "## First run with an installed package"
+        link = "[sensor](#first-run-with-an-installed-package)"
+        for fence in ("```", "````", "~~~"):
+            with self.subTest(fence=fence):
+                sample = f"{fence}md\n{heading}\n{link}\n{fence}\n"
+                self.assertEqual(filter_markdown(GUIDE, sample), sample)
+
+    def test_udev_link_uses_the_guide_title(self):
+        page = RECIPES / "udev/README.md"
+        text = page.read_text(encoding="utf-8")
+        heading = text.splitlines()[0]
+        self.assertTrue(heading.startswith("# "))
+        self.assertEqual(filter_markdown(page, text).splitlines()[0],
+                         r"\page lumex_transport_udev " + heading[2:])
+        guide = filter_markdown(GUIDE, GUIDE.read_text(encoding="utf-8"))
+        self.assertIn("](#lumex_transport_udev)", guide)
+
+    def test_offline_transport_examples_bundle_their_local_headers(self):
+        files = {ROOT / path for path in doxyfile_paths("HTML_EXTRA_FILES")}
+        guide = filter_markdown(GUIDE, GUIDE.read_text(encoding="utf-8"))
+        protocol = ROOT / "lumex/examples/protocol"
+        for source in (RECIPES / "sensor/main.cpp", protocol / "example_protocol_simulator.cpp",
+                       protocol / "example_protocol_lamp.hpp"):
+            self.assertIn(source, files)
+            self.assertIn(f"]({source.name})", guide)
+            code = source.read_text(encoding="utf-8")
+            for header in re.findall(r'^\s*#\s*include\s*"([^"]+)"', code, re.MULTILINE):
+                if not header.startswith("lumex/"):
+                    self.assertIn(source.parent / header, files, source.name)
+
     def test_transport_files_in_the_source_tree_and_offline_manual(self):
-        config = (ROOT / "Doxyfile.in").read_text(encoding="utf-8").replace("\\\n", " ")
-        inputs = re.search(r"^INPUT\s*=(.*)$", config, re.MULTILINE).group(1).split()
-        extras = re.search(r"^HTML_EXTRA_FILES\s*=(.*)$", config, re.MULTILINE).group(1).split()
+        inputs = doxyfile_paths("INPUT")
+        extras = doxyfile_paths("HTML_EXTRA_FILES")
         links = re.compile(r"(?<!!)\[[^\]\n]+\]\(([\w./-]+)\)")
         guide = GUIDE.read_text(encoding="utf-8")
         pages = {(GUIDE.parent / link).resolve() for link in links.findall(guide)
@@ -126,10 +165,11 @@ class DoxygenTests(unittest.TestCase):
                 "Class Reference</title>"
             )
             index = root / "index.html"
-            index.write_text(formatter + r"<code>{::\#x}</code>", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "literal"):
-                check_links(root, require_references=True)
-            index.write_text(formatter + "<code>{::#x}</code>", encoding="utf-8")
+            for invalid in (r"<code>{::\#x}</code>", r'<span class="tt">{::\#x}</span>',
+                            '<span class="other">{::#x}</span>', "<tt>{::#x}</code>"):
+                index.write_text(formatter + invalid, encoding="utf-8")
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "literal"):
+                    check_links(root, require_references=True)
             titles = (
                 "protocol_index_t Class Reference",
                 "frame_match_t Struct Reference",
@@ -144,7 +184,11 @@ class DoxygenTests(unittest.TestCase):
                     f"<title>LumexLib: lumex::core::protocol::index::{title}</title>",
                     encoding="utf-8",
                 )
-            check_links(root, require_references=True)
+            for tagged in ("<code>{::#x}</code>", "<tt>{::#x}</tt>",
+                           '<span class="tt">{::#x}</span>'):
+                index.write_text(formatter + tagged, encoding="utf-8")
+                with self.subTest(tagged=tagged):
+                    check_links(root, require_references=True)
             (root / "row_t.html").unlink()
             with self.assertRaisesRegex(ValueError, "row_t"):
                 check_links(root, require_references=True)
