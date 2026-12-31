@@ -1,6 +1,6 @@
 # LumexAtomic: atomic_shared_ptr and atomic_weak_ptr from C++11 {#lumex_atomic}
 
-`lumex::core::atomic` (target `lumex::atomic`, header-only) provides `atomic_shared_ptr<T>` and `atomic_weak_ptr<T>`: the interface of C++20's `std::atomic<std::shared_ptr<T>>` and `std::atomic<std::weak_ptr<T>>` (P0718R2, with LWG 3661 and LWG 3893) from C++11 on, over the ordinary `std::shared_ptr` and `std::weak_ptr` of any standard library. Three engines implement it, each under a class template of its own: a lock-free engine built on `core/hazard_pointer` (`atomic_shared_ptr_lock_free`), a lock-based engine of the module's own (`atomic_shared_ptr_lock_based`) and a wrapper of the standard library's type where it exists (`atomic_shared_ptr_std_backed`). The common names `atomic_shared_ptr` and `atomic_weak_ptr` are alias templates of the lock-free engine where it exists and of the lock-based one otherwise; the wrapper of the standard library's type is never chosen for you. A fourth engine, the split-count engine, is built on the module's own pointers of `core/smart_ptr` instead; it has its own section, "The split-count engine". The family alias pair `lumex::core::smart_ptr::atomic_shared_ptr` and `atomic_weak_ptr` is the lock-based engine over those pointers by default and the split-count engine only where `LUMEX_ATOMIC_SMART_PTR_FAMILY_PREFER_SPLIT_COUNT` is defined (x86-64).
+`lumex::core::atomic` (target `lumex::atomic`, header-only) provides `atomic_shared_ptr<T>` and `atomic_weak_ptr<T>`: the interface of C++20's `std::atomic<std::shared_ptr<T>>` and `std::atomic<std::weak_ptr<T>>` (P0718R2, with LWG 3661 and LWG 3893) from C++11 on, over the ordinary `std::shared_ptr` and `std::weak_ptr` of any standard library. Three engines implement it, each under a class template of its own: a lock-free engine built on `core/hazard_pointer` (`atomic_shared_ptr_lock_free`), a lock-based engine of the module's own (`atomic_shared_ptr_lock_based`) and a wrapper of the standard library's type where it exists (`atomic_shared_ptr_std_backed`). By default the common names `atomic_shared_ptr` and `atomic_weak_ptr` select the lock-free engine where available and the lock-based one otherwise. The standard-backed wrapper must be named explicitly. A fourth engine, the split-count engine, is built on the module's own pointers of `core/smart_ptr` instead; it has its own section, "The split-count engine". The family aliases `lumex::core::smart_ptr::atomic_shared_ptr` and `atomic_weak_ptr` use the lock-based engine over those pointers by default. Split-count is opt-in on supported x86-64 builds. `LUMEX_ATOMIC_SMART_PTR_FORCE_LOCK_BASED` forces both alias pairs to use their lock-based engines.
 
 ```cpp
 #include "lumex/core/atomic/LumexAtomic"
@@ -56,7 +56,7 @@ All names live in `lumex::core::atomic::smart_ptr`, and only there: the module d
 
 | Name | Kind | Meaning |
 | --- | --- | --- |
-| `atomic_shared_ptr<T>`, `atomic_weak_ptr<T>` | alias templates | the common names: the lock-free engine where it exists, else the lock-based one; never the standard-backed wrapper |
+| `atomic_shared_ptr<T>`, `atomic_weak_ptr<T>` | alias templates | the box engine when `LUMEX_ATOMIC_SMART_PTR_COMMON_IS_LOCK_FREE` is 1, otherwise the lock-based engine |
 | `atomic_shared_ptr_lock_free<T, Reclaim>`, `atomic_weak_ptr_lock_free<T, Reclaim>` | class templates | the hazard-protected box engine; declared only when `LUMEX_ATOMIC_SMART_PTR_HAS_LOCK_FREE` is 1; `Reclaim` is `reclaim::immediate` (the default) or `reclaim::deferred` |
 | `atomic_shared_ptr_lock_based<T>`, `atomic_weak_ptr_lock_based<T>` | class templates | the two-bit lock engine; always declared |
 | `atomic_shared_ptr_std_backed<T>`, `atomic_weak_ptr_std_backed<T>` | class templates | a wrapper of the standard library's `std::atomic<std::shared_ptr<T>>` and `std::atomic<std::weak_ptr<T>>`; declared only when `LUMEX_ATOMIC_SMART_PTR_HAS_STD_BACKED` is 1 (C++20 with libstdc++ 12 and later or the MSVC STL); an explicit opt-in name, a class and not an alias of the standard type |
@@ -75,7 +75,7 @@ The common names are alias templates, so they cannot be forward-declared, partia
 | `compare_exchange_weak`, `compare_exchange_strong` | with one or two memory orders |
 | `wait (old, order)`, `notify_one`, `notify_all` | from C++11, not only C++20 |
 
-Every operation is `noexcept`. Constant memory order arguments that the standard forbids (`store` with `acquire`, `load` with `release`, a failure order of `release`, ...) are reported at compile time by Clang through the `diagnose_if` attribute, as libc++ does for `std::atomic`.
+The operations in the table are `noexcept`. The box engine also offers `snapshot`. It is `noexcept` only for a nonthrowing visitor call returning a scalar or `void`. Exceptions from a visitor or a result transfer propagate after the call releases its protection. Constant memory order arguments that the standard forbids (`store` with `acquire`, `load` with `release`, a failure order of `release`, ...) are reported at compile time by Clang through the `diagnose_if` attribute, as libc++ does for `std::atomic`.
 
 ## Which engine a build has
 
@@ -90,19 +90,20 @@ Detection is in one place, `LumexAtomicSmartPtrConfig.hpp`:
 | `LUMEX_ATOMIC_SMART_PTR_HAS_SPLIT_COUNT` | 1 when the family is present, `LUMEX_ATOMIC_HAS_DWCAS` is 1 (x86-64) and `LUMEX_ATOMIC_SMART_PTR_DISABLE_SPLIT_COUNT` is not defined |
 | `LUMEX_ATOMIC_SMART_PTR_FAMILY_IS_SPLIT_COUNT` | 1 when the family alias pair is the split-count engine: `LUMEX_ATOMIC_SMART_PTR_FAMILY_PREFER_SPLIT_COUNT` is defined, `HAS_SPLIT_COUNT` is 1 and `LUMEX_ATOMIC_SMART_PTR_FORCE_LOCK_BASED` is not defined; 0 by default |
 
-The family pair `lumex::core::smart_ptr::atomic_shared_ptr` and `atomic_weak_ptr` has its own choice, shown by the last macro and described in "The split-count engine"; the table above is about the common names of this module only.
+The common aliases in `lumex::core::atomic::smart_ptr` select the box engine when `LUMEX_ATOMIC_SMART_PTR_COMMON_IS_LOCK_FREE` is 1 and the lock-based engine otherwise. The aliases in `lumex::core::smart_ptr` use the separate family selection described in "The split-count engine".
 
-`LUMEX_ATOMIC_HAS_HAZARD_POINTER` comes from CMake: `lumex::atomic` is still an INTERFACE target, and when the target `lumex::hazard_pointer` exists (`LUMEX_BUILD_HAZARD_POINTER=ON`, the default) it links it and defines the macro. The edge `atomic -> hazard_pointer` is soft, with no `lumex_require_module` line: `LUMEX_BUILD_ATOMIC=ON` with `LUMEX_BUILD_HAZARD_POINTER=OFF` is a valid configuration that has the lock-based engine only, and `cmake.install_header_only_without_utility` builds exactly that. A build that does not use CMake defines the macro itself and links the hazard pointer library. The macro is not derived from `__has_include`: the header can be present while the library is not linked. The Conan package always has both modules, so `core_atomic` requires `core_hazard_pointer`.
+When `lumex::hazard_pointer` exists, the CMake interface target `lumex::atomic` links it and defines `LUMEX_ATOMIC_HAS_HAZARD_POINTER`. Building with `LUMEX_BUILD_ATOMIC=ON` and `LUMEX_BUILD_HAZARD_POINTER=OFF` removes the box engine. The common aliases then select the lock-based engine. The explicitly named standard-backed wrappers remain available if the standard library provides atomic smart pointers. The family engines depend on `lumex::smart_ptr` independently of hazard pointers.
 
-| Build | `atomic_shared_ptr` | Sleeping | Inline namespace |
-| --- | --- | --- | --- |
-| C++11 to C++17 with `lumex::hazard_pointer` | `atomic_shared_ptr_lock_free` | striped table | `table_wait` |
-| C++20 with `lumex::hazard_pointer` | `atomic_shared_ptr_lock_free` | `std::atomic::wait` | `std_wait` |
-| no `lumex::hazard_pointer`, or `LUMEX_ATOMIC_SMART_PTR_DISABLE_LOCK_FREE` | `atomic_shared_ptr_lock_based` | as above | as above |
-| `LUMEX_ATOMIC_SMART_PTR_FORCE_LOCK_BASED` | `atomic_shared_ptr_lock_based` | as above | as above |
-| `LUMEX_ATOMIC_WAIT_FORCE_TABLE` | as above | striped table | `table_wait` |
+To enable the box engine outside CMake, link the hazard pointer library and define `LUMEX_ATOMIC_HAS_HAZARD_POINTER`. The presence of a header alone cannot establish that the library is linked. The Conan component `core_atomic` requires both `core_hazard_pointer` and `core_smart_ptr`.
 
-The wrapper `atomic_shared_ptr_std_backed` exists in addition where the library has the standard type, and is chosen only by naming it. **Behavior change from the lock-based and std-backed defaults** (MAJOR window, 2.0.0.0): a C++20 build with libstdc++ 12+ or the MSVC STL used to get the wrapper of the standard library's type from the common name; it now gets the lock-free engine, and a build without `core/hazard_pointer` gets the lock-based one. A program that relied on the library's type (an `is_lock_free ()` of `false` that was the library's answer, for instance) names `atomic_shared_ptr_std_backed`.
+The waiting mechanism is independent of the engine. It follows `LUMEX_ATOMIC_WAIT_USES_STD` in `LumexAtomicWait.hpp`.
+
+| Build | Sleeping | Inline namespace |
+| --- | --- | --- |
+| Standard library provides atomic wait and `LUMEX_ATOMIC_WAIT_FORCE_TABLE` is undefined | `std::atomic::wait` | `std_wait` |
+| Atomic wait unavailable or `LUMEX_ATOMIC_WAIT_FORCE_TABLE` defined | striped table | `table_wait` |
+
+The wrapper `atomic_shared_ptr_std_backed` exists in addition where the library has the standard type, and is chosen only by naming it. **Behavior change from the lock-based and std-backed defaults** (MAJOR window, 2.0.0.0): a C++20 build with libstdc++ 12+ or the MSVC STL used to get the wrapper of the standard library's type from the common name. It now defaults to the box engine where available and the lock-based engine elsewhere. A program that relied on the library's type (an `is_lock_free ()` of `false` that was the library's answer, for instance) names `atomic_shared_ptr_std_backed`.
 
 `LUMEX_ATOMIC_WAIT_USES_STD` reports the way of sleeping: `std::atomic::wait` when the library defines `__cpp_lib_atomic_wait`. The forcing macros exist for tests and benchmarks, which use them to run every engine at C++20 as well, like libc++'s `_LIBCPP_FORCE_LOCK_BASED_ATOMIC_SHARED_PTR`.
 
@@ -112,7 +113,46 @@ The libc++ implementation dispatches inside the standard library. It selects the
 
 ## The lock-free engine
 
-`atomic_shared_ptr_lock_free<T>` and `atomic_weak_ptr_lock_free<T>` keep the value in an immutable heap box, `{retire node; std::shared_ptr<T> value}` (32 bytes), published through one `std::atomic<box *>` (null stands for the empty value, so the default and `nullptr` constructors stay `constexpr`) next to the 32-bit wait counter: 16 bytes. A box is never modified after it is published, so readers copy its smart pointer concurrently (a const access), and a box a thread names with a hazard pointer (`core/hazard_pointer`, Maged Michael's technique) is not destroyed under it. The user-visible type stays the standard smart pointer: aliasing, custom deleters, `make_shared` and `enable_shared_from_this` work unchanged, and the engine uses no packed pointers or double-width pointer atomics.
+`atomic_shared_ptr_lock_free<T>` and `atomic_weak_ptr_lock_free<T>` publish a pointer to a heap box. The atomic object holds the atomic box pointer, a 32-bit wait counter and an atomic flag that records whether the immediate policy has had to retire a box. A null box pointer represents the default empty value. A shared pointer that owns an object but aliases a null address still needs a box.
+
+The immutable part of the box is `Pointer const value`, where `Pointer` is `std::shared_ptr<T>` or `std::weak_ptr<T>`. Readers can copy it concurrently while a hazard pointer protects the box. Retirement can change the reclamation callback and list link in the hazard pointer base while a reader still holds that protection. The pointee needs its own synchronization. Aliasing, custom deleters, `make_shared` and `enable_shared_from_this` work as usual. The engine uses neither packed pointers nor double-width pointer atomics.
+
+**Object sizes on Windows x64.** Both clang-cl 23.1.7 and MSVC 19.51.36260 gave the following results with the MSVC STL (`_MSVC_STL_UPDATE=202604`), C++20, Release, `/MD` and `_ITERATOR_DEBUG_LEVEL=0`. Each entry gives `sizeof` and `alignof` in bytes for the default reclamation policy.
+
+| Atomic type | Atomic object | Heap box | Smart pointer in the box |
+| --- | --- | --- | --- |
+| `atomic_shared_ptr_lock_free<int>` | 16 / 8 | 32 / 8 | 16 / 8 |
+| `atomic_weak_ptr_lock_free<int>` | 16 / 8 | 32 / 8 | 16 / 8 |
+
+The box includes the smart pointer and the hazard pointer base. The sizes include padding and exclude allocator overhead, the control block, the pointee, hazard slots and other boxes awaiting reclamation. They can vary with the ABI. The probe uses the internal `Detail::box_t` solely to measure this implementation.
+
+Save this as `atomic_sizes.cpp`. In an x64 developer shell with the source root on the include path, compile with `cl /EHsc /O2 /DNDEBUG /MD /std:c++20 /Zc:__cplusplus /DLUMEX_ATOMIC_HAS_HAZARD_POINTER=1 atomic_sizes.cpp` or substitute `clang-cl` for `cl`. Run `atomic_sizes.exe` to print the shared and weak rows in that order.
+
+```cpp
+#include <cstdio>
+#include <memory>
+
+#include "lumex/core/atomic/LumexAtomic"
+
+namespace sp = lumex::core::atomic::smart_ptr;
+
+template <class Atomic, class Pointer>
+void
+report ()
+{
+  using box = sp::Detail::box_t<Pointer>;
+  std::printf ("%zu / %zu  %zu / %zu  %zu / %zu\n",
+               sizeof (Atomic), alignof (Atomic), sizeof (box), alignof (box),
+               sizeof (Pointer), alignof (Pointer));
+}
+
+int
+main ()
+{
+  report<sp::atomic_shared_ptr_lock_free<int>, std::shared_ptr<int>> ();
+  report<sp::atomic_weak_ptr_lock_free<int>, std::weak_ptr<int>> ();
+}
+```
 
 - `load` acquires a hazard slot, announces the box, validates the pointer, copies its smart pointer and releases the slot. The cell stays unchanged. An empty or disabled slot cache can lead to a blocking pool pop.
 - `snapshot (visitor, order)` calls the visitor once with a const reference to the protected smart pointer. The default order is `seq_cst`. The other valid load orders are `acquire`, `consume` and `relaxed`.
@@ -199,8 +239,8 @@ A notify between the comparison and the sleep changes the counter, so the sleep 
 
 Threads sleep through `sync/LumexAtomicWait.hpp`:
 
-- From C++20, `wait` and `notify_*` of `std::atomic<std::uint32_t>`: a futex on Linux, `WaitOnAddress` on Windows.
-- Before C++20 the standard has no address-keyed wait. A mutex and a condition variable in every object would add about 90 bytes to it and would make the constructors non-`constexpr` (the constructor of `std::condition_variable` is not), so `constinit` objects would be impossible. Instead one table of 64 stripes, each a `std::mutex` with a `std::condition_variable`, is keyed by the address of the word. Words that share a stripe share its condition variable: a wake-up reaches every sleeper of the stripe (`notify_one` acts as `notify_all`), and each sleeper re-checks its own word. The table is never destroyed, so objects with static storage duration can still wait and wake while the program exits. On ELF and Mach-O the table has default visibility, so one table serves the whole process even with hidden-visibility shared objects (checked by the `cmake.consumer_atomic_cross_module` fixture). A Windows DLL gets a table of its own: before C++20, a thread that sleeps through one DLL is not woken through another DLL.
+- When `LUMEX_ATOMIC_WAIT_USES_STD` is 1, the engine uses `wait` and `notify_*` on a `std::atomic<std::uint32_t>` counter.
+- When `LUMEX_ATOMIC_WAIT_USES_STD` is 0, the engine uses a striped table. A mutex and a condition variable in every object would add about 90 bytes to it and would make the constructors non-`constexpr` (the constructor of `std::condition_variable` is not), so `constinit` objects would be impossible. Instead one table of 64 stripes, each a `std::mutex` with a `std::condition_variable`, is keyed by the address of the word. Words that share a stripe share its condition variable: a wake-up reaches every sleeper of the stripe (`notify_one` acts as `notify_all`), and each sleeper re-checks its own word. The table is never destroyed, so objects with static storage duration can still wait and wake while the program exits. On ELF and Mach-O the table has default visibility, so one table serves the whole process even with hidden-visibility shared objects (checked by the `cmake.consumer_atomic_cross_module` fixture). A Windows DLL gets a table of its own. In this mode a thread that sleeps through one DLL is not woken through another DLL.
 
 ## The lock-free method of the libc++ implementation
 
@@ -278,7 +318,7 @@ GCC sends every 16-byte `__atomic_*` operation to libatomic, with or without `-m
 
 ## The split-count engine
 
-`atomic_shared_ptr_lock_free_split_count<T>` and `atomic_weak_ptr_lock_free_split_count<T>` are the fourth engine. The first three keep the value in a standard smart pointer and need the hazard pointer library. This one is built on the module's own pointers, `lumex::core::smart_ptr::shared_ptr` and `weak_ptr` (`core/smart_ptr`), whose control block has a split strong counter. The value is one 16-byte word, updated by a 128-bit compare-and-swap (`dwcas_word`), next to the 32-bit wait counter: the object is 32 bytes.
+`atomic_shared_ptr_lock_free_split_count<T>` and `atomic_weak_ptr_lock_free_split_count<T>` are the fourth engine. Of the three engines over standard smart pointers, only the box engine needs the hazard pointer library. The split-count engine uses the library's own pointers, `lumex::core::smart_ptr::shared_ptr` and `weak_ptr` (`core/smart_ptr`), whose control block has a split strong counter. The value is one 16-byte word, updated by a 128-bit compare-and-swap (`dwcas_word`), next to the 32-bit wait counter: the object is 32 bytes.
 
 | Name | Meaning |
 | --- | --- |
@@ -286,7 +326,7 @@ GCC sends every 16-byte `__atomic_*` operation to libatomic, with or without `-m
 | `atomic_shared_ptr_lock_free_split_count<T>`, `atomic_weak_ptr_lock_free_split_count<T>` | The engine named explicitly, in `lumex::core::atomic::smart_ptr`; declared only where `LUMEX_ATOMIC_SMART_PTR_HAS_SPLIT_COUNT` is 1 |
 | `atomic_shared_ptr_lock_based_lumex<T>`, `atomic_weak_ptr_lock_based_lumex<T>` | The lock-based engine over the family pointers; declared where `LUMEX_ATOMIC_SMART_PTR_HAS_LUMEX_FAMILY` is 1 |
 
-The family pair has the members of the table in "Interface". The family pair is the lock-based engine by default (see "Cost" below for how the two compare); define `LUMEX_ATOMIC_SMART_PTR_FAMILY_PREFER_SPLIT_COUNT` before the first include to make it the split-count engine (x86-64 only, no effect elsewhere), or name `atomic_shared_ptr_lock_free_split_count` / `atomic_weak_ptr_lock_free_split_count` directly. `LUMEX_ATOMIC_SMART_PTR_FORCE_LOCK_BASED` makes the family pair the lock-based engine in every case and leaves the common names as they are. The family pair exists only when the pointer module is linked (the soft CMake edge of `lumex::atomic`, `LUMEX_ATOMIC_HAS_SMART_PTR`). The alias pair lives in the atomic module, because the pointer module does not depend on the atomic one.
+The family aliases provide the members listed in "Interface" when the pointer module is linked (`LUMEX_ATOMIC_HAS_SMART_PTR`). They select the lock-based engine by default. Define `LUMEX_ATOMIC_SMART_PTR_FAMILY_PREFER_SPLIT_COUNT` before the first include to select split-count where available. This preference applies only to the family aliases. Defining `LUMEX_ATOMIC_SMART_PTR_FORCE_LOCK_BASED` overrides that preference and selects the lock-based engines for **both** the common and the family aliases. Explicitly named engines remain available under the conditions in the tables above.
 
 ### The word
 
@@ -309,7 +349,7 @@ A control block has two counter words: `Z = {count:32, ext:32}` for the strong g
 - **Store and exchange.** A word without ticks is swapped by one compare-exchange. Otherwise the writer pins the block like a loader and deposits the ticks it sees, plus a reserve of 8 units, into `ext` before its swap; its own tick is not deposited, because the swap consumes it. After a successful swap the surplus leaves with the drop of the word's unit (`store`) or is returned before the hand-over (`exchange`). If the swap fails with the same block still in the word, the deposit is topped up and the swap retried; if the block was removed, the writer pays the deposit in one read-modify-write and starts again.
 - **Compare-exchange.** `expected` owns its block, so no pin is needed: the writer deposits the ticks it sees plus the same reserve of 8 units as a `store` (`Policy::cas_reserve ()`, which is `reserve ()` of `split_native_policy_t` unless a policy says otherwise; 0 switches it off; a policy that derives from `split_native_policy_t` and overrides only `reserve ()` keeps `cas_reserve () == 8`, because static functions do not dispatch, so it overrides both, as a constant expression), swaps, and returns the surplus with the drop of the old word's unit when the swap succeeds. When the swap fails, the weak form withdraws the whole deposit; the strong form, if the word now holds the same block and offset with other ticks, keeps the deposit, tops it up when the ticks outgrew it and swaps again, and withdraws it when the value is not equivalent. A compare-exchange whose `expected` is a holder-shaped alias pins the holder word like a loader and then deposits like a `store` (the ticks of the pinned word, its own excluded, plus the reserve).
 - **Holders.** A stored pointer whose offset from the anchor does not fit in 40 bits is kept through a holder block that owns one reference on its owner (a strong one, or a weak one in the weak engine). A load of a holder word returns the owner, never the holder. In the shared engine every pin on a holder is mirrored on the owner's `ext`, so `use_count ()` of the owner sees it. The reference of the holder on the owner belongs to the word: whoever drops the word's unit drops it too.
-- **Waiting.** Modifying operations (`store`, `exchange`, `compare_exchange_*`) do not notify waiters. `wait` returns only after `notify_one ()` or `notify_all ()`, as with the other engines.
+- **Waiting.** `wait (old)` returns immediately if the first comparison finds a value that is not equivalent to `old`. Otherwise it waits on the epoch counter and compares again on waking. A notification alone cannot make `wait` return while the value remains equivalent. After changing the value, call `notify_one ()` or `notify_all ()` to wake sleepers. The modifying operations do not notify them automatically.
 
 ### The guarantee
 
