@@ -104,6 +104,13 @@ endfunction()
 function(lumex_install_benchmark_sources)
     set(_root "${LumexLib_SOURCE_DIR}/benchmarks")
     lumex_installable_source_dirs(_dirs "${_root}")
+    if("base64" IN_LIST _dirs OR "crc" IN_LIST _dirs OR "unicode" IN_LIST _dirs)
+        install(
+            DIRECTORY "${_root}/common/"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/benchmarks/common"
+            PATTERN "__pycache__" EXCLUDE
+        )
+    endif()
     foreach(_name IN LISTS _dirs)
         if(EXISTS "${_root}/${_name}/CMakeLists.txt")
             install(

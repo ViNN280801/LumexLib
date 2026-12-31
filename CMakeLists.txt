@@ -597,6 +597,18 @@ if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_ATOMIC)
     add_subdirectory(benchmarks/atomic)
 endif()
 
+if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_BASE64)
+    add_subdirectory(benchmarks/base64)
+endif()
+
+if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_CRC)
+    add_subdirectory(benchmarks/crc)
+endif()
+
+if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_UNICODE)
+    add_subdirectory(benchmarks/unicode)
+endif()
+
 if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_SPAN)
     message(STATUS "Building benchmarks (benchmarks/span)")
     add_subdirectory(benchmarks/span)

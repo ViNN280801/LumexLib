@@ -1,0 +1,109 @@
+module,system,compiler,case,input_bytes,iterations,implementation,workspace_bytes,sample,elapsed_ns,token
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,1,4370600,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,1,7967500,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,2,9022500,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,2,5184000,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,3,5074800,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,3,7450600,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,4,7067900,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,4,4483100,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,5,4327100,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,5,6973500,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,6,36294900,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,6,4435300,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,7,4427700,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,7,6858500,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Win32,32,8,6834200,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide short mixed,16,100000,Lumex,32,8,4431100,7960825498298264456
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,1,4546800,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,1,6842000,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,2,6785000,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,2,4696000,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,3,4394600,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,3,6863000,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,4,6720800,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,4,4628700,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,5,4507100,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,5,6848500,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,6,6899400,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,6,4788400,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,7,4767200,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,7,7175900,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Win32,32,8,6808000,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 short mixed,22,100000,Lumex,32,8,4698900,14481600925928153566
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,1,906100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,1,984100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,2,958100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,2,886100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,3,886800,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,3,959500,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,4,985900,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,4,883900,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,5,884400,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,5,982400,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,6,975800,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,6,886700,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,7,885400,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,7,983900,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Win32,8208,8,999500,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide ASCII,4096,1024,Lumex,8208,8,966500,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,1,3854800,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,1,860000,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,2,889500,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,2,3875000,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,3,3990700,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,3,858700,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,4,835500,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,4,3839300,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,5,3842100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,5,855900,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,6,1025500,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,6,3895100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,7,3918700,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,7,866000,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Win32,4112,8,838100,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 ASCII,8192,1024,Lumex,4112,8,3859400,5367293006960046400
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,1,2592900,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,1,3307300,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,2,3319300,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,2,2637000,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,3,2594000,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,3,3299500,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,4,3295500,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,4,2590800,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,5,2595700,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,5,3301800,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,6,3307800,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,6,2649500,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,7,2614400,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,7,3373600,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Win32,5648,8,3299200,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_wide mixed,4096,1024,Lumex,5648,8,2657300,9616777590395962005
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,1,3208700,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,1,3845100,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,2,3744800,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,2,3403000,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,3,3344200,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,3,3979000,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,4,3987300,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,4,3425200,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,5,3102000,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,5,3873500,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,6,3913400,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,6,3049200,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,7,3179200,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,7,3856700,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Win32,4112,8,3798700,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,to_utf8 mixed,5632,1024,Lumex,4112,8,3057800,17865407019806147776
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Lumex,,1,310651600,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Win32,,1,456104200,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Win32,,2,499268400,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Lumex,,2,312848800,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Lumex,,3,317451900,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Win32,,3,464953300,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Win32,,4,467735400,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Lumex,,4,325673700,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Lumex,,5,321123800,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Win32,,5,463956100,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Win32,,6,461492300,
+unicode,Windows 10.0.19044 AMD64,Clang 23.1.7 Release,compile_time,,1,Lumex,,6,310480800,

@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(LumexBenchmarksCrc LANGUAGES CXX)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    find_package(LumexLib REQUIRED)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../common/Comparison.cmake")
+lumex_comparison(crc Crc boost/crc.hpp)
