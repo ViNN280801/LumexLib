@@ -982,6 +982,9 @@ INPUT                  = lumex/ \
                          lumex/core/fmt/README.md \
                          lumex/core/atomic/README.md \
                          lumex/core/atomic/VERIFICATION.md \
+                         lumex/core/base64/README.md \
+                         lumex/core/crc/README.md \
+                         lumex/core/unicode/README.md \
                          lumex/core/hazard_pointer/README.md \
                          lumex/core/contracts/README.md \
                          lumex/core/smart_ptr/README.md \
@@ -1119,6 +1122,9 @@ EXAMPLE_RECURSIVE      = NO
 # \image command).
 
 IMAGE_PATH             = benchmarks/fmt/results \
+                         benchmarks/base64/results \
+                         benchmarks/crc/results \
+                         benchmarks/unicode/results \
                          benchmarks/atomic/results \
                          benchmarks/atomic/results/verification
 
