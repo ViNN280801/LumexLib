@@ -129,6 +129,31 @@
 #else
 #define LUMEX_FORMAT_HAS_INT128 0
 #endif
+
+// Keep the existing layout and the pointer ranges used by the parser and
+// writers. Each pair covers only the affected declarations or operations.
+#if defined(__clang__)
+#if __has_warning("-Wpadded")
+#define LUMEX_FORMAT_PADDING_BEGIN                                            \
+  _Pragma ("clang diagnostic push")                                           \
+      _Pragma ("clang diagnostic ignored \"-Wpadded\"")
+#define LUMEX_FORMAT_PADDING_END _Pragma ("clang diagnostic pop")
+#endif
+#if __has_warning("-Wunsafe-buffer-usage")
+#define LUMEX_FORMAT_BUFFER_BEGIN                                             \
+  _Pragma ("clang diagnostic push")                                           \
+      _Pragma ("clang diagnostic ignored \"-Wunsafe-buffer-usage\"")
+#define LUMEX_FORMAT_BUFFER_END _Pragma ("clang diagnostic pop")
+#endif
+#endif
+#ifndef LUMEX_FORMAT_PADDING_BEGIN
+#define LUMEX_FORMAT_PADDING_BEGIN
+#define LUMEX_FORMAT_PADDING_END
+#endif
+#ifndef LUMEX_FORMAT_BUFFER_BEGIN
+#define LUMEX_FORMAT_BUFFER_BEGIN
+#define LUMEX_FORMAT_BUFFER_END
+#endif
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 namespace lumex // NOLINT(modernize-concat-nested-namespaces)
@@ -206,9 +231,11 @@ LUMEX_FORMAT_CONSTEXPR std::size_t
 c_string_length (Char const *text) LUMEX_NOEXCEPT
 {
   std::size_t length = 0;
+  LUMEX_FORMAT_BUFFER_BEGIN
   if (text != nullptr)
     while (text[length] != Char ())
       ++length;
+  LUMEX_FORMAT_BUFFER_END
   return length;
 }
 
@@ -287,7 +314,9 @@ public:
   LUMEX_CONSTEXPR Char const *
   end () const LUMEX_NOEXCEPT
   {
+    LUMEX_FORMAT_BUFFER_BEGIN
     return _size == 0 ? _data : _data + _size;
+    LUMEX_FORMAT_BUFFER_END
   }
 
 private:
@@ -295,6 +324,7 @@ private:
   std::size_t _size;
 };
 
+LUMEX_FORMAT_PADDING_BEGIN
 /**
  * @class buffer
  * @brief Output sink the formatting engine writes to; the concrete buffers
@@ -310,16 +340,20 @@ public:
   virtual void
   append (Char const *first, Char const *stop)
   {
+    LUMEX_FORMAT_BUFFER_BEGIN
     for (; first != stop; ++first)
       push_back (*first);
+    LUMEX_FORMAT_BUFFER_END
   }
 
   void
   append (std::basic_string<Char> const &text)
   {
-    append (text.data (), text.data () + text.size ());
+    basic_string_ref<Char> const view (text);
+    append (view.begin (), view.end ());
   }
 };
+LUMEX_FORMAT_PADDING_END
 
 template <typename Char> class string_buffer final : public buffer<Char>
 {
@@ -556,6 +590,7 @@ enum class ArgRefKind : unsigned char
   name
 };
 
+LUMEX_FORMAT_PADDING_BEGIN
 /** @brief Reference to an argument: by position or by name. */
 template <typename Char> struct arg_ref_t
 {
@@ -606,6 +641,7 @@ template <typename Char> struct format_specs_t
   arg_ref_t<Char> width_ref;
   arg_ref_t<Char> precision_ref;
 };
+LUMEX_FORMAT_PADDING_END
 
 LUMEX_CONSTEXPR bool
 is_builtin_kind (ArgKind kind) LUMEX_NOEXCEPT
@@ -809,6 +845,7 @@ code_point_length (Char const *it, Char const *end) LUMEX_NOEXCEPT
   return length;
 }
 
+LUMEX_FORMAT_BUFFER_BEGIN
 /** @brief Parses a non-negative decimal number; throws when above INT_MAX. */
 template <typename Char>
 LUMEX_FORMAT_CONSTEXPR int
@@ -867,8 +904,10 @@ parse_arg_id (Char const *&it, Char const *end)
     }
   throw format_error ("invalid format string");
 }
+LUMEX_FORMAT_BUFFER_END
 } // namespace Detail
 
+LUMEX_FORMAT_PADDING_BEGIN
 /**
  * @class basic_format_parse_context
  * @brief The format specification being parsed and the automatic /
@@ -954,9 +993,11 @@ public:
   LUMEX_FORMAT_CONSTEXPR void
   check_dynamic_spec (int id) const
   {
+    LUMEX_FORMAT_BUFFER_BEGIN
     if (_kinds != nullptr && id < _arg_count
         && !Detail::is_integral_kind (_kinds[id]))
       throw format_error ("width/precision is not integer");
+    LUMEX_FORMAT_BUFFER_END
   }
 
 private:
@@ -967,6 +1008,7 @@ private:
   Detail::ArgKind const *_kinds;
   bool _has_named;
 };
+LUMEX_FORMAT_PADDING_END
 
 namespace Detail
 {
@@ -976,6 +1018,7 @@ LUMEX_FORMAT_CONSTEXPR arg_ref_t<Char>
 parse_dynamic_ref (Char const *&it, Char const *end,
                    basic_format_parse_context<Char> &ctx)
 {
+  LUMEX_FORMAT_BUFFER_BEGIN
   ++it; // '{'
   arg_ref_t<Char> ref;
   if (it != end && *it == static_cast<Char> ('}'))
@@ -998,6 +1041,7 @@ parse_dynamic_ref (Char const *&it, Char const *end,
   if (it == end || *it != static_cast<Char> ('}'))
     throw format_error ("invalid format string");
   ++it;
+  LUMEX_FORMAT_BUFFER_END
   return ref;
 }
 
@@ -1037,6 +1081,13 @@ validate_specs (format_specs_t<Char> const &specs, SpecKind kind)
   char const *const invalid = kind == SpecKind::character
                                   ? "invalid format specifier for char"
                                   : "invalid format specifier";
+  // A value outside the named kinds keeps the initial validation flags.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wcovered-switch-default")
+#pragma clang diagnostic ignored "-Wcovered-switch-default"
+#endif
+#endif
   switch (kind)
     {
     case SpecKind::integer:
@@ -1101,7 +1152,12 @@ validate_specs (format_specs_t<Char> const &specs, SpecKind kind)
       allows_localized = numeric;
       allows_zero = numeric;
       break;
+    default:
+      break;
     }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
   if ((specs.sign != Sign::none || specs.alternate) && !numeric)
     throw format_error (invalid);
   if (specs.zero_pad && !allows_zero)
@@ -1133,6 +1189,7 @@ parse_std_specs (basic_format_parse_context<Char> &ctx,
       return it;
     }
 
+  LUMEX_FORMAT_BUFFER_BEGIN
   // [[fill]align]
   std::size_t const fill_length = code_point_length (it, end);
   if (static_cast<std::size_t> (end - it) > fill_length
@@ -1217,6 +1274,7 @@ parse_std_specs (basic_format_parse_context<Char> &ctx,
       specs.type = *it;
       ++it;
     }
+  LUMEX_FORMAT_BUFFER_END
 
   if (it != end && *it != static_cast<Char> ('}'))
     throw format_error ("invalid format specifier");
@@ -1224,6 +1282,7 @@ parse_std_specs (basic_format_parse_context<Char> &ctx,
   return it;
 }
 
+LUMEX_FORMAT_BUFFER_BEGIN
 /** @brief Skips a specification this engine cannot check at compile time. */
 template <typename Char>
 LUMEX_FORMAT_CONSTEXPR Char const *
@@ -1312,6 +1371,7 @@ parse_format_string (Char const *begin, Char const *end, Handler &handler)
     }
   handler.on_text (text, end);
 }
+LUMEX_FORMAT_BUFFER_END
 
 // ----------------------------------------------------------------------
 // Type-erased arguments
@@ -1330,6 +1390,7 @@ template <typename Char> struct custom_arg_t
                   basic_format_context<Char> &);
 };
 
+LUMEX_FORMAT_PADDING_BEGIN
 /** @brief One argument: a kind tag plus the value (or a pointer to it). */
 template <typename Char> struct format_arg_t
 {
@@ -1399,6 +1460,7 @@ public:
   {
   }
 
+  LUMEX_FORMAT_BUFFER_BEGIN
   /** @brief Argument `id`, or an argument of kind `none` when absent. */
   Detail::format_arg_t<Char>
   get (int id) const LUMEX_NOEXCEPT
@@ -1422,6 +1484,7 @@ public:
       }
     return -1;
   }
+  LUMEX_FORMAT_BUFFER_END
 
   LUMEX_CONSTEXPR_FUNCTION int
   size () const LUMEX_NOEXCEPT
@@ -1435,6 +1498,7 @@ private:
   Detail::named_arg_entry_t<Char> const *_named;
   int _named_count;
 };
+LUMEX_FORMAT_PADDING_END
 
 using FormatArgs = basic_format_args<char>;
 using WFormatArgs = basic_format_args<wchar_t>;
@@ -1539,6 +1603,7 @@ is_wide_code_point (std::uint32_t cp) LUMEX_NOEXCEPT
          || (cp >= 0x30000 && cp <= 0x3FFFD);
 }
 
+LUMEX_FORMAT_BUFFER_BEGIN
 /**
  * @brief Decodes one code point at `it` (UTF-8 for `char`, UTF-16 or UTF-32
  * for `wchar_t`); an invalid sequence yields its first unit and
@@ -1616,6 +1681,7 @@ decode (Char const *&it, Char const *end, bool &valid) LUMEX_NOEXCEPT
   ++it;
   return unit;
 }
+LUMEX_FORMAT_BUFFER_END
 
 /**
  * @brief The code point joins the preceding one in the same extended
@@ -1740,12 +1806,14 @@ is_grapheme_extend (std::uint32_t cp) LUMEX_NOEXCEPT
   while (low < high)
     {
       std::size_t const middle = low + (high - low) / 2;
+      LUMEX_FORMAT_BUFFER_BEGIN
       if (cp < ranges[middle][0])
         high = middle;
       else if (cp > ranges[middle][1])
         low = middle + 1;
       else
         return true;
+      LUMEX_FORMAT_BUFFER_END
     }
   return false;
 }
@@ -1786,6 +1854,7 @@ template <typename Char>
 std::size_t
 next_grapheme (Char const *&it, Char const *end) LUMEX_NOEXCEPT
 {
+  LUMEX_FORMAT_BUFFER_BEGIN
   if (*it == static_cast<Char> ('\r') && it + 1 != end
       && it[1] == static_cast<Char> ('\n'))
     {
@@ -1798,6 +1867,7 @@ next_grapheme (Char const *&it, Char const *end) LUMEX_NOEXCEPT
       ++it; // ASCII followed by ASCII (or the end): the common fast path
       return 1;
     }
+  LUMEX_FORMAT_BUFFER_END
   bool valid = true;
   std::uint32_t const first = decode (it, end, valid);
   if (!valid)
@@ -1867,7 +1937,10 @@ write_fill (buffer<Char> &buffer, format_specs_t<Char> const &specs,
             std::size_t count)
 {
   for (std::size_t i = 0; i < count; ++i)
-    buffer.append (specs.fill, specs.fill + specs.fill_size);
+    {
+      basic_string_ref<Char> const fill (specs.fill, specs.fill_size);
+      buffer.append (fill.begin (), fill.end ());
+    }
 }
 
 /** @brief Writes `[first, stop)` padded to `specs.width`. */
@@ -1898,8 +1971,8 @@ void
 write_padded (buffer<Char> &buffer, format_specs_t<Char> const &specs,
               Align default_align, std::basic_string<Char> const &text)
 {
-  write_padded (buffer, specs, default_align, text.data (),
-                text.data () + text.size ());
+  basic_string_ref<Char> const view (text);
+  write_padded (buffer, specs, default_align, view.begin (), view.end ());
 }
 
 /**
@@ -1915,9 +1988,11 @@ write_number (buffer<Char> &buffer, format_specs_t<Char> const &specs,
 {
   if (specs.zero_pad && specs.align == Align::none && allow_zero_pad)
     {
+      basic_string_ref<Char> const prefix_view (prefix);
+      basic_string_ref<Char> const digits_view (digits);
       std::size_t const width
-          = estimate_width (prefix.data (), prefix.data () + prefix.size ())
-            + estimate_width (digits.data (), digits.data () + digits.size ());
+          = estimate_width (prefix_view.begin (), prefix_view.end ())
+            + estimate_width (digits_view.begin (), digits_view.end ());
       std::size_t const target = static_cast<std::size_t> (specs.width);
       buffer.append (prefix);
       for (std::size_t i = width; i < target; ++i)
@@ -2023,6 +2098,7 @@ divmod_by_pow10_19 (uint128_limbs_t &value) LUMEX_NOEXCEPT
   return remainder.low;
 }
 
+LUMEX_FORMAT_BUFFER_BEGIN
 /**
  * @brief Write the decimal digits of one `10^19` group, least significant
  * digit first in a right-to-left buffer.
@@ -2097,6 +2173,7 @@ write_uint128_digits (Char *end, uint128_type magnitude, unsigned base,
   while (current.high != 0 || current.low != 0);
   return it;
 }
+LUMEX_FORMAT_BUFFER_END
 #endif
 
 /**
@@ -2110,12 +2187,14 @@ write_narrow_magnitude_digits (Char *end, UInt value, unsigned base,
                                char const *table)
 {
   Char *it = end;
+  LUMEX_FORMAT_BUFFER_BEGIN
   do
     {
       *--it = static_cast<Char> (table[static_cast<unsigned> (value % base)]);
       value = static_cast<UInt> (value / base);
     }
   while (value != 0);
+  LUMEX_FORMAT_BUFFER_END
   return it;
 }
 
@@ -2131,7 +2210,7 @@ Char *
 write_magnitude_digits (
     Char *end, UInt value, unsigned base, char const *table,
     typename std::enable_if<(sizeof (UInt) <= sizeof (std::uint64_t))>::type
-        * = 0)
+        * = nullptr)
 {
   return write_narrow_magnitude_digits (end, value, base, table);
 }
@@ -2152,7 +2231,7 @@ to_base (UInt value, unsigned base, bool upper)
 {
   char const *const digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
   char buffer[130];
-  char *const end = buffer + sizeof (buffer);
+  char *const end = std::end (buffer);
   char *const it = write_magnitude_digits (end, value, base, digits);
   return std::string (it, end);
 }
@@ -2234,9 +2313,10 @@ write_integer (buffer<Char> &buffer, format_specs_t<Char> const &specs,
                                     ? "0123456789ABCDEF"
                                     : "0123456789abcdef";
       Char text[140];
-      Char *const end = text + sizeof (text) / sizeof (text[0]);
+      Char *const end = std::end (text);
       Char *it = write_magnitude_digits (end, magnitude, base, table);
       Char *const digits_begin = it;
+      LUMEX_FORMAT_BUFFER_BEGIN
       for (std::size_t i = prefix.size (); i-- > 0;)
         *--it = static_cast<Char> (prefix[i]);
       if (negative)
@@ -2245,6 +2325,7 @@ write_integer (buffer<Char> &buffer, format_specs_t<Char> const &specs,
         *--it = static_cast<Char> ('+');
       else if (specs.sign == Sign::space)
         *--it = static_cast<Char> (' ');
+      LUMEX_FORMAT_BUFFER_END
       if (specs.zero_pad && specs.align == Align::none)
         {
           // ASCII only, so the width is the number of characters.
@@ -2286,6 +2367,7 @@ escape (Char const *it, Char const *end, Char quote)
       std::uint32_t const cp = decode (it, end, valid);
       if (!valid)
         {
+          LUMEX_FORMAT_BUFFER_BEGIN
           for (Char const *unit = start; unit != it; ++unit)
             {
               std::uint32_t const raw
@@ -2295,6 +2377,7 @@ escape (Char const *it, Char const *end, Char quote)
                               & (sizeof (Char) == 2 ? 0xFFFFu : 0xFFFFFFFFu);
               result += widen<Char> ("\\x{" + to_base (raw, 16, false) + "}");
             }
+          LUMEX_FORMAT_BUFFER_END
           continue;
         }
       if (cp == '\t')
@@ -2324,13 +2407,15 @@ void
 write_character (buffer<Char> &buffer, format_specs_t<Char> const &specs,
                  Char value)
 {
+  basic_string_ref<Char> const text (&value, 1);
   if (specs.type == static_cast<Char> ('?'))
     {
-      write_padded (buffer, specs, Align::left,
-                    escape (&value, &value + 1, static_cast<Char> ('\'')));
+      write_padded (
+          buffer, specs, Align::left,
+          escape (text.begin (), text.end (), static_cast<Char> ('\'')));
       return;
     }
-  write_padded (buffer, specs, Align::left, &value, &value + 1);
+  write_padded (buffer, specs, Align::left, text.begin (), text.end ());
 }
 
 template <typename Char>
@@ -2342,7 +2427,7 @@ write_string (buffer<Char> &buffer, format_specs_t<Char> const &specs,
     {
       std::basic_string<Char> escaped
           = escape (first, stop, static_cast<Char> ('"'));
-      Char const *end = escaped.data () + escaped.size ();
+      Char const *end = basic_string_ref<Char> (escaped).end ();
       if (specs.precision >= 0)
         end = truncate_to_width (escaped.data (), end,
                                  static_cast<std::size_t> (specs.precision));
@@ -2404,6 +2489,13 @@ enum class FloatStyle : unsigned char
 
 template <typename F> struct float_limits_t;
 
+// The decimal round-trip reads a null-terminated string from c_str().
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-libc-call"
+#endif
+#endif
 template <> struct float_limits_t<float>
 {
   static int
@@ -2448,6 +2540,9 @@ template <> struct float_limits_t<long double>
     return std::strtold (text, nullptr);
   }
 };
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 /** @brief Replaces the C locale's decimal point with `.`. */
 inline void
@@ -2473,11 +2568,30 @@ printf_float (char const *pattern, int precision, F value)
       typename std::conditional<std::is_same<F, long double>::value,
                                 long double, double>::type;
   promoted_type const promoted = static_cast<promoted_type> (value);
+  // printf_pattern selects a literal matching the promoted argument.
+  // The first call measures the output without the terminating null.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wformat-nonliteral")
+#pragma clang diagnostic ignored "-Wformat-nonliteral"
+#endif
+#if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-libc-call"
+#endif
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+#endif
   int const size = std::snprintf (nullptr, 0, pattern, precision, promoted);
   if (size < 0)
     throw format_error ("floating-point conversion failed");
   std::vector<char> text (static_cast<std::size_t> (size) + 1);
   std::snprintf (text.data (), text.size (), pattern, precision, promoted);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
   return std::string (text.data (), static_cast<std::size_t> (size));
 }
 
@@ -2539,9 +2653,16 @@ shortest_decimal (F value)
 #if LUMEX_FORMAT_HAS_FLOAT_TO_CHARS
   char text[128];
   std::to_chars_result const result
-      = std::to_chars (text, text + sizeof (text), value);
+      = std::to_chars (text, std::end (text), value);
   return std::string (text, result.ptr);
 #else
+  // Only zero formats as zero. The shortest decimal must round-trip exactly.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wfloat-equal")
+#pragma clang diagnostic ignored "-Wfloat-equal"
+#endif
+#endif
   if (value == 0)
     return "0";
   std::string scientific;
@@ -2553,11 +2674,23 @@ shortest_decimal (F value)
       if (float_limits_t<F>::read (scientific.c_str ()) == value)
         break;
     }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
   normalize_decimal_point (scientific);
   // scientific is "d[.ddd]e[+-]XX"
   std::size_t const e = scientific.find ('e');
   std::string mantissa = scientific.substr (0, e);
-  int const exponent = std::atoi (scientific.c_str () + e + 1);
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-libc-call"
+#endif
+#endif
+  int const exponent = std::atoi (&scientific[e + 1]);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
   std::string digits;
   for (std::size_t i = 0; i < mantissa.size (); ++i)
     if (mantissa[i] != '.')
@@ -2632,8 +2765,8 @@ float_body (F value, FloatStyle style, int precision, bool alternate,
       char stack[512];
       std::to_chars_result const first_try
           = precision < 0
-                ? std::to_chars (stack, stack + sizeof (stack), value, format)
-                : std::to_chars (stack, stack + sizeof (stack), value, format,
+                ? std::to_chars (stack, std::end (stack), value, format)
+                : std::to_chars (stack, std::end (stack), value, format,
                                  digits);
       if (first_try.ec == std::errc ())
         text.assign (stack, first_try.ptr);
@@ -2644,7 +2777,9 @@ float_body (F value, FloatStyle style, int precision, bool alternate,
           for (;;)
             {
               char *const first = buffer.data ();
+              LUMEX_FORMAT_BUFFER_BEGIN
               char *const stop = first + buffer.size ();
+              LUMEX_FORMAT_BUFFER_END
               std::to_chars_result const result
                   = precision < 0
                         ? std::to_chars (first, stop, value, format)
@@ -2668,8 +2803,17 @@ float_body (F value, FloatStyle style, int precision, bool alternate,
                   std::is_same<F, long double>::value, long double,
                   double>::type;
               char raw[128];
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-libc-call"
+#endif
+#endif
               std::snprintf (raw, sizeof (raw), pattern,
                              static_cast<promoted_type> (value));
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
               text = raw;
               normalize_decimal_point (text);
               text = strip_hex_prefix (text, true);
@@ -2846,6 +2990,12 @@ resolve_dynamic (arg_ref_t<Char> const &ref, int value,
                      ? ref.index
                      : ctx.arg_id (ref.name, ref.name_size);
   format_arg_t<Char> const arg = ctx.arg (id);
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wcovered-switch-default")
+#pragma clang diagnostic ignored "-Wcovered-switch-default"
+#endif
+#endif
   switch (arg.kind)
     {
     case ArgKind::signed_int:
@@ -2868,11 +3018,28 @@ resolve_dynamic (arg_ref_t<Char> const &ref, int value,
 #endif
     case ArgKind::none:
       throw format_error ("argument not found");
+#if !LUMEX_FORMAT_HAS_INT128
+    case ArgKind::signed_int128:
+    case ArgKind::unsigned_int128:
+#endif
+    case ArgKind::boolean:
+    case ArgKind::character:
+    case ArgKind::float_value:
+    case ArgKind::double_value:
+    case ArgKind::long_double_value:
+    case ArgKind::c_string:
+    case ArgKind::string:
+    case ArgKind::pointer:
+    case ArgKind::custom:
     default:
       throw format_error ("width/precision is not integer");
     }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 }
 
+LUMEX_FORMAT_PADDING_BEGIN
 /**
  * @class builtin_formatter
  * @brief Parses a standard specification for one `SpecKind` and writes a
@@ -2912,6 +3079,12 @@ public:
   {
     format_specs_t<Char> const specs = resolved_specs (ctx);
     buffer<Char> &buffer = ctx.out ().buffer ();
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wcovered-switch-default")
+#pragma clang diagnostic ignored "-Wcovered-switch-default"
+#endif
+#endif
     switch (arg.kind)
       {
       case ArgKind::signed_int:
@@ -2966,18 +3139,28 @@ public:
         if (arg.c_string == nullptr)
           throw format_error ("string pointer is null");
         write_string (buffer, specs, arg.c_string,
-                      arg.c_string + c_string_length (arg.c_string));
+                      basic_string_ref<Char> (arg.c_string).end ());
         break;
       case ArgKind::string:
-        write_string (buffer, specs, arg.string.data,
-                      arg.string.data + arg.string.size);
+        write_string (
+            buffer, specs, arg.string.data,
+            basic_string_ref<Char> (arg.string.data, arg.string.size).end ());
         break;
       case ArgKind::pointer:
         write_pointer (buffer, specs, arg.pointer);
         break;
+#if !LUMEX_FORMAT_HAS_INT128
+      case ArgKind::signed_int128:
+      case ArgKind::unsigned_int128:
+#endif
+      case ArgKind::none:
+      case ArgKind::custom:
       default:
         throw format_error ("argument not found");
       }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
     return ctx.out ();
   }
 
@@ -2991,6 +3174,7 @@ private:
   SpecKind _kind;
   format_specs_t<Char> _specs;
 };
+LUMEX_FORMAT_PADDING_END
 
 // ----------------------------------------------------------------------
 // Building arguments
@@ -3151,7 +3335,10 @@ void
 store_arg (format_arg_store_t<Char, N, M> &store, std::size_t index,
            T const &value)
 {
+  // store_args visits one slot per argument in the pack of size N.
+  LUMEX_FORMAT_BUFFER_BEGIN
   Detail::make_arg (store.args[index], value);
+  LUMEX_FORMAT_BUFFER_END
 }
 
 template <typename Char, std::size_t N, std::size_t M, typename T>
@@ -3159,6 +3346,8 @@ void
 store_arg (format_arg_store_t<Char, N, M> &store, std::size_t index,
            named_arg_t<Char, T> const &value)
 {
+  // The pack reserves N argument slots, including M named arguments.
+  LUMEX_FORMAT_BUFFER_BEGIN
   Detail::make_arg (store.args[index], value.value);
   std::size_t const length = c_string_length (value.name);
   for (std::size_t i = 0; i < store.named_count; ++i)
@@ -3169,6 +3358,7 @@ store_arg (format_arg_store_t<Char, N, M> &store, std::size_t index,
       throw format_error ("duplicate named arg");
   store.named[store.named_count].name = value.name;
   store.named[store.named_count].index = static_cast<int> (index);
+  LUMEX_FORMAT_BUFFER_END
   ++store.named_count;
 }
 
@@ -3191,6 +3381,7 @@ store_args (Store &store, std::size_t index, First const &first,
 // Run-time formatting and the compile-time checker
 // ----------------------------------------------------------------------
 
+LUMEX_FORMAT_PADDING_BEGIN
 /** @brief `parse_format_string` handler that formats into a buffer. */
 template <typename Char> class format_handler
 {
@@ -3271,6 +3462,7 @@ private:
   format_arg_t<Char> _arg;
   std::size_t _field_start;
 };
+LUMEX_FORMAT_PADDING_END
 
 /** @brief Formats into `buffer`; adds the field offset to errors. */
 template <typename Char>
@@ -3293,6 +3485,7 @@ vformat_to_buffer (buffer<Char> &buffer, basic_string_ref<Char> text,
 }
 
 #if LUMEX_FORMAT_HAS_CONSTEVAL
+LUMEX_FORMAT_PADDING_BEGIN
 /** @brief `parse_format_string` handler that only validates (consteval). */
 template <typename Char> class format_string_checker
 {
@@ -3337,10 +3530,12 @@ public:
   LUMEX_CONSTEXPR_FUNCTION Char const *
   on_format_specs (Char const *it, Char const *end)
   {
+    LUMEX_FORMAT_BUFFER_BEGIN
     if (_current < 0 || _kinds[_current] == ArgKind::custom)
       return skip_specs (it, end);
     _ctx.advance_to (it);
     builtin_formatter<Char> formatter (spec_kind_of (_kinds[_current]));
+    LUMEX_FORMAT_BUFFER_END
     return formatter.parse (_ctx);
   }
 
@@ -3349,6 +3544,7 @@ private:
   ArgKind const *_kinds;
   int _current;
 };
+LUMEX_FORMAT_PADDING_END
 
 template <typename Char, typename... Args>
 LUMEX_CONSTEVAL void
@@ -3653,6 +3849,7 @@ template <typename OutputIt> struct format_to_n_result_t
   std::ptrdiff_t size;
 };
 
+LUMEX_FORMAT_PADDING_BEGIN
 /** @brief Result of `try_format`: the text, or `success == false` and the
  * error message. Never throws. */
 template <typename Char> struct try_format_result_t
@@ -3661,6 +3858,12 @@ template <typename Char> struct try_format_result_t
   bool success;
   std::string error;
 };
+LUMEX_FORMAT_PADDING_END
+
+#undef LUMEX_FORMAT_PADDING_BEGIN
+#undef LUMEX_FORMAT_PADDING_END
+#undef LUMEX_FORMAT_BUFFER_BEGIN
+#undef LUMEX_FORMAT_BUFFER_END
 
 inline std::string
 vformat (Detail::basic_string_ref<char> text, FormatArgs args)

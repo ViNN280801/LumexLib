@@ -111,6 +111,13 @@ days_from_civil (long long year_value, int month_value,
   return era * 146097 + day_of_era - 719468;
 }
 
+// The ABI can require tail padding after the two flags.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wpadded")
+#pragma clang diagnostic ignored "-Wpadded"
+#endif
+#endif
 /** @brief Broken-down calendar date and time of day. */
 struct civil_time_t
 {
@@ -128,6 +135,9 @@ struct civil_time_t
   bool negative;   ///< Durations: the value is below zero
   bool has_date;   ///< Time points
 };
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 /** @brief Fills the date part of `time` from days since 1970-01-01. */
 inline void
@@ -412,7 +422,17 @@ weekday_name (int weekday_index, bool full) LUMEX_NOEXCEPT
   static char const *const full_names[]
       = { "Sunday",   "Monday", "Tuesday", "Wednesday",
           "Thursday", "Friday", "Saturday" };
+  // civil_from_days numbers weekdays from 0 to 6.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
+#endif
   return full ? full_names[weekday_index] : short_names[weekday_index];
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 }
 
 inline char const *
@@ -425,7 +445,17 @@ month_name (int month_index, bool full) LUMEX_NOEXCEPT
     "January", "February", "March",     "April",   "May",      "June",
     "July",    "August",   "September", "October", "November", "December"
   };
+  // civil_from_days numbers months from 1 to 12.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
+#endif
   return full ? full_names[month_index - 1] : short_names[month_index - 1];
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 }
 
 /** @brief ISO 8601 week-based year and week number. */
