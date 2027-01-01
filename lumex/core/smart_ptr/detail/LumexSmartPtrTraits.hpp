@@ -196,7 +196,16 @@ allocate_aligned (std::size_t bytes, std::size_t alignment)
       = reinterpret_cast<std::uintptr_t> (raw) + sizeof (void *);
   address = (address + alignment - 1)
             & ~(static_cast<std::uintptr_t> (alignment) - 1);
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
+#endif
   reinterpret_cast<void **> (address)[-1] = raw;
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
   return reinterpret_cast<void *> (address);
 #endif
 }
@@ -213,7 +222,17 @@ deallocate_aligned (void *block, std::size_t alignment) LUMEX_NOEXCEPT
 #if defined(__cpp_aligned_new)
   ::operator delete (block, std::align_val_t (alignment));
 #else
+  // allocate_aligned reserves this slot for the original allocation.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
+#endif
   ::operator delete (reinterpret_cast<void **> (block)[-1]);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 #endif
 }
 

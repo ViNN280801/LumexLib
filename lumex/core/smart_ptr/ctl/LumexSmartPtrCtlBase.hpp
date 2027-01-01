@@ -91,6 +91,14 @@ namespace smart_ptr
 {
 namespace detail
 {
+// The ABI can require tail padding after the anchor.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wpadded")
+#pragma clang diagnostic ignored "-Wpadded"
+#endif
+#endif
+
 /**
  * @brief The polymorphic control block (see the file text).
  */
@@ -358,6 +366,11 @@ private:
   split_counter weak_;
   std::uintptr_t anchor_;
 };
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+
 } // namespace detail
 } // namespace smart_ptr
 } // namespace core

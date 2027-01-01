@@ -312,6 +312,14 @@ private:
   P pointer_;
 };
 
+// The stored object and the holder's flag can leave tail padding.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wpadded")
+#pragma clang diagnostic ignored "-Wpadded"
+#endif
+#endif
+
 /**
  * @brief The control block of `make_shared` / `allocate_shared`: block and
  * object in one allocation.
@@ -488,6 +496,10 @@ private:
   void *pointer_;
   bool owns_;
 };
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 /**
  * @brief The holder of an alias that the engine of `atomic_weak_ptr` cannot
