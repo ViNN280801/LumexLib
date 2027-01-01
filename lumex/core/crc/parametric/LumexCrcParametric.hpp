@@ -349,8 +349,8 @@ compute_bitwise (std::uint8_t const *data, std::size_t size) LUMEX_NOEXCEPT
     }
   // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
-  // RefIn=true: same as zlib / RevEng tables - no final Reflect before xorout.
-  LUMEX_CONSTEXPR_IF (!Spec::kRefIn && Spec::kRefOut)
+  // The register is already reflected when the input is read LSB first.
+  LUMEX_CONSTEXPR_IF (Spec::kRefIn != Spec::kRefOut)
   crcRegister = reflect (crcRegister, Spec::kWidth) & mask;
   crcRegister = (crcRegister ^ Spec::kXorOut) & mask;
   return static_cast<typename Spec::ValueType> (crcRegister);
@@ -405,11 +405,11 @@ compute_table_driven (std::uint8_t const *data,
                               & kByteMaskU8);
         crcRegister &= mask;
       }
-    LUMEX_CONSTEXPR_IF (Spec::kRefOut)
-    crcRegister = reflect (crcRegister, Spec::kWidth) & mask;
   }
   // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
+  LUMEX_CONSTEXPR_IF (Spec::kRefIn != Spec::kRefOut)
+  crcRegister = reflect (crcRegister, Spec::kWidth) & mask;
   crcRegister = (crcRegister ^ Spec::kXorOut) & mask;
   return static_cast<typename Spec::ValueType> (crcRegister);
 }

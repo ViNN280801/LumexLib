@@ -248,7 +248,7 @@ compute_crc_with_rev_eng_params (crc_params_t const &params,
             }
         }
     }
-  if (!params.refIn && params.refOut)
+  if (params.refIn != params.refOut)
     crcRegister = Detail::reflect (crcRegister, widthBits) & mask;
   crcRegister = (crcRegister ^ params.xorOut) & mask;
   return crcRegister;
