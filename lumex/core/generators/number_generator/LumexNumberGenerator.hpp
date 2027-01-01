@@ -189,7 +189,6 @@ private:
    * @details This static constexpr function determines the default lower bound
    *          for number generation when no specific bounds are provided.
    *          It ensures a starting value of `0` for any numeric type `T`.
-   * @tparam T The numeric type for which to get the default minimum.
    * @return A `T` value representing the default lower bound (0).
    */
   static LUMEX_CONSTEXPR T
@@ -203,7 +202,6 @@ private:
    * @details This static constexpr function determines the default upper bound
    *          for number generation. For integral types, it defaults to
    * `m_default_count` (100). For floating-point types, it defaults to `1.0`.
-   * @tparam T The numeric type for which to get the default maximum.
    * @return A `T` value representing the default upper bound.
    */
   static LUMEX_CONSTEXPR T
@@ -1086,11 +1084,7 @@ using DoubleGenerator = number_generator<double>;
 
 /**
  * @brief Backward compatibility alias for `DoubleGenerator`.
- * @details This alias is provided for compatibility with older codebases that
- * might have used a different name for a double-precision floating-point
- * generator.
- * @deprecated Use `DoubleGenerator` directly for clarity and consistency with
- * modern naming.
+ * @details Prefer `DoubleGenerator` in new code.
  */
 using RealNumberGeneratorHost = DoubleGenerator;
 
