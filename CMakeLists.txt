@@ -298,6 +298,11 @@ endif()
 
 include(CMakePackageConfigHelpers)
 
+set(LUMEX_PAIRED_BENCHMARKS "")
+if(LUMEX_BUILD_CORE AND (LUMEX_BUILD_BENCHMARKS OR (LUMEX_INSTALL AND LUMEX_INSTALL_BENCHMARKS)))
+    lumex_select_paired_benchmarks(LUMEX_PAIRED_BENCHMARKS)
+endif()
+
 # LUMEX_INSTALL (cmake/LumexOptions.cmake) defaults to ON only when LumexLib
 # is the top-level project; module CMakeLists.txt files use the same guard.
 if(LUMEX_INSTALL)
@@ -597,16 +602,10 @@ if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_ATOMIC)
     add_subdirectory(benchmarks/atomic)
 endif()
 
-if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_BASE64)
-    add_subdirectory(benchmarks/base64)
-endif()
-
-if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_CRC)
-    add_subdirectory(benchmarks/crc)
-endif()
-
-if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_UNICODE)
-    add_subdirectory(benchmarks/unicode)
+if(LUMEX_BUILD_BENCHMARKS)
+    foreach(_paired_module IN LISTS LUMEX_PAIRED_BENCHMARKS)
+        add_subdirectory("benchmarks/${_paired_module}")
+    endforeach()
 endif()
 
 if(LUMEX_BUILD_BENCHMARKS AND LUMEX_BUILD_CORE AND LUMEX_BUILD_SPAN)

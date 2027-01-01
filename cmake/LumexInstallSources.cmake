@@ -93,6 +93,37 @@ function(lumex_install_example_sources)
     )
 endfunction()
 
+# The build, installer and Python tools share a list of paired comparisons.
+function(lumex_select_paired_benchmarks out_var)
+    set(_root "${LumexLib_SOURCE_DIR}/benchmarks")
+    set(_manifest "${_root}/common/modules.txt")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_manifest}")
+    file(STRINGS "${_manifest}" _modules)
+    if(NOT _modules)
+        message(FATAL_ERROR "No paired comparisons in ${_manifest}")
+    endif()
+
+    set(_seen "")
+    set(_selected "")
+    foreach(_name IN LISTS _modules)
+        string(TOUPPER "${_name}" _upper)
+        if(NOT _name MATCHES "^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$" OR
+           NOT "LUMEX_BUILD_${_upper}" IN_LIST LUMEX_CORE_MODULE_OPTIONS OR
+           _name IN_LIST _seen)
+            message(FATAL_ERROR "Invalid or duplicate module '${_name}' in ${_manifest}")
+        endif()
+        list(APPEND _seen "${_name}")
+        lumex_effective_on(_enabled LUMEX_BUILD_${_upper})
+        if(_enabled)
+            if(NOT EXISTS "${_root}/${_name}/CMakeLists.txt")
+                message(FATAL_ERROR "Missing paired comparison in ${_root}/${_name}")
+            endif()
+            list(APPEND _selected "${_name}")
+        endif()
+    endforeach()
+    set(${out_var} "${_selected}" PARENT_SCOPE)
+endfunction()
+
 # lumex_install_benchmark_sources()
 #
 # Under LUMEX_INSTALL_BENCHMARKS: benchmarks/<dir> to share/benchmarks/<dir>
@@ -104,7 +135,7 @@ endfunction()
 function(lumex_install_benchmark_sources)
     set(_root "${LumexLib_SOURCE_DIR}/benchmarks")
     lumex_installable_source_dirs(_dirs "${_root}")
-    if("base64" IN_LIST _dirs OR "crc" IN_LIST _dirs OR "unicode" IN_LIST _dirs)
+    if(LUMEX_PAIRED_BENCHMARKS)
         install(
             DIRECTORY "${_root}/common/"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/benchmarks/common"

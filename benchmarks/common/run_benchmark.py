@@ -10,11 +10,10 @@ import subprocess
 import tempfile
 import time
 
-from plot_results import plot
+from plot_results import TARGETS, plot
 
 
 BENCHMARKS = Path(__file__).resolve().parents[1]
-TARGETS = {"base64": "Base64", "crc": "Crc", "unicode": "Unicode"}
 FIELDS = ("module", "system", "compiler", "case", "input_bytes", "iterations",
           "implementation", "workspace_bytes", "sample", "elapsed_ns", "token")
 
@@ -93,12 +92,19 @@ def main():
         exe = folder / "Release" / name
     if not exe.is_file():
         parser.error(f"Build {name} in Release mode first.")
-    output = subprocess.check_output([str(exe.resolve())], text=True)
+    command = [str(exe.resolve())]
+    if args.module == "interprocess":
+        # Give each process its own directory for the lock file and payload.
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=args.out_dir.resolve()) as directory:
+            output = subprocess.check_output(command, cwd=directory, text=True)
+    else:
+        output = subprocess.check_output(command, text=True)
     rows = list(csv.reader(output.splitlines()))
     if not rows or any(len(row) != 9 or not row[0].endswith(" Release") for row in rows):
         parser.error("Expected paired samples from a Release build.")
     labels = list(dict.fromkeys(row[4] for row in rows))
-    if len(labels) != 2 or labels[0] != "Lumex":
+    if len(labels) != 2 or labels[0] != "Lumex" or not labels[1]:
         parser.error("Expected Lumex and one reference implementation.")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     if args.compiler:

@@ -1,7 +1,11 @@
 # The third argument, when present, is the Boost header the comparison needs.
 function(lumex_comparison module component)
-    if(NOT TARGET lumex::${module})
-        message(FATAL_ERROR "The package does not provide lumex::${module}")
+    set(_library lumex::${module})
+    if(module STREQUAL "generators")
+        set(_library lumex::number_generator)
+    endif()
+    if(NOT TARGET ${_library})
+        message(FATAL_ERROR "The package does not provide ${_library}")
     endif()
     if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND
        NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -25,7 +29,7 @@ function(lumex_comparison module component)
     add_executable(${_target} bench_${module}.cpp)
     target_compile_definitions(${_target} PRIVATE
         "LUMEX_BENCH_TOOLCHAIN=\"${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} $<CONFIG>\"")
-    target_link_libraries(${_target} PRIVATE lumex::${module})
+    target_link_libraries(${_target} PRIVATE ${_library})
     target_include_directories(${_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
     if(ARGC GREATER 2)
         target_include_directories(${_target} SYSTEM PRIVATE "${_boost}")

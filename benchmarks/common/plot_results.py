@@ -3,7 +3,27 @@ import argparse
 import csv
 from html import escape
 from pathlib import Path
+import re
 from statistics import median
+
+
+def load_targets():
+    manifest = Path(__file__).with_name("modules.txt")
+    try:
+        modules = manifest.read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeError) as error:
+        raise SystemExit(f"Cannot read {manifest}: {error}") from error
+    if not modules:
+        raise SystemExit(f"No paired comparisons in {manifest}")
+    targets = {}
+    for name in modules:
+        if not re.fullmatch(r"[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*", name) or name in targets:
+            raise SystemExit(f"Invalid or duplicate module {name!r} in {manifest}")
+        targets[name] = name.title().replace("_", "")
+    return targets
+
+
+TARGETS = load_targets()
 
 
 def pairs(rows):
@@ -38,8 +58,11 @@ def plot(path):
     if not rows or len({(r["module"], r["system"], r["compiler"]) for r in rows}) != 1:
         raise ValueError("Expected one module, system and compiler")
     module = rows[0]["module"]
-    if module not in ("base64", "crc", "unicode"):
+    if module not in TARGETS:
         raise ValueError("Unknown module")
+    labels = {r["implementation"] for r in rows}
+    if len(labels) != 2 or "Lumex" not in labels or not all(labels):
+        raise ValueError("Expected Lumex and one reference throughout the comparison")
     title = f"{module} | {rows[0]['compiler']} | {rows[0]['system']}"
     data = list(pairs(rows))
     table = [f"# {title}", "",
