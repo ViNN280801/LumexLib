@@ -48,8 +48,13 @@ The full catalogue preserves the first 112 indices. At index 112, `parametric::C
 
 - Check the index against `get_crc_catalog_entry_count ()` or `get_full_crc_catalog_entry_count ()` in `catalog`. Use the matching bit-width query to confirm the expected width. The shorter catalogue's width query also recognizes the transport sentinel `crc_catalog_legacy_index ()` as 8 bits, although that sentinel is outside the catalogue.
 - Null data, a zero byte count or an invalid catalogue index yields zero, with both words zero for the full catalogue. A valid message can also yield zero. Handle an empty message explicitly if a protocol specifies a different value.
-- For `catalog::crc_params_t`, supply `widthBits`, `poly` without the implicit high bit, `init`, `refIn`, `refOut` and `xorOut`. The function `validate_crc_rev_eng_params` checks only the width. Invalid widths yield zero. With `refIn` set, the [run-time engine](https://github.com/ViNN280801/LumexLib/blob/a0356e1e88f06d05f16af64411b07d0d5721b20d/lumex/core/crc/catalog/LumexCrcCatalog.cpp) uses the reflected result for either value of `refOut`. Verify the parameter set with a known message.
+- For `catalog::crc_params_t`, supply `widthBits`, `poly` without the implicit high bit, `init`, `refIn`, `refOut` and `xorOut`. The function `validate_crc_rev_eng_params` checks only the width. Invalid widths yield zero.
+- The run-time engine and `parametric::crc_parametric<Spec>` support all four combinations of input and output reflection for widths 1 through 64. Set `refIn` (`kRefIn`) to read each byte least significant bit first. Set `refOut` (`kRefOut`) to reverse the bits of the normal register across the specified width before applying `xorOut`.
 - The separate `catalog::compute_transport_checksum` uses a process-wide 8-bit selection, initially CRC-8/MAXIM-DOW. Use named engines or explicit parameters for independent channels.
+
+**Upgrading custom CRCs.** With `refIn=true` and `refOut=false`, earlier versions returned `0xE0` for the single byte `0x80` at width 8 with polynomial `0x07` and zero `init` and `xorOut`. The corrected result is `0x07`. With both flags set, the result remains `0xE0`. Built-in profiles are unchanged.
+
+If you use this input-only reflection setting, recheck stored checksums and verify both ends of the protocol, including custom 8-bit transport. Update the library for run-time parameters and rebuild clients that use `crc_parametric` with a custom `Spec`.
 
 ## Comparison with existing solutions
 
