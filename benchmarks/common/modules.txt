@@ -8,6 +8,7 @@ framing
 generators
 interprocess
 math
+protocol
 reflection
 smart_ptr
 string

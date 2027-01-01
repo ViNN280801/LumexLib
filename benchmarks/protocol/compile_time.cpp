@@ -1,3 +1,4 @@
+#if defined(BENCH_PROTOCOL_TABLE)
 // compile_time.cpp
 // The translation unit compile_time.py compiles with -fsyntax-only (or /Zs)
 // to time what a protocol table costs. BENCH_PROTOCOL_TABLE is 0 (the module
@@ -148,3 +149,34 @@ main ()
 #endif
   return static_cast<int> (result % 2);
 }
+#else
+// The paired comparison builds one decoder at a time.
+#include <cstdint>
+#include <vector>
+
+#if defined(LUMEX_BENCH_LIBRARY)
+#include "decode_reading.hpp"
+#else
+#include "shifts.hpp"
+#endif
+
+bool
+read_fields (std::vector<std::uint8_t> const &input, std::uint32_t &ticks,
+             std::uint16_t &level)
+{
+#if defined(LUMEX_BENCH_LIBRARY)
+  auto const result = bench::decode_reading (input);
+  if (!result)
+    return false;
+  ticks = result->ticks ();
+  level = result->level ();
+#else
+  auto const result = bench::decode_shifts (input);
+  if (result.state != bench::status::success)
+    return false;
+  ticks = result.ticks;
+  level = result.level;
+#endif
+  return true;
+}
+#endif
