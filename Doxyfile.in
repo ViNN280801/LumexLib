@@ -1018,6 +1018,21 @@ INPUT                  = lumex/ \
                          lumex/core/protocol/README.md \
                          lumex/core/units/README.md \
                          lumex/core/math/README.md \
+                         lumex/core/circular_buffer/README.md \
+                         lumex/core/environment/README.md \
+                         lumex/core/exceptions/README.md \
+                         lumex/core/expected/README.md \
+                         lumex/core/filesystem/README.md \
+                         lumex/core/framing/README.md \
+                         lumex/core/generators/README.md \
+                         lumex/core/interprocess/README.md \
+                         lumex/core/optional/README.md \
+                         lumex/core/reflection/README.md \
+                         lumex/core/span/README.md \
+                         lumex/core/string_view/README.md \
+                         lumex/core/temporary/README.md \
+                         lumex/core/time/README.md \
+                         lumex/core/utility/README.md \
                          @LUMEX_DOXYGEN_UMBRELLAS@
 
 # This tag can be used to specify the character encoding of the source files
@@ -1125,6 +1140,21 @@ IMAGE_PATH             = benchmarks/fmt/results \
                          benchmarks/base64/results \
                          benchmarks/crc/results \
                          benchmarks/unicode/results \
+                         benchmarks/contracts/results \
+                         benchmarks/environment/results \
+                         benchmarks/exceptions/results \
+                         benchmarks/filesystem/results \
+                         benchmarks/framing/results \
+                         benchmarks/generators/results \
+                         benchmarks/interprocess/results \
+                         benchmarks/math/results \
+                         benchmarks/reflection/results \
+                         benchmarks/smart_ptr/results \
+                         benchmarks/string/results \
+                         benchmarks/temporary/results \
+                         benchmarks/time/results \
+                         benchmarks/units/results \
+                         benchmarks/utility/results \
                          benchmarks/atomic/results \
                          benchmarks/atomic/results/verification
 

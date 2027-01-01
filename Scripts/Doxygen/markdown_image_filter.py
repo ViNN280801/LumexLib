@@ -10,7 +10,7 @@ filter rewrites every relative image link to its file name while Doxygen
 reads the file. Absolute URLs (http, https, data) are left alone.
 The versioning guide names repository files by path in the offline manual.
 The transport guide links to bundled examples and names source-only tests.
-The atomic and hazard pointer guides link to published benchmark reports.
+Core guides link to published snapshots of their benchmark reports.
 
 Wired in Doxyfile.in as FILTER_PATTERNS = *.md=<python> <this script>.
 
@@ -32,17 +32,50 @@ REPOSITORY_LINK = re.compile(
 ROOT = Path(__file__).resolve().parents[2]
 ATOMIC_GUIDE = ROOT / "lumex/core/atomic/README.md"
 HAZARD_GUIDE = ROOT / "lumex/core/hazard_pointer/README.md"
+# Doxygen leaves a bare, extensionless Markdown destination as visible markup.
+# Only these guides link to their own umbrella by its exact file name.
+UMBRELLA_LINKS = {
+    ROOT / "lumex/core/base64/README.md": "LumexBase64",
+    ROOT / "lumex/core/crc/README.md": "LumexCrc",
+    ROOT / "lumex/core/exceptions/README.md": "LumexException",
+    ROOT / "lumex/core/generators/README.md": "LumexGenerators",
+    ROOT / "lumex/core/reflection/README.md": "LumexReflection",
+    ROOT / "lumex/core/utility/README.md": "LumexUtility",
+}
+
+
+def report_links(snapshot, *paths):
+    """Map only the cited reports to the revision that contains their results."""
+    return {f"../../../benchmarks/{path}": f"{snapshot}benchmarks/{path}" for path in paths}
+
+
 # The standalone HTML omits the benchmark tree. Keep these links pinned to
 # the revision that contains the reports cited by the guides.
 BENCHMARK_SNAPSHOT = "https://github.com/ViNN280801/LumexLib/blob/19c8b82d932880ce7eb03226eb42fe47adf6ff32/"
+CORE_SNAPSHOT = "https://github.com/ViNN280801/LumexLib/blob/34d4a50676ddf2e7ed6bdc255832b564fbb107c4/"
 BENCHMARK_REPORTS = {
-    ATOMIC_GUIDE: (
-        "../../../benchmarks/atomic/results/box/box_benchmark.md",
-        "../../../benchmarks/atomic/README.md",
-        "../../../benchmarks/atomic/results/atomic_benchmark.md",
-        "../../../benchmarks/atomic/results/msvc/atomic_benchmark.md",
+    ATOMIC_GUIDE: report_links(
+        BENCHMARK_SNAPSHOT,
+        "atomic/results/box/box_benchmark.md",
+        "atomic/README.md",
+        "atomic/results/atomic_benchmark.md",
+        "atomic/results/msvc/atomic_benchmark.md",
     ),
-    HAZARD_GUIDE: ("../../../benchmarks/hazard_pointer/folly/README.md",),
+    HAZARD_GUIDE: report_links(BENCHMARK_SNAPSHOT, "hazard_pointer/folly/README.md"),
+    ROOT / "lumex/core/span/README.md": report_links(
+        CORE_SNAPSHOT,
+        "span/README.md",
+        "span/README.md#windows-msvc-and-clang-cl",
+        "span/results/span_benchmark.md",
+        "span/results/header_cost.csv",
+        "span/results/windows/iterator_sums.md",
+    ),
+    **{
+        ROOT / "lumex/core" / module / "README.md": report_links(
+            CORE_SNAPSHOT, f"{module}/README.md", f"{module}/results/{module}_benchmark.md"
+        )
+        for module in ("circular_buffer", "expected", "optional", "string_view")
+    },
 }
 TRANSPORT_GUIDE = ROOT / "lumex/applied/transport/README.md"
 RECIPES = ROOT / "lumex/examples/transport"
@@ -92,18 +125,23 @@ def literal_guide_filename(match):
     return f"<tt>%{name.group(1)}</tt>" if name else match.group(0)
 
 
-def atomic_links(page, text):
+def core_links(page, text):
     def replace(match):
         if page == HAZARD_GUIDE and match.group("reclamation"):
             return match.group(0) + " {#lumex_hazard_pointer_reclamation}"
         label, target = match.group("label", "target")
         if page == ATOMIC_GUIDE and target == "../hazard_pointer/README.md#reclamation-policy-and-the-bound":
             return f"[{label}](#lumex_hazard_pointer_reclamation)"
-        if target in BENCHMARK_REPORTS[page]:
-            report = (page.parent / target).resolve()
+        if target and target == label == UMBRELLA_LINKS.get(page):
+            if not (page.parent / target).is_file():
+                raise FileNotFoundError(f"{page.name} links to missing header {target}")
+            return f"[{label}](@ref {target})"
+        url = BENCHMARK_REPORTS.get(page, {}).get(target)
+        if url:
+            report = page.parent / target.partition("#")[0]
             if not report.is_file():
                 raise FileNotFoundError(f"{page.name} links to missing report {target}")
-            return f"[{label}]({BENCHMARK_SNAPSHOT}{report.relative_to(ROOT).as_posix()})"
+            return f"[{label}]({url})"
         return literal_guide_filename(match)
 
     return GUIDE_MARKUP.sub(replace, text)
@@ -141,8 +179,8 @@ def filter_markdown(path, text):
     page = Path(path).resolve()
     if page.name == "VERSIONING.md":
         text = REPOSITORY_LINK.sub(repository_path, text)
-    elif page in BENCHMARK_REPORTS:
-        text = atomic_links(page, text)
+    elif page in BENCHMARK_REPORTS or page in UMBRELLA_LINKS:
+        text = core_links(page, text)
     elif page == RECIPES / "udev/README.md":
         # A directory README otherwise gets an absolute source path as its link title.
         text = re.sub(r"\A# ([^\n]+)", r"\\page lumex_transport_udev \1", text)

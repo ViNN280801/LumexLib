@@ -115,22 +115,107 @@ class DoxygenTests(unittest.TestCase):
                 self.assertEqual(filter_markdown(page, sample + literal),
                                  sample + "<tt>%VERIFICATION.md</tt>")
 
+    def test_core_guides_and_benchmark_images_are_in_the_manual(self):
+        """Each module has one input page. Doxygen looks up local images by basename."""
+        inputs = doxyfile_paths("INPUT")
+        images = {}
+        for directory in doxyfile_paths("IMAGE_PATH"):
+            for file in (ROOT / directory).rglob("*"):
+                if file.is_file():
+                    images.setdefault(file.name, set()).add(file)
+        components = sorted((ROOT / "lumex/core").glob("*/CMakeLists.txt"))
+        self.assertTrue(components)
+        for component in components:
+            page = component.with_name("README.md")
+            with self.subTest(page=page):
+                self.assertEqual(inputs.count(page.relative_to(ROOT).as_posix()), 1)
+                source = page.read_text(encoding="utf-8")
+                for link in re.findall(r"!\[[^\]]*\]\((\.\./[^)\s]+)\)", source):
+                    image = (page.parent / link).resolve()
+                    self.assertTrue(image.is_file(), link)
+                    self.assertEqual(images.get(image.name), {image}, link)
+
+    def test_core_guides_link_to_their_extensionless_headers(self):
+        """Turn each local umbrella link into a file reference for the offline manual."""
+        cases = (
+            ("base64", "LumexBase64"),
+            ("crc", "LumexCrc"),
+            ("exceptions", "LumexException"),
+            ("generators", "LumexGenerators"),
+            ("reflection", "LumexReflection"),
+            ("utility", "LumexUtility"),
+        )
+        for module, header in cases:
+            with self.subTest(module=module):
+                page = ROOT / "lumex/core" / module / "README.md"
+                source = page.read_text(encoding="utf-8")
+                link = f"[{header}]({header})"
+                self.assertTrue(page.with_name(header).is_file())
+                self.assertEqual(source.count(link), 1)
+                filtered = filter_markdown(page, source)
+                self.assertEqual(filtered.count(f"[{header}](@ref {header})"), 1)
+                self.assertNotIn(link, filtered)
+                self.assertEqual(filtered.count("\n"), source.count("\n"))
+
+    def test_umbrella_references_are_limited_to_exact_links_in_guide_prose(self):
+        """Leave examples, other pages, labels and unrelated destinations unchanged."""
+        page = ROOT / "lumex/core/base64/README.md"
+        link = "[LumexBase64](LumexBase64)"
+        sample = (
+            f"`{link}` and ``{link}``\n"
+            f"```md\n{link}\n````\n~~~md\n{link}\n~~~\n"
+            f"!{link} [header](LumexBase64) [LumexBase64](./LumexBase64)\n"
+            "[LumexCrc](LumexCrc) [LumexBase64](https://example.org/LumexBase64)\n"
+        )
+        self.assertEqual(filter_markdown(page, sample + link), sample + "[LumexBase64](@ref LumexBase64)")
+        for other in (page.with_name("other.md"), ROOT / "lumex/core/crc/README.md",
+                      ROOT / "benchmarks/base64/README.md"):
+            with self.subTest(other=other):
+                self.assertEqual(filter_markdown(other, link), link)
+
+    def test_missing_umbrella_stops_the_guide_filter(self):
+        """Fail before producing a reference to an absent header."""
+        page = ROOT / "lumex/core/base64/README.md"
+        with patch.object(Path, "is_file", return_value=False):
+            with self.assertRaisesRegex(FileNotFoundError, "LumexBase64"):
+                filter_markdown(page, "[LumexBase64](LumexBase64)")
+
     def test_benchmark_reports_link_to_the_published_snapshot(self):
         """The standalone manual has no benchmark tree. Check each source link and its public URL."""
         snapshot = "https://github.com/ViNN280801/LumexLib/blob/19c8b82d932880ce7eb03226eb42fe47adf6ff32/"
-        reports = re.compile(r"(?<!!)\[([^\]\n]+)\]\(\.\./\.\./\.\./(benchmarks/[^)\s]+\.md)\)")
-        for module, count in (("atomic", 4), ("hazard_pointer", 1)):
+        core = "https://github.com/ViNN280801/LumexLib/blob/34d4a50676ddf2e7ed6bdc255832b564fbb107c4/"
+        reports = re.compile(r"(?<!!)\[([^\]\n]+)\]\(\.\./\.\./\.\./(benchmarks/[^)\s]+)\)")
+        cases = (("atomic", 4, snapshot), ("hazard_pointer", 1, snapshot),
+                 ("circular_buffer", 2, core), ("expected", 2, core), ("optional", 2, core),
+                 ("span", 6, core), ("string_view", 2, core))
+        for module, count, revision in cases:
             page = ROOT / "lumex/core" / module / "README.md"
             source = page.read_text(encoding="utf-8")
             links = reports.findall(source)
             self.assertEqual(len(links), count, module)
             filtered = filter_markdown(page, source)
             self.assertEqual(filtered.count("\n"), source.count("\n"))
-            self.assertEqual(filtered.count(snapshot), count)
+            self.assertEqual(filtered.count(revision + "benchmarks/"), count)
             for label, path in links:
                 with self.subTest(module=module, path=path):
-                    self.assertTrue((ROOT / path).is_file())
-                    self.assertIn(f"[{label}]({snapshot}{path})", filtered)
+                    file, _, fragment = path.partition("#")
+                    self.assertTrue((ROOT / file).is_file())
+                    if fragment:
+                        self.assertEqual(fragment, "windows-msvc-and-clang-cl")
+                        self.assertIn("## Windows: MSVC and clang-cl",
+                                      (ROOT / file).read_text(encoding="utf-8").splitlines())
+                    self.assertIn(f"[{label}]({revision}{path})", filtered)
+
+    def test_span_report_links_are_limited_to_cited_paths_in_prose(self):
+        page = ROOT / "lumex/core/span/README.md"
+        link = "[Windows](../../../benchmarks/span/README.md#windows-msvc-and-clang-cl)"
+        sample = (f"~~~md\n{link}\n~~~\n" + link.replace("#windows-msvc-and-clang-cl", "#other") +
+                  "\n[new](../../../benchmarks/span/results/summary.md)")
+        self.assertEqual(filter_markdown(page, sample), sample)
+        self.assertEqual(filter_markdown(ROOT / "lumex/core/expected/README.md", link), link)
+        with patch.object(Path, "is_file", return_value=False):
+            with self.assertRaisesRegex(FileNotFoundError, "benchmarks/span/README.md"):
+                filter_markdown(page, link)
 
     def test_benchmark_filter_only_rewrites_known_links_in_prose(self):
         """Samples and other guides can use the same paths without referring to this snapshot."""

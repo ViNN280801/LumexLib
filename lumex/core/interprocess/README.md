@@ -53,6 +53,30 @@ The number of the system travels for the log; its text does not (on Windows it i
 - On Windows the system releases the lock of a process that ended without unlocking soon, but not always at once: a program that starts right after such an end may retry a few times (the tests retry for up to 5 s).
 - Paths are UTF-8 (`lumex::core::filesystem::fs::path`) and go to the wide functions of Windows, so a data directory under a profile with a Cyrillic name works. From C++17 a `std::filesystem::path` converts. A path that is not valid UTF-8 is refused on Windows (`io_error`, `system_code` `ERROR_INVALID_NAME`, also for `read_payload`), because the skipped bytes would name another file; POSIX takes the bytes as they are and checks nothing.
 
+## Comparison with existing solutions
+
+The [payload benchmark](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/interprocess/README.md) compares `interprocess_lock::read_payload` with a binary `std::ifstream` reader capped at the same 64 KiB. Each call opens the same local file, reads into a fresh string and closes the file. Both readers preserve embedded zeros. The file stays unchanged after warm-up. Neither reader acquires a lock.
+
+The table gives medians over eight samples per reader on Windows x64 with clang-cl 21.1.7 in Release mode.
+
+| File bytes | Bytes returned | Lumex ns/call | Stream ns/call | String capacity in bytes for each reader |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 64 | 13690.97 | 15222.56 | 79 |
+| 65537 | 65536 | 28762.11 | 32983.79 | 93475 |
+
+Capacity excludes the terminator, stream buffers and filesystem cache. The timings cover repeated reads only. They give no estimate for cold reads, lock acquisition or contention.
+
+With the same compiler and `/std:c++14 /O2 /MD`, compiling one function that returns the payload took a median of 725.61 ms with Lumex and 351.45 ms with the stream reader over six builds each. This excludes linking and building the interprocess library.
+
+[Raw samples](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/interprocess/results/samples.csv) and [median table](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/interprocess/results/summary.md).
+
+![Payload read and consumer compile times](../../../benchmarks/interprocess/results/interprocess_comparison.svg)
+
+## Strengths and weaknesses
+
+- Use `read_payload` to display a hint about the holder after `try_acquire` reports `busy`. It reports read failures through `lock_failure_t`. Only a successful acquisition gives the caller ownership.
+- A concurrent writer can leave the reader with a partial message. Keep hints short and tolerate missing fields. For files that must be read beyond 64 KiB, a stream lets the caller choose the limit.
+
 ## Building
 
 The library is compiled as C++11 and exports the class through `LUMEX_INTERPROCESS_API` (`lumex/LumexExport.hpp`, keyed on `LumexCore_interprocess_EXPORTS`). Each system has its own source file (`lock/LumexInterprocessLockWindows.cpp`, `lock/LumexInterprocessLockPosix.cpp`); the module's `CMakeLists.txt` compiles the one of the target, and each file stops with `#error` on the wrong system.

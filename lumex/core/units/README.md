@@ -87,7 +87,7 @@ The two-product does not depend on how the compiler contracts `a * b + c`. A com
 - The result is the correctly rounded value of the exact product, except when that product lies within a bound of a tie between two doubles: 2^-105 = 2.5e-32 (relative) for the fused and the two-product routes, and 2^-106 = 1.2e-32 for the exact route. The exact route rounds `x * (high + low)` once, not `x` times the true factor, and `high + low` differs from the true factor by up to 2^-106 (relative; a search of near ties found 404 failures, all within 5.3e-33), so it has a limit too; the number pi, taken with 126 bits, adds below 1e-37 per power on every route. The fused route has one rounding of the exact `x * high` plus a rounded correction, the two-product route has three roundings of which the first two are of quantities far below the last bit. The tests compare 119960 results of 5998 (unit, prefix) pairs with the correctly rounded values of the oracle bit for bit through five routes (`convert`, `apply`, fused, two-product, exact), with no difference. 700 of a milli unit is exactly the double 0.7.
 - The two non-exact routes scale the arguments by exact powers of two so that the magnitude of the product is in [2^-900.24, 2^995.98]. The limits are the literals 1.0e-271 and 6.6e299. The upper limit leaves room for the 27 bits of the split factor below 2^1024. Without scaling, the products of the split halves can overflow for a result within 2^-26 of the largest double. For a result below 2^-969, the error term and `x * low` can fall into the subnormal range. The tests step through both bands, 4096 values below the largest double and 12001 values from 2^-1022 up, and compare every route bit for bit.
 - The guarantee holds for a factor above 2^-960 (so that `low` is not subnormal) and a result in the normal range, not below 2^-1022; below it the result is rounded twice. It also needs the denormals and the sign of a zero: `-ffast-math` and `-funsafe-math-optimizations` link the start-up code that clears the denormals (a value below 2^-968 is scaled up by 2^120 before the split, because the lower half of its split is subnormal and DAZ and FTZ flush it: with the scaling, 0 of the random results with a value in [2^-1021, 2^-969) differ on the two-product and the fused routes under DAZ and FTZ, and a test sets both bits in MXCSR and runs that band; a subnormal operand or result stays outside the guarantee, as does a `high` below 2^-960) and `-fno-signed-zeros` lets the compiler drop the sign of a zero result. A value is never taken through an intermediate overflow or underflow, a zero keeps its sign (without those flags), an infinity and a NaN pass like in a multiplication, and a product that overflows is the infinity of its sign, but only when the correctly rounded result does: `x * high` that overflows in a double while the exact product rounds to the largest double gives the largest double (the arguments are run scaled down by 2^-64). On a machine with excess precision (`FLT_EVAL_METHOD` not 0, x87) the exact route forms no product of two doubles (a plain product with `low == 0` is taken in integers too), so a product is rounded once there as well, not to 64 bits and then to 53.
-- A factor is computed once per call of `convert` (about 0.5 to 1.2 microseconds on x64, the division of integers of up to 3584 bits); for many values of one pair, make the converter once, then `apply` takes about 1 ns with the fused operation and 3 ns with Dekker's route.
+- Each call of `convert` computes the factor once. For a series of values with the same unit pair, `make_converter` lets you reuse the factor.
 - The integers have a fixed size: the value of a scale is estimated first from its binary logarithm, a value above 2^1100 is infinity and below 2^-1100 is zero whatever its exponents, and nothing larger than the buffer is ever formed. A `|pi_power|` above 16 (`scale_pi_power_limit`; the catalog needs 2) of a value that is in the range gives a NaN factor, and `make_converter (from, to)` then reports `conversion_error::overflow`.
 
 ## Millimetre of mercury and the torr
@@ -100,6 +100,23 @@ The conventional millimetre of mercury is 133.322387415 Pa, calculated using a m
 | 760 Torr | `unit_id::torr` | 101325 |
 
 `format_symbol` writes the Russian symbols `мм рт.ст.` and `мм вод.ст.` from the 2025 correction to tables 7 and G.1. `lookup` accepts both these spellings and the earlier forms `мм рт. ст.` and `мм вод. ст.`. The torr has a separate input alias, `торр`.
+
+## Comparison with existing solutions
+
+The [mass conversion benchmark](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/units/README.md) converts milligrams to grams with `units::convert` or divides by `1000.0` directly. All eight inputs and expected results have exact binary representations. Each Lumex call builds and applies the converter. Division assumes the scale is already known.
+
+On Windows x64 with clang-cl 21.1.7 in Release mode, the medians over eight samples were 377.51 ns per call for Lumex and 1.27 ns for division. Both timings include checking the result range and updating a checksum. This run excludes reuse of an existing converter and conversions with an offset.
+
+The returned `result_t<double, conversion_error>` occupied 16 bytes on this ABI and the plain `double` occupied 8 bytes. The figures exclude the catalog, converter and intermediate arithmetic. Compiling one function that returns grams took a median of 433.41 ms with `LumexUnits` and 15.62 ms for division without any headers. Both probes used the same compiler and `/std:c++14 /O2 /MD` for six builds each, excluding linking.
+
+[Raw samples](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/units/results/samples.csv) and [median table](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/units/results/summary.md).
+
+![Mass conversion and consumer compile times](../../../benchmarks/units/results/units_comparison.svg)
+
+## Strengths and weaknesses
+
+- Direct division is inexpensive for a fixed, validated pair. It cannot detect incompatible units. When callers choose the units, check the result of `convert` before reading the value.
+- For a series with the same multiplicative conversion, check `make_converter (from, to)` once and call `apply` on the resulting converter for each value. This avoids repeated setup. Measure that loop separately for your data.
 
 ## Sources
 

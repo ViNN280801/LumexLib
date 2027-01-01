@@ -66,3 +66,20 @@ Not in the module: `NonZero<T>`, `wrapping_*` and `overflowing_*`.
 ## checked_narrow_cast and exceptions
 
 `LUMEX_MATH_HAS_EXCEPTIONS` (default `LUMEX_HAS_EXCEPTIONS`) decides what `ops::checked_narrow_cast` does for a value that is not finite or does not fit: with 1 it throws `std::out_of_range`, with 0 (`-fno-exceptions`, or the macro defined as 0 before the first include) it calls `std::terminate`. The checked integer functions never depend on it. Units of one program must agree on the macro where the linker keeps one copy of the template.
+
+## Comparison with existing solutions
+
+The [checked addition benchmark](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/math/README.md) compares `integer::checked_add` on two `std::int32_t` operands with addition in `std::int64_t` followed by a range check. Four of the eight input pairs overflow. The other sums include both signed 32-bit limits.
+
+On Windows x64 with clang-cl 21.1.7 in Release mode, the medians over eight samples were 0.82 ns per call for Lumex and 1.23 ns for widened addition. The loop repeats the pairs in a fixed order and includes indirect calls, result encoding and checksum updates. Different overflow frequencies can change the comparison.
+
+The Lumex optional and the reference structure containing a sum and a status each occupied 8 bytes on this ABI, including padding. This counts only the returned object. Compiling one checked addition function with the same compiler and `/std:c++14 /O2 /MD` took a median of 301.65 ms with `LumexMath` and 168.38 ms with the widened implementation across six builds each, excluding linking.
+
+[Raw samples](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/math/results/samples.csv) and [median table](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/math/results/summary.md).
+
+![Checked addition and consumer compile times](../../../benchmarks/math/results/math_comparison.svg)
+
+## Strengths and weaknesses
+
+- Choose `checked_add` when the caller needs to detect overflow. Check the optional before using the sum. Use `saturating_add` when clipping to the nearest bound is part of the required behavior.
+- Widening gives a short implementation for this specific pair of types. Applying the same approach to wider operands requires an intermediate type that can represent every possible sum.

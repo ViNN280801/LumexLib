@@ -73,6 +73,23 @@ bool report_invalid_count ()
 
 Use `format_number_error (result.error ())` to obtain the string directly. A callback retaining the message beyond its call must copy it.
 
+## Comparison with existing solutions
+
+The [label benchmark](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/string/README.md) measures formatting with `lumex::core::string::utility::stringify` from `lumex/core/string/LumexString`. The timings apply only to output formatting. Both `stringify` and the direct stream implementation create a fresh `std::ostringstream` in the classic locale and return a string such as `batch=B-104 vial=12 operator=lab`.
+
+On Windows x64 with clang-cl 21.1.7 in Release mode, the medians over eight samples were 419.37 ns per label for `stringify` and 423.36 ns for direct stream insertion. The sample ranges overlap. The timing includes a checksum over every byte of the label.
+
+The largest returned string capacity observed across the four labels was 47 bytes for both paths. This excludes the terminator and the stream buffer. Capacity alone gives no allocation count. Compiling a function that returns one label took a median of 352.67 ms with `LumexString` and 330.29 ms with `<sstream>` over six builds each using the same compiler and `/std:c++14 /O2 /MD`, excluding linking.
+
+[Raw samples](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/string/results/samples.csv) and [median table](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/string/results/summary.md).
+
+![Label formatting and consumer compile times](../../../benchmarks/string/results/string_comparison.svg)
+
+## Strengths and weaknesses
+
+- Use `stringify` to combine literals and streamable values in one call. Use a stream directly to set a specific locale or reuse formatting state across labels.
+- For input fields, the checked parsers report the reason for failure and consume the complete field. Include the parser header explicitly and select a trimming policy if the input allows surrounding spaces.
+
 ## Verification
 
 The `string.parse.` suites include compile-time constraints, target boundaries, rounding, locale isolation, signed zero and underflow. The property tests enumerate short fields against an independent grammar, exercise all possible trailing bytes and use a fixed seed for reproducible round trips and byte mutations. The `cmake.install_string_parse` fixture builds an installed consumer without the formatting module.

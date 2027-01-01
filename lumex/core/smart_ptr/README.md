@@ -126,6 +126,23 @@ The engine (`core/atomic`, phase 2) keeps a block pointer, a packed offset of th
 
 As [util.smartptr.shared.general]: distinct `shared_ptr` / `weak_ptr` objects that share a block may be copied, assigned and destroyed concurrently (the counters are atomic); one object needs external synchronization or the atomic smart pointers of `core/atomic`. `weak_ptr::lock` and `expired` are atomic against the last release. `use_count ()` is `count + ext`: the owners plus the owners in transit of the atomic smart pointers (see `core/atomic`). It never waits and is never below the number of owners that hold a count. It is exact at quiescence; while a store or a compare-exchange of an atomic smart pointer is in flight it can exceed the owners by that operation's units (the windows of `core/atomic`); outside them it is exact, also for the owner of an alias stored through a holder. `use_count_settled ()` (on `shared_ptr` and `weak_ptr`; `split_counter::use_count_settled` below them) is the waiting twin: it returns `count` only when `ext` is zero and spins (a bounded busy-wait, then `yield`) while it is not, so it is exact apart from the lag of a slot's decrement. It can block as long as a pinning thread of an atomic smart pointer is suspended, it may not return while loads and stores of an atomic smart pointer that holds the value keep running, and it must not be called from a signal handler on a pinned thread; it is `noexcept`.
 
+## Comparison with existing solutions
+
+The [weak pointer benchmark](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/smart_ptr/README.md) compares `weak_ptr<int>::lock` and `std::weak_ptr<int>::lock` in one thread. With a live owner, each call acquires a temporary owner, reads 42 and releases it. After the last owner releases the object, the weak pointer still holds the control block and each call returns an empty shared pointer.
+
+On Windows x64 with clang-cl 21.1.7 in Release mode, the medians over eight samples were 10.57 ns for Lumex and 10.52 ns for the standard library when the object was alive. After expiration they were 1.10 ns and 1.14 ns respectively. The sample ranges overlap in both cases. Indirect calls and checksum updates contribute to the times, especially for expired owners. The run excludes contention and atomic smart pointer operations.
+
+Each weak pointer occupied 16 bytes on this ABI. This excludes the control block, shared pointers, managed object and allocator overhead. Compiling a function that locks the observer and reads the value took a median of 299.38 ms with `LumexSmartPtr` and 212.92 ms with `<memory>` across six builds each with the same compiler and `/std:c++14 /O2 /MD`, excluding linking.
+
+[Raw samples](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/smart_ptr/results/samples.csv) and [median table](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/smart_ptr/results/summary.md).
+
+![Weak pointer promotion and consumer compile times](../../../benchmarks/smart_ptr/results/smart_ptr_comparison.svg)
+
+## Strengths and weaknesses
+
+- Choose Lumex when the split-count engine in `core/atomic` needs its control block. Keep standard pointers at interfaces that already use them to avoid explicit ownership conversions.
+- Keep the result of `lock ()` alive while using the object. A separate check of `expired ()` cannot prevent the last owner from releasing the object before access.
+
 ## Tests
 
 `lumex/tests/core/smart_ptr/` follows the source tree; suites for C++11, 14, 17 and 20. The differential scenarios (`std_family` / `lumex_family` in `LumexSmartPtrTestSupport.hpp`) run each behavior on `std::shared_ptr` and on this module and compare the observations; the concurrent checkers (`LumexSmartPtrTestScenarios.hpp`) run with 1, 2, 4, 8 and more than the cores threads and four schedule kinds; the ABA tests recycle block addresses through `lumex_test::ReusePool` and prove with a negative control that the harness sees address reuse. The rejected uses are the compile checks `cmake.smart_ptr_compile_checks`. Every test carries the label `tsan`.

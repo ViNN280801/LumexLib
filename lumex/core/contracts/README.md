@@ -56,7 +56,7 @@ The semantic is chosen per build by the CMake option `LUMEX_CONTRACTS_SEMANTIC` 
 
 A handler is a plain function pointer, `void (*) (contract_violation const &)`, kept in a process-wide `lumex_callback_slot` inside the compiled library; only free functions are exported (`set_violation_handler`, `get_violation_handler`, `invoke_violation_handler`, `invoke_default_violation_handler`, `LUMEX_CONTRACTS_API`), so an executable and all shared libraries it loads share one handler on every platform, Windows included. `set_violation_handler` returns the previous handler (`nullptr` selects the default one); `scoped_violation_handler` restores it on scope exit. Both are thread-safe (an atomic pointer); the handler itself must be safe to call from any thread. A handler may throw (unlike `lumex_callback_slot::invoke_or`, the library never catches it). A violation reported from inside a handler of the same thread goes to the default handler, so a faulty handler cannot recurse.
 
-The default handler writes one line to standard error (`file:line:column: function: contract violation: predicate [kind: assert, semantic: observe, detection: predicate_false]`) and returns, as [basic.contract.handler] recommends; `enforce` then aborts, `observe` goes on. It is not rate-limited.
+The default handler writes one line to standard error and returns, as [basic.contract.handler] recommends. For example, a failed assertion can produce `sample.cpp:77:5: void sample (): contract violation: p == q [kind: assert, semantic: observe, detection: predicate_false]`. With `enforce`, the program then aborts. With `observe`, execution continues. The handler does not limit the rate of messages.
 
 ## Differences from P2900
 
@@ -84,6 +84,23 @@ Boost.Assert (`BOOST_ASSERT`, `BOOST_ASSERT_MSG`, `BOOST_VERIFY`, `BOOST_DISABLE
 | `BOOST_CONTRACT_ASSERT_AUDIT` / `_AXIOM` (levels of cost) | not taken; a possible later extension |
 | `boost::source_location` constructible from `std::source_location` | `source_location` converts from `std::source_location` |
 | `BOOST_CONTRACT_NO_PRECONDITIONS` ... (a switch per kind) | one macro per assertion (`LUMEX_CONTRACT_ASSERT_IGNORE` ...) and one choice per translation unit |
+
+## Comparison with existing solutions
+
+The [index check benchmark](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/contracts/README.md) passes the same eight unsigned indices to `LUMEX_CONTRACT_ASSERT_ENFORCE` and a guard that calls `std::abort ()` for an index of 4096 or greater. Every index passes, including 0 and 4095. The run excludes diagnostics and handler execution.
+
+On Windows x64 with clang-cl 21.1.7 in Release mode, the medians over eight samples were 0.85 ns per call for Lumex and 1.02 ns for the guard. Input selection, indirect calls and checksum updates contribute to both times. These figures describe a predictable check inside this loop.
+
+Both paths count 4 bytes for the checked index. This excludes shared handler state, source information and stack usage. Compiling one function that checks and returns the index took a median of 167.60 ms with Lumex and 29.61 ms with the guard over six builds each using the same compiler and `/std:c++14 /O2 /MD`. The probe excludes linking and building the handler library.
+
+[Raw samples](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/contracts/results/samples.csv) and [median table](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/contracts/results/summary.md).
+
+![Index check and consumer compile times](../../../benchmarks/contracts/results/contracts_comparison.svg)
+
+## Strengths and weaknesses
+
+- Use `LUMEX_CONTRACT_ASSERT_ENFORCE` for invariants that must stay active under `NDEBUG`. A handler can record the predicate and source location before the program aborts. A throwing handler can propagate an exception.
+- A direct guard needs only the standard library when immediate termination is sufficient. For invalid input that callers can correct, return an error they can handle.
 
 ## Where it lives
 
