@@ -1,23 +1,27 @@
 # LumexFormat: std::format-style formatting from C++11 {#lumex_fmt}
 
-`lumex::core::fmt` (target `lumex::fmt`, header-only) builds text from a
-format string with replacement fields and the standard specification
-mini-language `[[fill]align][sign][#][0][width][.precision][L][type]`. It is
-written for LumexLib from scratch, follows `std::format` exactly where the
-standard defines the output, works from C++11 on and checks literal format
-strings at compile time from C++20 on.
+Use `lumex::core::fmt` to format values into a string, an output iterator or a stream. Link the header-only target `lumex::fmt` on Windows or POSIX. It brings in `lumex::utility`. The module supports C++11 and later. From C++20 it checks literal format strings at compile time.
+
+A replacement field accepts the format specification `[[fill]align][sign][#][0][width][.precision][L][type]`. In this example the first field pads the channel number to two digits. The second includes the hexadecimal prefix in a width of six.
 
 ```cpp
+#include <iostream>
+#include <string>
+
 #include "lumex/core/fmt/LumexFormat"
 
 namespace fmt = lumex::core::fmt;
 
-std::string const row = fmt::format ("{:<14}|{:>10.3f}|{:#06x}", name, rt, flags);
-std::string const line = fmt::format ("run {run}: {elapsed:%M:%S}",
-                                      fmt::arg ("run", 17),
-                                      fmt::arg ("elapsed", std::chrono::seconds (754)));
-std::string const list = fmt::format ("{}", std::vector<int>{ 1, 2, 3 }); // [1, 2, 3]
+int
+main ()
+{
+  std::string const line = fmt::format ("channel {:02} flags {:#06x}", 7, 42u);
+  std::cout << line << '\n';
+  return line == "channel 07 flags 0x002a" ? 0 : 1;
+}
 ```
+
+The program prints `channel 07 flags 0x002a`. For a pattern read from a file, pass `fmt::runtime (pattern)` to `fmt::try_format`. Check `success` before using `text`. On failure, `error` holds the diagnostic when available.
 
 ## Headers
 
@@ -108,39 +112,51 @@ keeps it that way):
 - Compile-fail checks (`cmake.format_compile_checks`): invalid literal
   format strings must not compile at C++20.
 
-## Benchmarks
+## Comparison with existing solutions
 
-Median time per call of the same formatting work with LumexFormat,
-`std::format`, `std::ostringstream`, `std::snprintf` and `std::to_string`
-(MSVC 19.51, x64, Release; whiskers show the minimum and maximum of 15
-repetitions of 200 000 calls). Every method prints identical text, which
-the benchmark checks before timing.
+### Benchmarks
+
+The [timing results](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/fmt/results/format_benchmark.csv) cover owned strings on Windows x64 with MSVC 19.51, C++20, Release. Each median comes from 15 repetitions of 200000 calls. The following three cases illustrate how the choice of format affects the comparison.
+
+| Operation | LumexFormat, ns/call | `std::format`, ns/call |
+| --- | ---: | ---: |
+| Decimal integer | 84.84 | 62.65 |
+| Padded hexadecimal integer | 83.03 | 116.15 |
+| Ten fields | 525.29 | 357.53 |
+
+In this series `std::format` took less time for decimal output and ten fields. LumexFormat took less time for padded hexadecimal output.
+
+The program compares the text for input indices 0 through 49 before timing. It skips that check for `std::to_string` in `double_shortest` because the C++20 function prints six fractional digits. In `append_to_buffer`, both `format_to` methods clear and reuse a string, then return a copy. The copy contributes to the measured time.
+
+The first chart shows the range from minimum to maximum. The second divides each median by the LumexFormat median for that case. A value above 1 means LumexFormat took less time.
 
 ![Time per call, log scale](../../../benchmarks/fmt/results/format_benchmark.svg)
 
 ![Time relative to LumexFormat](../../../benchmarks/fmt/results/format_benchmark_relative.svg)
 
+### Returned string capacity
+
+The untimed [capacity check](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/fmt/results/format_capacity.csv) compares every returned string for eight input indices in each of `int` and `ten_args`. It records `size ()` and `capacity ()` in bytes, including any inline capacity. The maximum capacity for each method and case applies only to those inputs and the recorded standard library. It excludes the terminator, the string object, allocator overhead and temporary storage. It cannot tell you how many allocations took place.
+
+The capacity run used clang-cl 21.1.7 and MSVC STL 202604 on Windows x64 (MSVC ABI, C++20, Release). The two methods returned identical text for each input.
+
+| Case | Text, bytes | Maximum capacity, bytes (LumexFormat) | Maximum capacity, bytes (`std::format`) |
+| --- | ---: | ---: | ---: |
+| Decimal integer | 1 to 10 | 15 | 15 |
+| Ten fields | 29 to 54 | 70 | 239 |
+
+The longest ten-field string left 16 bytes of spare capacity with LumexFormat and 185 with `std::format`. Smaller capacity leaves less unused space when you keep the result. More spare capacity lets you append more text before the string has to grow. These observations cannot explain the separate MSVC timings.
+
+### Compile time
+
+In a separate [Linux series](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/fmt/results/compile_time.csv), each compiler parsed one translation unit seven times with `-fsyntax-only -O0`. For the C++20 `use` case, GCC 13.2 took a median of 560.5 ms with LumexFormat and 438.1 ms with `std::format`. Clang 23.1 with libc++ took 617.6 and 538.7 ms respectively. The LumexFormat probe includes `LumexFormat.hpp`. Both probes exclude code generation and linking. The medians describe one translation unit. Measure a full build separately if many files include the header.
+
 ![Compile time of one translation unit](../../../benchmarks/fmt/results/format_compile_time.svg)
 
-- 2 to 6 times faster than `std::ostringstream` in every scenario it
-  takes part in.
-- Faster than MSVC's `std::format` for hexadecimal numbers and padded
-  strings; 1.2 to 1.5 times slower for decimal integers, floating point and
-  lines with many fields.
-- For integers `snprintf` is the fastest formatting call (only
-  `std::to_string` beats it, on a plain decimal `int`), without type safety
-  or compile-time checks; for `{:.3f}` of a `double` it is 1.4 times slower
-  than LumexFormat.
+See the [benchmark guide](https://github.com/ViNN280801/LumexLib/blob/release/v2.1.0.0/benchmarks/fmt/README.md) for the inputs, commands and build requirements.
 
-The last chart is the compile time of one translation unit per way of
-formatting (`-fsyntax-only -O0`, median of 7, GCC 13.2 and Clang 23.1 on
-Linux, not the MSVC of the run-time results): LumexFormat at C++20 takes 550
-(`include`) and 560 ms (`use`) with GCC and 607 and 618 ms with Clang,
-`std::format` 426 and 438 ms and 512 and 539 ms, `std::ostringstream` 258 and
-264 ms and 352 and 359 ms, `std::snprintf` 194 and 195 ms and 215 and 221 ms,
-over a stub of 192 and 193 ms and 215 and 222 ms; LumexFormat at C++11 takes
-293 and 300 ms with GCC and 405 and 412 ms with Clang.
+## Strengths and weaknesses
 
-The numbers, the method and how to regenerate the charts:
-`benchmarks/fmt/README.md` and `benchmarks/fmt/results/format_benchmark.md`
-in the repository.
+- Use LumexFormat when the same code must support C++11 and newer builds, or when a message needs named fields. With C++20 and a library providing `std::format`, the standard function can cover the positional fields in the example without a separate formatting dependency.
+- For simple decimal conversion, `std::to_string` avoids a format string. For a message with padding, prefixes and multiple fields, the pattern expresses those choices together.
+- For a fixed output limit, `format_to_n` reports the full length even if the output was cut short. Check that length before treating the result as complete. The owned-string timings do not predict the cost of writing directly into a fixed buffer.

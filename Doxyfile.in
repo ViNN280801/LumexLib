@@ -1148,6 +1148,7 @@ IMAGE_PATH             = benchmarks/fmt/results \
                          benchmarks/generators/results \
                          benchmarks/interprocess/results \
                          benchmarks/math/results \
+                         benchmarks/protocol/results \
                          benchmarks/reflection/results \
                          benchmarks/smart_ptr/results \
                          benchmarks/string/results \

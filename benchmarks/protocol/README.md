@@ -1,55 +1,78 @@
-# Protocol table compile time
+# Protocol decoding and table compile time
 
-What a protocol table of `lumex/core/protocol` costs the compiler: the table
-DSL is C++11 macros and templates, so a large table is paid for in every
-translation unit that includes it (the risk "C++11 template DSL compile time"
-of the transport and protocol design).
+This suite measures two workloads separately. The paired comparison decodes a fixed six-byte reading and compiles a function that reads its fields. The original syntax-only series measures the cost of protocol tables of different sizes.
+
+## Decoding two fields
+
+[Samples](results/samples.csv) | [Medians](results/summary.md) | [Chart](results/protocol_comparison.svg)
+
+The [program](bench_protocol.cpp) compares a [named binary layout](decode_reading.hpp) with [explicit shifts](shifts.hpp). Both decoders read a little-endian 32-bit tick count followed by a big-endian 16-bit level. The reference widens every byte before shifting. Both take the same input by reference and return their result by value. Neither requires an output buffer.
+
+Before warm-up, the program checks both fields against four known readings, including high bits in both fields and asymmetric byte patterns. It requires `truncated` for lengths zero through five and `trailing_bytes` for length seven. It then compares both fields for all four timed inputs. The [input generator](../common/bytes.hpp) takes the low byte of each successive `std::mt19937` draw starting at seed 42.
+
+Each `decode-6` sample cycles through these four valid inputs for 1000000 calls. The [timer](../common/measure.hpp) runs one warm-up pair followed by eight measured pairs in alternating order. Each call selects a buffer, decodes both fields, checks success and combines the ticks and level into one 48-bit value. The times include indirect dispatch and checksum accumulation. They exclude framing, command lookup, transport and invalid inputs.
+
+`workspace_bytes` is `sizeof` the complete returned object, including status and any padding. Lumex uses an `expected` holding a named record or `std::error_code`. The reference stores both numbers and a 16-bit status with three possible values. These sizes depend on the ABI. They exclude input buffers, temporary storage and process memory. An optimizer can keep fields in registers.
+
+The optional object-file probes compile one function that reports success or failure and writes both fields on success. The Lumex version includes the protocol umbrella through the layout header. The reference includes the shift decoder. These builds include code generation and exclude linking. The [runner](../common/run_benchmark.py) discards one warm-up pair, then times six pairs of compiler invocations, alternating the order.
+
+### Results for the six-byte reading
+
+The recorded run used Windows 10.0.19044 x64 (MSVC ABI) on a 12th Gen Intel Core i7-12700K. Both the benchmark and the compiler probes ran on one logical processor (CPU 0, affinity mask 1). The library sources came from LumexLib `ec0dff72d8`. For the paired decoder comparison, use the benchmark sources and shared scripts shipped with these results.
+
+CMake 4.2.1 and Ninja built the shared Release configuration with clang-cl 21.1.7, MSVC toolset 14.51.36231, MSVC STL 202604 and Windows SDK 10.0.28000.0. The build used the Portable profile, enforced contracts and disabled LTO.
+
+CMake requested C++11 for the executable. The compiler used its default C++14 mode with `/O2 /Zi /MD /WX /DNDEBUG`. The separate object-file probes used `/std:c++14 /O2 /MD /DNDEBUG`.
+
+| Median | Lumex | Shifts | Shifts / Lumex |
+| --- | ---: | ---: | ---: |
+| Decode, ns/call | 1.43255 | 1.2629 | 0.882 |
+| Compile, ms/build | 491.16795 | 211.58085 | 0.431 |
+
+The last column divides the Shifts median by the Lumex median before rounding. A ratio above 1 favors Lumex. Shifts took less time in both comparisons. The decode samples ranged from 1.4324 to 1.4744 ns/call for Lumex and from 1.2622 to 1.2844 for Shifts. These times describe repeated reads of just four valid messages.
+
+On this ABI the Lumex result occupied 24 bytes and the Shifts result 8 bytes. Shifts handles this fixed layout with a three-way status. Lumex exposes fields by name and returns a library error code on failure. The object sizes say nothing about allocation counts.
+
+![Median decode and compile times on separate scales](results/protocol_comparison.svg)
+
+### Reproduce the paired comparison
+
+Follow the [paired comparison instructions](../README.md#paired-comparisons) to configure a Release checkout. With clang-cl, run the following commands.
+
+```sh
+cmake --build build --parallel --config Release --target LumexProtocolBench
+python benchmarks/common/run_benchmark.py protocol --build-dir build --out-dir run/protocol --compiler clang-cl
+python benchmarks/common/plot_results.py run/protocol/samples.csv
+```
+
+The program requires C++11 or later on Windows and POSIX. It links `lumex::protocol` and needs no external reference library, JSON support, framing or transport. The probes use C++14 with cl and clang-cl and C++11 with GCC and Clang. Use the same compiler as CMake.
+
+For an [installed pair](../README.md#run-an-installed-pair), select `protocol`, build `LumexProtocolBench` and omit `--compiler`. The optional `LumexProtocolBenchmarkRun` target runs the runtime comparison only. The compiler probes and table fixtures require a checkout.
 
 ## Method
 
-`compile_time.py` compiles `compile_time.cpp` syntax-only (`/Zs` for cl.exe
-and clang-cl, `-fsyntax-only -O0` for GCC and Clang) with
-`BENCH_PROTOCOL_TABLE`:
+For the separate syntax-only table series, `compile_time.py` defines `BENCH_PROTOCOL_TABLE` for each syntax-only build of `compile_time.cpp`. This selects the table workload even when the macro value is zero. The compiler uses `/Zs` for cl and clang-cl or `-fsyntax-only -O0` for GCC and Clang.
 
-- 0: the module headers only (the baseline);
-- 1: a layout of 40 fields `u16_le_<scale<std::ratio<1, 100> > >`;
-- 2: the layout and a protocol of 100 rows (the tables of the module tests,
-  generated by the same rule into `bench_protocol_table.hpp`: one, two or no
-  fields per row, a timeout and retries every tenth row, a flag every tenth
-  row, the layout as the reply of every 25th row);
-- 3: as 2, plus the run-time entries of all 100 rows and three client
-  methods;
-- 4: the headers and a layout of 40 fields with every field kind of the
-  module (`bench_protocol_fields.hpp`: integers of every width, floating,
-  sign-magnitude, text, bits, masks, splits, enumerations, arrays, counts,
-  unions, a session union, a nested message, an optional tail);
-- 5: as 4, plus its encoder and decoder in the binary, hexadecimal
-  fixed-width and tokenized layouts;
-- 6: the largest test table of a device (`lumex/tests/core/protocol/devices/
-  device_b`, which includes the family table of device A it extends: 36 row
-  definitions in ten protocol layers, five registries, layouts with unions,
-  splits and optional tails; the protocols of these tables were intentionally altered
-  for NDA reasons);
-- 7: as 6, plus the run-time index of six of these layers with their
-  registries (those of device B but the aligned variant of the family table,
-  which is only checked for its alignment, and the family table;
-  `index::build_index`: entries, field descriptors and the describe functions
-  of every row).
+| Variant | Contents |
+| ---: | --- |
+| 0 | Module headers |
+| 1 | Headers and 40 scaled 16-bit fields |
+| 2 | Variant 1 and a 100-row command table |
+| 3 | Variant 2 with runtime entries for all rows and three client methods |
+| 4 | Headers and a 40-field layout with mixed field types, including arrays, counts, unions and an optional tail |
+| 5 | Variant 4 with encoding and decoding in binary, fixed-width text and tokenized text layouts |
+| 6 | A synthetic device table with 36 row definitions in ten protocol layers and five registries |
+| 7 | Variant 6 with runtime indexes for six layers and their registries |
 
-Each variant is compiled `--repeats` times at C++11 (C++14 for the cl
-drivers, their lowest) and C++20; the median and the minimum are kept in
-`results/compile_time.csv`. The cost of a table is its row minus row 0.
+For the recorded series the script took five samples per variant and saved the median and minimum in [compile_time.csv](results/compile_time.csv). The CSV standard field `11` selects C++11 for GCC and Clang and C++14 for cl and clang-cl. The second pass uses C++20. To repeat the Windows series without replacing the recorded file, run from the root of a checkout.
 
-```text
-python compile_time.py --compiler "cl=cl" --compiler "clang-cl=clang-cl" --repeats 5
+```sh
+python benchmarks/protocol/compile_time.py --compiler "cl=cl" --compiler "clang-cl=clang-cl" --repeats 5 --out-dir run/tables
 ```
 
 ## Results
 
-Windows 10, MSVC 19.51 (Visual Studio 18) and clang-cl 21.1.7, median of 5,
-milliseconds (26.10.2026, with the registries, the index and the exports;
-the machine was slower than at the earlier runs: the headers alone took 300
-and 315 ms at C++14 on 23.10.2026):
+The table gives the total median wall time per variant in milliseconds on Windows 10 with MSVC 19.51 and clang-cl 21.1.7 on 26 October 2026. Subtract the headers column to estimate the additional cost of each workload.
 
 | Toolchain | Standard | Headers | + 40-field layout | + 100 rows | + entries, methods | 40 fields of every kind | + encode and decode, 3 layouts | device table | + its index |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -58,21 +81,4 @@ and 315 ms at C++14 on 23.10.2026):
 | clang-cl | C++14 | 412 | 414 | 460 | 493 | 423 | 501 | 485 | 723 |
 | clang-cl | C++20 | 646 | 653 | 706 | 735 | 666 | 737 | 727 | 980 |
 
-The largest device table costs 237 ms (cl.exe) and 73 ms (clang-cl) over the
-headers at C++14, much more than its 36 rows at the rate of the 100-row table
-(about 50 and 17 ms): its layouts (unions, splits, tails), registries and
-layers make the rest; indexing six of its layers (every row gets its field descriptors and
-describe functions) costs another 579 and 238 ms, the price a translation
-unit pays once when it builds the index of a protocol. Measured on 23.10.2026,
-before the registries and the index: the headers cost about 20 ms more on cl.exe than with the DSL core alone
-(282 and 541 ms; clang-cl unchanged, 319 and 491 ms). A 100-row table costs
-about 131 ms (cl.exe) and 46 ms (clang-cl) over the headers, against 50 and 35
-ms before: about half of the increase is the check of every row identifier
-against the C++ keywords, the macros of the translation unit and the 3456
-names of the platform list (constant evaluation), the rest the checks of the
-field and reply groups. A layout of 40 fields of every kind costs 43 ms
-(cl.exe) and 17 ms (clang-cl), its encoder and decoder in three layouts
-another 151 and 72 ms. A table that only describes commands pays for what it
-includes: `dsl/LumexProtocolDefine.hpp` alone takes 230 ms (cl.exe, C++14)
-and 270 ms (clang-cl), the framing codec header on top of it 70 and 47 ms
-(the reason the module no longer requires framing).
+In C++14, the 40-field layout and 100-row table together added 141 ms with cl and 48 ms with clang-cl over the headers. The device table added 237 ms and 73 ms respectively. Building its indexes added a further 579 ms and 238 ms. The syntax-only series cannot establish the cost of generating object code or decoding a message at runtime.

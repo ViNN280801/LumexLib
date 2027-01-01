@@ -2,9 +2,13 @@
 
 Each module's README describes its workloads, reference implementations and recorded results. Paired comparisons share the measurement and plotting code in `common/`. Other suites keep their scripts in the module directory.
 
+For formatting, run `LumexFmtBenchmark --capacity format_capacity.csv` in a writable directory with a fresh output filename. This untimed check compares the sizes and capacities of strings returned by LumexFormat and `std::format`. It requires a C++20 standard library with `std::format`. The `fmt` suite keeps these measurements in `results/format_capacity.csv`, separate from its timing results.
+
 ## Paired comparisons
 
-The build, installer and Python scripts read the same list in `common/modules.txt`. It covers Base64, contracts, CRC, environment, exceptions, filesystem, framing, generators, interprocess, math, reflection, smart pointers, string, temporary, time, Unicode, units and utility. Each comparison requires its Core module. An installation includes only the selected module directories and includes `common/` when at least one paired suite is selected.
+The build, installer and Python scripts read the same list in `common/modules.txt`. It covers Base64, contracts, CRC, environment, exceptions, filesystem, framing, generators, interprocess, math, protocol, reflection, smart pointers, string, temporary, time, Unicode, units and utility. Each comparison requires its Core module. An installation includes only the selected module directories and includes `common/` when at least one paired suite is selected.
+
+`LumexProtocolBench` decodes a six-byte record using a binary layout and explicit byte shifts in separate runs. The summary reports the time per decode and the size of each result including error status and padding. The `protocol` suite keeps its table compilation measurements in `results/compile_time.csv`, separate from the decoder samples.
 
 ### Run from a checkout
 
@@ -36,7 +40,7 @@ python benchmarks/common/run_benchmark.py base64 --build-dir build --out-dir run
 python benchmarks/common/plot_results.py run/samples.csv
 ```
 
-### Windows build for the other 15 comparisons
+### Windows build for 15 Core comparisons
 
 The build covered contracts, environment, exceptions, filesystem, framing, generators, interprocess, math, reflection, smart pointers, string, temporary, time, units and utility. It used LumexLib at `f509a52b9c` with the comparison sources and shared scripts shipped alongside these guides. To reproduce a case, use the checkout containing its samples. The earlier Base64, CRC and Unicode results used a different compiler version and source revision.
 
@@ -107,19 +111,19 @@ What a consumer brings, and what the benchmarks leave out when it is missing:
 - Boost headers (`-DLUMEX_BENCH_BOOST_INCLUDE_DIR=<dir>` or `find_package
   (Boost)`): the comparison with the Boost class of the module. The variants
   that need it are skipped, with a message, without it.
-- A compiler with C++20 or C++23: the variants of those standards are skipped,
-  with a message, on a compiler that lacks them (GCC 8.3 has no C++23).
+- The `fmt` benchmark requires C++20. Other suites can skip individual C++20
+  or C++23 variants when the compiler lacks support.
 - `hazard_pointer`: `-DLUMEX_HAZARD_POINTER_BENCH_LIBCDS_DIR` and
   `-DLUMEX_HAZARD_POINTER_BENCH_LLVM_DIR` add the series of two other
   implementations. The C++20 comparison with Folly builds separately from the
   two source checkouts. When this module is present, see
   `hazard_pointer/folly/README.md`.
 
-The compile time scripts (`compile_time.cpp`, `compile_time.py`) compile with
-`-I<checkout>` and, for the protocol, read the tests of the checkout, so they
-are not installed; `run_benchmark.py --compile-time` needs a checkout of the
-sources, and `protocol` (which has no program, only that script) is installed as
-its README and its recorded results.
+The installed `fmt` and `protocol` suites include the recorded compile times.
+To collect new compile measurements, use a checkout. It contains the
+`compile_time.cpp` probes, `compile_time.py` scripts and protocol table
+headers. Omit `--compiler` from installed paired runs and `--compile-time`
+from suites that offer that option.
 
 On Windows the programs load the shared libraries of the package: put its `bin`
 directory on `PATH` when running them.
