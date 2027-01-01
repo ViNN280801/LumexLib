@@ -1,0 +1,45 @@
+module,system,compiler,case,input_bytes,iterations,implementation,workspace_bytes,sample,elapsed_ns,token
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,1,1436100,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,1,2561700,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,2,1911100,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,2,2889100,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,3,1999300,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,3,2626400,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,4,2528700,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,4,2883400,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,5,2718000,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,5,2376300,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,6,1900300,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,6,2905800,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,7,1888500,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,7,2537500,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,SLIP loop,130,8,1927500,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-64,64,32768,Lumex,130,8,1701800,18223054830856025072
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,1,1527300,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,1,1502500,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,2,1498700,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,2,1726400,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,3,1449600,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,3,1460500,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,4,1439600,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,4,1591500,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,5,1422100,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,5,1447400,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,6,1451800,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,6,1517800,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,7,1422200,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,7,1482200,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,SLIP loop,131074,8,1513000,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,slip-65536,65536,32,Lumex,131074,8,1421000,10359079774618535759
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,Lumex,,1,398587900,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,SLIP loop,,1,225900100,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,SLIP loop,,2,230182800,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,Lumex,,2,396589800,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,Lumex,,3,400496000,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,SLIP loop,,3,229459400,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,SLIP loop,,4,226230100,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,Lumex,,4,396235600,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,Lumex,,5,401439500,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,SLIP loop,,5,225918100,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,SLIP loop,,6,224014700,
+framing,Windows 10.0.19044 AMD64,Clang 21.1.7 Release,compile_time,,1,Lumex,,6,426569200,
