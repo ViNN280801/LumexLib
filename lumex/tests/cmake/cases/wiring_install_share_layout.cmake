@@ -45,9 +45,18 @@ _require_text("cmake/LumexInstallSources.cmake" "lumex/examples/cmake")
 # The udev rules are installed by the transport into share/LumexLib/udev, where
 # the permission hint names them: not twice.
 _require_text("cmake/LumexInstallSources.cmake" "PATTERN \"udev\" EXCLUDE")
-# What a consumer cannot run from an installed package stays out: the compile
-# time scripts compile with -I<checkout> (and the protocol one reads the tests).
+# The installed protocol decoder uses the shared runner. Its compile probes
+# and table headers depend on the checkout.
+file(STRINGS "${LUMEX_SOURCE_DIR}/benchmarks/common/modules.txt" _protocol REGEX "^protocol$")
+if(NOT _protocol STREQUAL "protocol")
+    message(FATAL_ERROR "Expected one protocol entry in benchmarks/common/modules.txt")
+endif()
+_require_text("benchmarks/protocol/CMakeLists.txt" "lumex_comparison(protocol Protocol)")
 _require_text("cmake/LumexInstallSources.cmake" "PATTERN \"compile_time.*\" EXCLUDE")
+foreach(_header bench_protocol_fields.hpp bench_protocol_table.hpp)
+    _require_text("cmake/LumexInstallSources.cmake" "PATTERN \"${_header}\" EXCLUDE")
+endforeach()
+_require_text("cmake/LumexInstallSources.cmake" "/results/compile_time.csv")
 
 # The release scripts build the documentation into the package (or are told not to).
 _require_text("create_release.sh" "--no-docs")

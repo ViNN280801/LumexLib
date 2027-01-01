@@ -126,12 +126,8 @@ endfunction()
 
 # lumex_install_benchmark_sources()
 #
-# Under LUMEX_INSTALL_BENCHMARKS: benchmarks/<dir> to share/benchmarks/<dir>
-# for the modules that are built: the sources, the CMakeLists.txt, the README,
-# the plotting and run scripts and the recorded results. compile_time.cpp and
-# compile_time.py compile with -I<checkout> and read the tests of the
-# checkout, so they stay there; a directory that has nothing else (protocol)
-# is installed as its README and its results.
+# LUMEX_INSTALL_BENCHMARKS installs each enabled suite under share/benchmarks.
+# Compile probes and the protocol tables they use require a checkout.
 function(lumex_install_benchmark_sources)
     set(_root "${LumexLib_SOURCE_DIR}/benchmarks")
     lumex_installable_source_dirs(_dirs "${_root}")
@@ -148,11 +144,19 @@ function(lumex_install_benchmark_sources)
                 DIRECTORY "${_root}/${_name}/"
                 DESTINATION "${CMAKE_INSTALL_DATADIR}/benchmarks/${_name}"
                 PATTERN "compile_time.*" EXCLUDE
+                PATTERN "bench_protocol_fields.hpp" EXCLUDE
+                PATTERN "bench_protocol_table.hpp" EXCLUDE
                 PATTERN "__pycache__" EXCLUDE
             )
+            # Both guides link to compile measurements stored alongside the runtime results.
+            if(_name STREQUAL "fmt" OR _name STREQUAL "protocol")
+                install(
+                    FILES "${_root}/${_name}/results/compile_time.csv"
+                    DESTINATION "${CMAKE_INSTALL_DATADIR}/benchmarks/${_name}/results"
+                )
+            endif()
         else()
-            # A directory with no program (the compile time of the protocol
-            # tables): what it recorded, and how.
+            # A suite without a standalone project ships its guide and recorded results.
             install(
                 FILES "${_root}/${_name}/README.md"
                 DESTINATION "${CMAKE_INSTALL_DATADIR}/benchmarks/${_name}"

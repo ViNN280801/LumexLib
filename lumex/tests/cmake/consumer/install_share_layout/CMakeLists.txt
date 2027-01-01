@@ -135,12 +135,12 @@ elseif(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
     set(_example_build_dirs protocol settings xml interprocess units)
     # The expected benchmark needs GCC or Clang (asm statements as optimizer
     # barriers) and has no targets on cl.exe: it is built there too, to prove
-    # that the installed copy configures and builds as empty, and the span
-    # benchmark, which has an MSVC branch, is the one that compiles.
+    # that the installed copy configures and builds as empty. The span
+    # benchmark has an MSVC branch. The protocol decoder builds on both.
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-        set(_benchmark_build_dirs span expected)
+        set(_benchmark_build_dirs span expected protocol)
     else()
-        set(_benchmark_build_dirs expected)
+        set(_benchmark_build_dirs expected protocol)
     endif()
 else()
     message(FATAL_ERROR "unknown profile '${LUMEX_INSTALL_CASE_PROFILE}'")
@@ -294,12 +294,21 @@ if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
         "the number parser")
     _lumex_require_path("${_lumex_prefix}/include/lumex/core/string/parse/LumexNumberDiagnostics.hpp"
         "the number diagnostics")
-    # The protocol benchmark has recorded data but no standalone project.
-    set(_protocol_bench "${_lumex_prefix}/share/benchmarks/protocol")
-    _lumex_require_path("${_protocol_bench}/README.md" "the protocol benchmark guide")
-    _lumex_require_path("${_protocol_bench}/results/compile_time.csv" "the protocol measurements")
-    foreach(_file compile_time.py compile_time.cpp)
-        _lumex_require_no_path("${_protocol_bench}/${_file}" "the checkout-only benchmark")
+    set(_bench "${_lumex_prefix}/share/benchmarks")
+    foreach(_file common/modules.txt common/run_benchmark.py common/plot_results.py
+            fmt/bench_format.cpp fmt/plot_results.py fmt/results/format_capacity.csv
+            protocol/results/samples.csv protocol/results/summary.md
+            protocol/results/protocol_comparison.svg)
+        _lumex_require_path("${_bench}/${_file}" "the installed comparisons")
+    endforeach()
+    foreach(_module fmt protocol)
+        _lumex_require_path("${_bench}/${_module}/results/compile_time.csv" "the recorded compile times")
+        foreach(_file compile_time.py compile_time.cpp)
+            _lumex_require_no_path("${_bench}/${_module}/${_file}" "the checkout-only compile probe")
+        endforeach()
+    endforeach()
+    foreach(_file bench_protocol_fields.hpp bench_protocol_table.hpp)
+        _lumex_require_no_path("${_bench}/protocol/${_file}" "the checkout-only protocol tables")
     endforeach()
     # The protocol examples carry their helper headers, and the udev rules stay
     # where the permission hint of the transport names them.
@@ -315,6 +324,10 @@ if(LUMEX_INSTALL_CASE_PROFILE STREQUAL "all_modules")
     _lumex_require_path("${_lumex_prefix}/share/LumexLib/udev" "the udev rules")
     _lumex_require_no_path("${_lumex_prefix}/share/examples/transport/udev"
         "a second copy of the udev rules")
+else()
+    foreach(_module fmt protocol)
+        _lumex_require_no_path("${_lumex_prefix}/share/benchmarks/${_module}" "a disabled benchmark")
+    endforeach()
 endif()
 
 # The measured Relacy results can ship with benchmarks. The test dependencies
