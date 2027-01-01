@@ -219,6 +219,17 @@ TEST (CrcCatalogStringView, GivenEmptyOrUnfound_WhenCatalogCrc_ThenZero)
   EXPECT_EQ (compute_crc_catalog (count, std::string (kCheckMessage)), 0U);
 }
 
+TEST (CrcCatalogStringView, CustomReflectionIncludesEmbeddedZeros)
+{
+  crc_params_t params{};
+  params.widthBits = 8;
+  params.poly = 0x07;
+  params.refIn = true;
+  text_view_t const text ("\x80\0\x80", 3);
+
+  EXPECT_EQ (compute_crc_with_rev_eng_params (params, text), 0x6CU);
+}
+
 TEST (CrcCatalogStringView, GivenRevEngParams_WhenStringForms_ThenCheckValue)
 {
   crc_params_t const maxim = params_of<crc8_maxim_dow_spec_t> ();
@@ -294,6 +305,21 @@ TEST (
   static_assert (!std::is_convertible<std::vector<std::uint8_t> const &,
                                       text_view_t>::value,
                  "bytes are not text");
+}
+
+TEST (CrcCatalog, CustomReflectionAppendKeepsLowByteFirst)
+{
+  crc_params_t params{};
+  params.widthBits = 16;
+  params.poly = 0x1021;
+  params.init = 2;
+  params.refIn = true;
+  params.xorOut = 0xABCD;
+  std::vector<std::uint8_t> frame = { 0x80U };
+  std::vector<std::uint8_t> const expected = { 0x80U, 0xECU, 0xB9U };
+
+  append_crc_least_significant_byte_first (params, frame);
+  EXPECT_EQ (frame, expected);
 }
 
 TEST (CrcCatalog, AppendCrcLeastSignificantByteFirst_AppendsTheCheckBytes)

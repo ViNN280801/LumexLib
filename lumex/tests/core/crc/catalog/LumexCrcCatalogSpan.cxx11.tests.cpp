@@ -101,6 +101,20 @@ TEST (LumexCrcCatalogSpanTest,
     }
 }
 
+TEST (LumexCrcCatalogSpanTest, CustomReflectionUsesFiveBits)
+{
+  crc_params_t params{};
+  params.widthBits = 5;
+  params.poly = 0x09;
+  params.init = 2;
+  params.refIn = true;
+  params.xorOut = 1;
+  std::uint8_t const data[] = { 0x80U };
+  span<std::uint8_t const> const view (data);
+
+  EXPECT_EQ (compute_crc_with_rev_eng_params (params, view), 0x15U);
+}
+
 TEST (LumexCrcCatalogSpanTest, GivenRevEngParams_WhenSpan_ThenCheckValue)
 {
   crc_params_t const params = crc32_iso_hdlc ();

@@ -20,6 +20,8 @@
 #include <gtest/gtest.h>
 
 #include "lumex/core/crc/LumexCrc"
+#include "lumex/core/span/LumexSpan"
+#include "lumex/core/utility/macros/LumexConstantMacros.hpp"
 #include "lumex/core/utility/macros/LumexKeywords.hpp"
 
 #include "lumex/tests/core/crc/parametric/LumexCrcTestHelpers.hpp"
@@ -149,6 +151,76 @@ TYPED_TEST (CrcParametricTest, ManualCases)
                  ref);
 #endif
     }
+}
+
+namespace
+{
+template <int Width, std::uint64_t Poly, std::uint64_t Init,
+          std::uint64_t XorOut, bool RefIn, bool RefOut>
+struct custom_spec_t
+{
+  using ValueType = std::uint64_t;
+  LUMEX_CONST_NUM int kWidth = Width;
+  LUMEX_CONST_NUM std::uint64_t kPoly = Poly;
+  LUMEX_CONST_NUM std::uint64_t kInit = Init;
+  LUMEX_CONST_NUM std::uint64_t kXorOut = XorOut;
+  LUMEX_CONST_NUM bool kRefIn = RefIn;
+  LUMEX_CONST_NUM bool kRefOut = RefOut;
+};
+
+template <typename Spec>
+void
+expect_custom_crc (std::uint64_t expected)
+{
+  using engine = crc_parametric<Spec>;
+  using lumex::core::span::view::span;
+  std::uint8_t const data = 0x80U;
+  std::vector<std::uint8_t> const bytes = { 0x80U, 0x00U, 0x35U };
+  auto const reference = LumexCrcTestHelpers::reference_crc<Spec> (bytes);
+
+  SCOPED_TRACE (::testing::Message ()
+                << "width " << static_cast<int> (Spec::kWidth) << " refIn "
+                << static_cast<bool> (Spec::kRefIn) << " refOut "
+                << static_cast<bool> (Spec::kRefOut));
+  EXPECT_EQ (engine::calculate (&data, 1), expected);
+  EXPECT_EQ (engine::calculate (bytes), reference);
+  EXPECT_EQ (engine::calculate (span<std::uint8_t const> (bytes)), reference);
+  EXPECT_EQ (engine::calculate (nullptr, 1), 0U);
+  EXPECT_EQ (engine::calculate (&data, 0), 0U);
+}
+
+template <int Width, std::uint64_t Poly, std::uint64_t Init,
+          std::uint64_t XorOut>
+void
+expect_custom_matrix (std::uint64_t direct, std::uint64_t output_only,
+                      std::uint64_t input_only, std::uint64_t both)
+{
+  expect_custom_crc<custom_spec_t<Width, Poly, Init, XorOut, false, false>> (
+      direct);
+  expect_custom_crc<custom_spec_t<Width, Poly, Init, XorOut, false, true>> (
+      output_only);
+  expect_custom_crc<custom_spec_t<Width, Poly, Init, XorOut, true, false>> (
+      input_only);
+  expect_custom_crc<custom_spec_t<Width, Poly, Init, XorOut, true, true>> (
+      both);
+}
+} // namespace
+
+TEST (CrcParametricCustom, CustomReflectionNarrow)
+{
+  expect_custom_crc<custom_spec_t<1, 1, 0, 0, true, false>> (1U);
+  expect_custom_matrix<5, 0x09, 0, 3> (0x1D, 0x0C, 0x0A, 0x11);
+  expect_custom_crc<custom_spec_t<5, 0x09, 2, 1, true, false>> (0x15);
+}
+
+TEST (CrcParametricCustom, CustomReflectionTable)
+{
+  expect_custom_matrix<8, 0x07, 0, 0> (0x89, 0x91, 0x07, 0xE0);
+  expect_custom_matrix<8, 0x07, 2, 0x12> (0x95, 0xF3, 0x1B, 0x82);
+  expect_custom_matrix<16, 0x1021, 2, 0xABCD> (0x3845, 0xBA04, 0xB9EC, 0x2F85);
+  using wide_spec_t
+      = custom_spec_t<64, 0x42F0E1EBA9EA3693ULL, 0, 0, true, false>;
+  expect_custom_crc<wide_spec_t> (0x42F0E1EBA9EA3693ULL);
 }
 
 #if defined(__clang__)

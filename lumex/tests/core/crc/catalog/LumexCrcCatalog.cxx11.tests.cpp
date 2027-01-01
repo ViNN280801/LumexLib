@@ -477,6 +477,73 @@ TEST (CrcCatalog, RevEngParamsMatchParametricForMaximDow)
                      data, kRevEngCheckSize)));
 }
 
+TEST (CrcCatalog, CustomReflectionMatrix)
+{
+  struct reflection_case_t
+  {
+    int width;
+    std::uint64_t poly;
+    std::uint64_t init;
+    std::uint64_t xor_out;
+    std::uint64_t direct;
+    std::uint64_t output_only;
+    std::uint64_t input_only;
+    std::uint64_t both;
+  };
+
+  // With reflected input, the last bit of 0x80 is the only set bit.
+  // From zero, the normal register then holds the polynomial itself.
+  byte const data = 0x80U;
+  reflection_case_t const cases[] = {
+    { 5, 0x09, 0, 3, 0x1D, 0x0C, 0x0A, 0x11 },
+    { 8, 0x07, 0, 0, 0x89, 0x91, 0x07, 0xE0 },
+    { 8, 0x07, 2, 0x12, 0x95, 0xF3, 0x1B, 0x82 },
+    { 16, 0x1021, 2, 0xABCD, 0x3845, 0xBA04, 0xB9EC, 0x2F85 },
+  };
+
+  for (auto const &row : cases)
+    {
+      SCOPED_TRACE (::testing::Message ()
+                    << "width " << row.width << " init " << row.init);
+      crc_params_t params{};
+      params.widthBits = row.width;
+      params.poly = row.poly;
+      params.init = row.init;
+      params.xorOut = row.xor_out;
+
+      EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 1),
+                 row.direct);
+      params.refOut = true;
+      EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 1),
+                 row.output_only);
+      params.refIn = true;
+      params.refOut = false;
+      EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 1),
+                 row.input_only);
+      params.refOut = true;
+      EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 1), row.both);
+    }
+}
+
+TEST (CrcCatalog, CustomReflectionWidthLimits)
+{
+  byte const data = 0x80U;
+  crc_params_t params{};
+  params.refIn = true;
+  params.widthBits = 1;
+  params.poly = 1;
+  EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 1), 1U);
+
+  params.widthBits = 64;
+  params.poly = 0x42F0E1EBA9EA3693ULL;
+  EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 1),
+             0x42F0E1EBA9EA3693ULL);
+
+  params.xorOut = 1;
+  EXPECT_EQ (compute_crc_with_rev_eng_params (params, nullptr, 1), 0U);
+  EXPECT_EQ (compute_crc_with_rev_eng_params (params, &data, 0), 0U);
+}
+
 TEST (CrcCatalog, RevEngParamsRejectInvalidWidth)
 {
   crc_params_t params = params_from_maxim_dow ();
@@ -538,6 +605,20 @@ TEST_F (CrcTransportTest, CustomModeUsesRevEngParams)
   byte const *data = reinterpret_cast<byte const *> (kRevEngCheckMessage);
   EXPECT_EQ (compute_transport_checksum (data, kRevEngCheckSize),
              crc8_maxim_dow_spec_t::kCatalogCheck);
+}
+
+TEST_F (CrcTransportTest, CustomReflectionUsesNormalOutput)
+{
+  crc_params_t params{};
+  params.widthBits = 8;
+  params.poly = 0x07;
+  params.init = 2;
+  params.refIn = true;
+  params.xorOut = 0x12;
+  byte const data = 0x80U;
+
+  ASSERT_TRUE (set_transport_crc_rev_eng_params (params));
+  EXPECT_EQ (compute_transport_checksum (&data, 1), 0x1BU);
 }
 
 TEST_F (CrcTransportTest, CatalogIndexRejectsNon8BitWidth)
