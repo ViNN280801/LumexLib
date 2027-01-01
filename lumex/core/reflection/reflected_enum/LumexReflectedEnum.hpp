@@ -262,42 +262,81 @@ last_of (T, Next next, Rest... rest) LUMEX_NOEXCEPT
 // a class before C++17.
 #define LUMEX_PP_ENUM_CONSTANT static LUMEX_INLINE_VARIABLE constexpr
 
+// Clang warns at the caller when it uses a declaration marked with the GNU
+// unused attribute. Before C++17, allow unused companions at their declarations
+// so callers can use any subset of them.
+#if defined(__clang__) && __cplusplus < 201703L
+#if __has_warning("-Wunused-const-variable") && __has_warning("-Wunused-function") && __has_warning("-Wunused-member-function")
+#define LUMEX_PP_ENUM_COMPANIONS_BEGIN                                  \
+  _Pragma ("clang diagnostic push")                                     \
+  _Pragma ("clang diagnostic ignored \"-Wunused-const-variable\"")      \
+  _Pragma ("clang diagnostic ignored \"-Wunused-function\"")            \
+  _Pragma ("clang diagnostic ignored \"-Wunused-member-function\"")
+#define LUMEX_PP_ENUM_COMPANIONS_END _Pragma ("clang diagnostic pop")
+#define LUMEX_PP_ENUM_MAYBE_UNUSED
+#endif
+#endif
+#ifndef LUMEX_PP_ENUM_COMPANIONS_BEGIN
+#define LUMEX_PP_ENUM_COMPANIONS_BEGIN
+#define LUMEX_PP_ENUM_COMPANIONS_END
+#define LUMEX_PP_ENUM_MAYBE_UNUSED LUMEX_ATTRIBUTE_MAYBE_UNUSED
+#endif
+
+// A fixed underlying type can represent values outside the enumerator list.
+#if defined(__clang__)
+#if __has_warning("-Wcovered-switch-default")
+#define LUMEX_PP_ENUM_DEFAULT                                          \
+  _Pragma ("clang diagnostic push")                                    \
+  _Pragma ("clang diagnostic ignored \"-Wcovered-switch-default\"")     \
+  default:                                                             \
+  _Pragma ("clang diagnostic pop")
+#endif
+#endif
+#ifndef LUMEX_PP_ENUM_DEFAULT
+#define LUMEX_PP_ENUM_DEFAULT default:
+#endif
+
 #define LUMEX_PP_DEFINE_REFLECTED_ENUM_DECL(EnumName, UnderlyingType, ...)                          \
   enum class EnumName : UnderlyingType                                                              \
   {                                                                                                  \
     LUMEX_PP_FOR_EACH(LUMEX_PP_ENUM_BODY, __VA_ARGS__)                                              \
   };                                                                                                 \
                                                                                                       \
-  LUMEX_ATTRIBUTE_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT std::array<EnumName, LUMEX_PP_ARG_COUNT(__VA_ARGS__)>            \
+  LUMEX_PP_ENUM_COMPANIONS_BEGIN                                                                     \
+  LUMEX_PP_ENUM_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT std::array<EnumName, LUMEX_PP_ARG_COUNT(__VA_ARGS__)>            \
     LUMEX_PP_CAT(EnumName, Values){                                                                  \
       LUMEX_PP_FOR_EACH_ARG(LUMEX_PP_ENUM_VALUE, EnumName, __VA_ARGS__)                              \
     };                                                                                               \
-  LUMEX_ATTRIBUTE_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT EnumName LUMEX_PP_CAT(EnumName, First) =                         \
+  LUMEX_PP_ENUM_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT EnumName LUMEX_PP_CAT(EnumName, First) =                         \
     ::lumex::core::reflection::reflected_enum::detail::first_of(                                     \
       LUMEX_PP_FOR_EACH_ARG(LUMEX_PP_ENUM_VALUE, EnumName, __VA_ARGS__));                            \
-  LUMEX_ATTRIBUTE_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT std::size_t LUMEX_PP_CAT(EnumName, Size) =                       \
+  LUMEX_PP_ENUM_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT std::size_t LUMEX_PP_CAT(EnumName, Size) =                       \
     LUMEX_PP_CAT(EnumName, Values).size();                                                           \
-  LUMEX_ATTRIBUTE_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT EnumName LUMEX_PP_CAT(EnumName, Last) =                          \
+  LUMEX_PP_ENUM_MAYBE_UNUSED LUMEX_PP_ENUM_CONSTANT EnumName LUMEX_PP_CAT(EnumName, Last) =                          \
     ::lumex::core::reflection::reflected_enum::detail::last_of(                                      \
       LUMEX_PP_FOR_EACH_ARG(LUMEX_PP_ENUM_VALUE, EnumName, __VA_ARGS__));                            \
-  LUMEX_ATTRIBUTE_MAYBE_UNUSED static LUMEX_CONSTEXPR std::array<EnumName, LUMEX_PP_ARG_COUNT(__VA_ARGS__)>            \
+  LUMEX_PP_ENUM_MAYBE_UNUSED static LUMEX_CONSTEXPR std::array<EnumName, LUMEX_PP_ARG_COUNT(__VA_ARGS__)>            \
     lumex_enum_values(EnumName) LUMEX_NOEXCEPT                                                       \
   {                                                                                                  \
     return { { LUMEX_PP_FOR_EACH_ARG(LUMEX_PP_ENUM_VALUE, EnumName, __VA_ARGS__) } };                \
-  }
+  }                                                                                                \
+  LUMEX_PP_ENUM_COMPANIONS_END
 
 #define LUMEX_PP_ENUM_TO_STRING_CASE(enumerator, str) \
   case LumexToStringEnum_::enumerator:                \
     return str;
 
 #define LUMEX_PP_DEFINE_TO_STRING_FN(EnumName, SwitchBody)                                       \
-  LUMEX_ATTRIBUTE_NODISCARD ("return value must be used") LUMEX_ATTRIBUTE_MAYBE_UNUSED static LUMEX_CONSTEXPR_CXX14 char const * to_string(EnumName value) LUMEX_NOEXCEPT  \
+  LUMEX_PP_ENUM_COMPANIONS_BEGIN                                                                 \
+  LUMEX_ATTRIBUTE_NODISCARD ("return value must be used") LUMEX_PP_ENUM_MAYBE_UNUSED               \
+  static LUMEX_CONSTEXPR_CXX14 char const * to_string(EnumName value) LUMEX_NOEXCEPT              \
+  LUMEX_PP_ENUM_COMPANIONS_END                                                                   \
   {                                                                                               \
     using LumexToStringEnum_ = EnumName;                                                         \
     switch(value)                                                                                \
     {                                                                                             \
       SwitchBody                                                                                 \
-    default:                                                                                     \
+    LUMEX_PP_ENUM_DEFAULT                                                                        \
       return "<Unknown>";                                                                        \
     }                                                                                             \
   }
@@ -321,11 +360,26 @@ last_of (T, Next next, Rest... rest) LUMEX_NOEXCEPT
 // inline variables and the macro expands to nothing. Namespace-scope enums
 // never need it: there the companions have internal linkage.
 #if __cplusplus < 201703L
+#if defined(__clang__)
+#if __has_warning("-Wdeprecated-redundant-constexpr-static-def")
+#define LUMEX_PP_ENUM_STORAGE_BEGIN                                                  \
+  _Pragma ("clang diagnostic push")                                                 \
+  _Pragma ("clang diagnostic ignored \"-Wdeprecated-redundant-constexpr-static-def\"")
+#define LUMEX_PP_ENUM_STORAGE_END _Pragma ("clang diagnostic pop")
+#endif
+#endif
+#ifndef LUMEX_PP_ENUM_STORAGE_BEGIN
+#define LUMEX_PP_ENUM_STORAGE_BEGIN
+#define LUMEX_PP_ENUM_STORAGE_END
+#endif
+
 #define LUMEX_DEFINE_REFLECTED_ENUM_STORAGE(Owner, EnumName)                                  \
+  LUMEX_PP_ENUM_STORAGE_BEGIN                                                                       \
   constexpr decltype(Owner::LUMEX_PP_CAT(EnumName, Values)) Owner::LUMEX_PP_CAT(EnumName, Values); \
   constexpr decltype(Owner::LUMEX_PP_CAT(EnumName, First)) Owner::LUMEX_PP_CAT(EnumName, First);   \
   constexpr decltype(Owner::LUMEX_PP_CAT(EnumName, Size)) Owner::LUMEX_PP_CAT(EnumName, Size);     \
-  constexpr decltype(Owner::LUMEX_PP_CAT(EnumName, Last)) Owner::LUMEX_PP_CAT(EnumName, Last);
+  constexpr decltype(Owner::LUMEX_PP_CAT(EnumName, Last)) Owner::LUMEX_PP_CAT(EnumName, Last);       \
+  LUMEX_PP_ENUM_STORAGE_END
 #else
 #define LUMEX_DEFINE_REFLECTED_ENUM_STORAGE(Owner, EnumName)
 #endif
