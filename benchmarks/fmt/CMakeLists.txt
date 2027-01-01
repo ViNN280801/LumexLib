@@ -38,7 +38,7 @@ set_target_properties(LumexFmtBenchmark PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 if(MSVC)
-    target_compile_options(LumexFmtBenchmark PRIVATE /utf-8)
+    target_compile_options(LumexFmtBenchmark PRIVATE /utf-8 /Zc:__cplusplus)
 endif()
 
 # `LumexFmtBenchmarkRun` rebuilds the CSV and the charts in the source tree.

@@ -1,26 +1,29 @@
 // bench_format.cpp
 // Throughput of LumexFormat against std::format, std::ostringstream,
-// std::snprintf and std::to_string on the same scenarios. Every method
-// produces the same text for a scenario (checked before timing), so the
-// numbers compare equal work.
+// std::snprintf and std::to_string on the same scenarios.
 //
 // Usage: LumexFmtBenchmark [output.csv] [--quick]
 // Writes one CSV row per (scenario, method): median / min / max ns per call
 // over the repetitions. `plot_results.py` turns the CSV into SVG charts and
-// a Markdown table.
+// a Markdown table. LumexFmtBenchmark --capacity [output.csv] records
+// the returned strings' sizes and capacities separately without timing.
 #include <algorithm>
 #include <chrono>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
-#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <initializer_list>
+#include <ios>
 #include <iostream>
 #include <iterator>
+#include <ostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #if __cplusplus >= 202002L && defined(__has_include)
 #if __has_include(<format>)
@@ -42,7 +45,7 @@ struct result_t
   double min_ns;
   double max_ns;
   long long iterations;
-  int repetitions;
+  long long repetitions;
 };
 
 struct method_t
@@ -58,6 +61,15 @@ struct scenario_t
   std::vector<method_t> methods;
 };
 
+struct append_buffers_t
+{
+  std::string lumex;
+#if defined(__cpp_lib_format)
+  std::string standard;
+#endif
+  std::ostringstream stream;
+};
+
 /** Keeps the optimizer from dropping the formatted text. */
 std::size_t volatile g_sink = 0;
 
@@ -67,19 +79,35 @@ value_at (int i)
   return 1.0 + i * 0.001;
 }
 
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__ ((__format__ (__printf__, 1, 2)))
+#endif
 std::string
 snprintf_text (char const *pattern, ...)
 {
   char buffer[256];
   va_list args;
   va_start (args, pattern);
+  // Pass the full array extent and reject errors or truncation before reading.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#if __has_warning("-Wunsafe-buffer-usage-in-libc-call")
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-libc-call"
+#endif
+#endif
   int const size = std::vsnprintf (buffer, sizeof (buffer), pattern, args);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
   va_end (args);
+  if (size < 0 || static_cast<std::size_t> (size) >= sizeof (buffer))
+    throw std::runtime_error ("snprintf failed or truncated the output");
   return std::string (buffer, static_cast<std::size_t> (size));
 }
 
+// The append methods borrow their buffers for the lifetime of the scenarios.
 std::vector<scenario_t>
-make_scenarios ()
+make_scenarios (append_buffers_t &buffers)
 {
   std::vector<scenario_t> scenarios;
 
@@ -119,7 +147,10 @@ make_scenarios ()
                           return stream.str ();
                         } },
                     { "snprintf", [] (int i)
-                        { return snprintf_text ("0x%08x", i * 7919); } } } });
+                        {
+                          return snprintf_text (
+                              "0x%08x", static_cast<unsigned> (i * 7919));
+                        } } } });
 
   scenarios.push_back (scenario_t{
       "double_fixed",
@@ -245,9 +276,8 @@ make_scenarios ()
       "append_to_buffer",
       "format_to into a reused std::string",
       { { "LumexFormat",
-          [] (int i)
+          [&buffer = buffers.lumex] (int i)
             {
-              static std::string buffer;
               buffer.clear ();
               lfmt::format_to (std::back_inserter (buffer), "{}:{:.2f};", i,
                                value_at (i));
@@ -255,9 +285,8 @@ make_scenarios ()
             } },
 #if defined(__cpp_lib_format)
         { "std::format",
-          [] (int i)
+          [&buffer = buffers.standard] (int i)
             {
-              static std::string buffer;
               buffer.clear ();
               std::format_to (std::back_inserter (buffer), "{}:{:.2f};", i,
                               value_at (i));
@@ -265,9 +294,8 @@ make_scenarios ()
             } },
 #endif
         { "ostringstream",
-          [] (int i)
+          [&stream = buffers.stream] (int i)
             {
-              static std::ostringstream stream;
               stream.str (std::string ());
               stream << i << ':' << std::fixed << std::setprecision (2)
                      << value_at (i) << ';';
@@ -278,7 +306,7 @@ make_scenarios ()
   return scenarios;
 }
 
-/** Every method of a scenario must print the same text. */
+/** Compare the first 50 inputs where the methods use the same precision. */
 bool
 check_same_output (scenario_t const &scenario)
 {
@@ -360,6 +388,128 @@ compiler_name ()
   return "unknown";
 #endif
 }
+
+std::string
+stl_name ()
+{
+#if defined(_MSVC_STL_UPDATE)
+  return lfmt::format ("MSVC STL {}", _MSVC_STL_UPDATE);
+#elif defined(_LIBCPP_VERSION)
+  return lfmt::format ("libc++ {}", _LIBCPP_VERSION);
+#elif defined(__GLIBCXX__)
+  return lfmt::format ("libstdc++ {}", __GLIBCXX__);
+#else
+  return "unknown";
+#endif
+}
+
+char const *
+architecture ()
+{
+#if defined(_M_ARM64EC)
+  return "arm64ec";
+#elif defined(_M_ARM64) || defined(__aarch64__)
+  return "arm64";
+#elif defined(_M_X64) || defined(__x86_64__)
+  return "x64";
+#elif defined(_M_IX86) || defined(__i386__)
+  return "x86";
+#elif defined(_M_ARM) || defined(__arm__)
+  return "arm";
+#else
+  return "unknown";
+#endif
+}
+
+bool
+collect_capacity (std::ostream &csv, scenario_t const &scenario)
+{
+  auto const &methods = scenario.methods;
+  auto const find = [&] (char const *name) {
+    return std::find_if (methods.begin (), methods.end (),
+                         [name] (method_t const &m) { return m.name == name; });
+  };
+  auto const lumex = find ("LumexFormat");
+  auto const standard = find ("std::format");
+  if (lumex == methods.end () || standard == methods.end ())
+    {
+      std::cerr << "--capacity requires LumexFormat and std::format\n";
+      return false;
+    }
+  for (int i : { 0, 1, 9, 10, 99, 100, 9999, 199999 })
+    {
+      auto const left = lumex->produce (i);
+      auto const right = standard->produce (i);
+      if (left != right)
+        {
+          std::cerr << scenario.name << " output differs for input " << i
+                    << '\n';
+          return false;
+        }
+      auto const record = [&] (method_t const &method,
+                               std::string const &text) {
+        csv << compiler_name () << ',' << stl_name () << ',' << architecture ()
+            << ',' << __cplusplus << ','
+#if defined(NDEBUG)
+            << "release"
+#else
+            << "debug"
+#endif
+            << ',' << scenario.name << ',' << i << ',' << method.name << ','
+            << text.size () << ',' << text.capacity () << '\n';
+      };
+      record (*lumex, left);
+      record (*standard, right);
+    }
+  return true;
+}
+
+int
+write_capacity (char const *path)
+{
+  std::ostringstream csv;
+  csv.exceptions (std::ios::badbit | std::ios::failbit);
+  csv << "compiler,stl,architecture,cplusplus,build,scenario,input,method,"
+         "size_bytes,capacity_bytes\n";
+  append_buffers_t buffers;
+  auto const scenarios = make_scenarios (buffers);
+  for (char const *name : { "int", "ten_args" })
+    {
+      auto const scenario = std::find_if (
+          scenarios.begin (), scenarios.end (),
+          [name] (scenario_t const &s) { return s.name == name; });
+      if (scenario == scenarios.end () || !collect_capacity (csv, *scenario))
+        return 1;
+    }
+
+  // Create the file exclusively after all output checks have passed.
+  auto const data = csv.str ();
+#if defined(_MSC_VER)
+  std::FILE *file = nullptr;
+  if (fopen_s (&file, path, "wbx") != 0)
+#else
+  std::FILE *file = std::fopen (path, "wbx");
+  if (!file)
+#endif
+    {
+      std::cerr << "Cannot create " << path << ". Choose a new file.\n";
+      return 1;
+    }
+  bool written = true;
+  for (char const byte : data)
+    if (std::fputc (static_cast<unsigned char> (byte), file) == EOF)
+      {
+        written = false;
+        break;
+      }
+  if (std::fclose (file) != 0 || !written)
+    {
+      std::cerr << "Cannot write " << path << '\n';
+      return 1;
+    }
+  std::cout << "written " << path << '\n';
+  return 0;
+}
 } // namespace
 
 int
@@ -369,15 +519,31 @@ main (int argc, char **argv)
   bool quick = false;
   for (int i = 1; i < argc; ++i)
     {
-      if (std::strcmp (argv[i], "--quick") == 0)
+      std::string_view const arg (*std::next (argv, i));
+      if (arg == "--capacity")
+        {
+          if (i == 1 && argc == 2)
+            return write_capacity ("format_capacity.csv");
+          if (i == 1 && argc == 3)
+            {
+              char const *const path = *std::next (argv, 2);
+              std::string_view const name (path);
+              if (!name.empty () && name.compare (0, 2, "--") != 0)
+                return write_capacity (path);
+            }
+          std::cerr << "Usage: LumexFmtBenchmark --capacity [output.csv]\n";
+          return 1;
+        }
+      if (arg == "--quick")
         quick = true;
       else
-        output = argv[i];
+        output = arg;
     }
   long long const iterations = quick ? 20000 : 200000;
   int const repetitions = quick ? 3 : 15;
 
-  std::vector<scenario_t> const scenarios = make_scenarios ();
+  append_buffers_t buffers;
+  std::vector<scenario_t> const scenarios = make_scenarios (buffers);
   bool all_same = true;
   for (scenario_t const &scenario : scenarios)
     all_same = check_same_output (scenario) && all_same;
