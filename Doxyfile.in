@@ -992,6 +992,12 @@ INPUT                  = lumex/ \
                          lumex/applied/json/README.md \
                          lumex/applied/logger/README.md \
                          lumex/applied/transport/README.md \
+                         lumex/applied/hardware/README.md \
+                         lumex/applied/logging/README.md \
+                         lumex/applied/resource_monitor/README.md \
+                         lumex/applied/serial/README.md \
+                         lumex/applied/settings/README.md \
+                         lumex/xml/README.md \
                          lumex/examples/transport/adapters.md \
                          lumex/examples/transport/analysis.md \
                          lumex/examples/transport/bench.md \
